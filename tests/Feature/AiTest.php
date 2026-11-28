@@ -29,10 +29,13 @@ class AiTest extends TestCase
     public function test_the_page_is_in_the_sidebar_and_needs_the_chat_permission(): void
     {
         $this->get('/')->assertSee('href="'.route('ai.index').'"', false);
-        $this->get(route('ai.index'))->assertOk()->assertSee('Your AIs')->assertSee('http://localhost:11434/v1')->assertSee('https://api.anthropic.com/v1');
+        $this->get(route('ai.index'))->assertOk()->assertDontSee('Your AIs')->assertSee(route('ai.setup'))
+            ->assertSee("document.documentElement.classList.add('sidebar-collapsed')", false);
+        $this->get(route('ai.setup'))->assertOk()->assertSee('Your AIs')->assertSee('http://localhost:11434/v1')->assertSee('https://api.anthropic.com/v1');
 
         Tag::everyone()->update(['permissions' => []]);
         $this->actingAs(User::factory()->create())->get(route('ai.index'))->assertForbidden();
+        $this->get(route('ai.setup'))->assertForbidden();
     }
 
     public function test_each_person_has_their_own_ais_with_keys_encrypted(): void
@@ -120,8 +123,8 @@ class AiTest extends TestCase
         $this->assertSame(hash('sha256', $plain), $token->token_hash);
         $this->assertStringNotContainsString($plain, json_encode(DB::table('ai_tokens')->first()));
 
-        $this->get(route('ai.index'))->assertSee($plain)->assertSee('won’t be shown again');
-        $this->get(route('ai.index'))->assertSee('LM Studio on my laptop')->assertDontSee($plain);
+        $this->get(route('ai.setup'))->assertSee($plain)->assertSee('won’t be shown again');
+        $this->get(route('ai.setup'))->assertSee('LM Studio on my laptop')->assertDontSee($plain);
 
         $this->actingAs(User::factory()->withPermissions('ai.connect')->create())->delete(route('ai.tokens.destroy', $token))->assertNotFound();
         $this->actingAs($this->alex)->delete(route('ai.tokens.destroy', $token))->assertRedirect();
@@ -133,7 +136,7 @@ class AiTest extends TestCase
         $sam = User::factory()->create();
         $this->actingAs($sam);
 
-        $this->get(route('ai.index'))->assertOk()->assertDontSee('Let your AI use Fort Vale');
+        $this->get(route('ai.setup'))->assertOk()->assertDontSee('Let your AI use Fort Vale');
         $this->post(route('ai.tokens.store'), ['name' => 'x'])->assertForbidden();
     }
 }

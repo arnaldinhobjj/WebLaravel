@@ -280,18 +280,18 @@ Seed data: departments Operations (tag *Action editors*), Facilities and IT (tag
 
 ## Files
 
-**Workspace Files** (`/workspace-files`, in the sidebar) shows files like the macOS Finder:
+**Workspace Files** (`/files`, in the sidebar) is the only file page, and it shows files like the macOS Finder. The old addresses (`/workspace`, `/workspace-files`, `/my-files`, `/files/folders/{id}`) redirect there:
 
 - **Icons:** folders show as folder icons with their name underneath. Click one to open it; folders inside folders work at any depth. Files show as document icons labelled with their type (PDF, XLSX…), and images as small thumbnails. Click a file to preview it.
-- **Places:** a sidebar (Workspace Files, Library, My files, and the trash, which keeps the same look and has *Restore* under each item), a back button and the folder path.
+- **Places:** a sidebar with a search box, Workspace Files, Library, My files, the trash (same look, with *Restore* under each item) and *File settings*. There is also a back button and the folder path.
 - **New:** *New folder* and *Upload files…* inside a folder; at the top, *New folder in Library* or *in My files*. You can also drop files anywhere in a folder to upload them.
-- **List view** opens the same folder with renaming, moving, versions and access settings. *Icon view* on the Files pages comes back.
+- **The … menus:** each file's menu has *Download*, *Version history*, *Rename*, *Move* and *Move to trash*. The folder's menu (next to *New*) has *Rename*, *Delete folder* and, for top-level library folders, *Who has access*. Each person only sees the actions they're allowed to use.
 - **Access:** the same rules as everywhere: you only see the areas and folders you may open.
 
-Files lives in the sidebar and has three areas:
+Files has three areas:
 
-- **Library** (`/files`): shared folders.
-- **My files** (`/my-files`): private to each person.
+- **Library:** shared folders.
+- **My files:** private to each person. Its status bar shows how much of your quota you're using.
 - **Trash:** deleted items stay for 30 days.
 
 What you can do:
@@ -571,7 +571,7 @@ php artisan test
 | `app/Http/Controllers/DashboardController.php` | Home screen, reset |
 | `app/Http/Controllers/LoginController.php` | Sign in and out |
 | `app/Http/Controllers/TagController.php`, `DepartmentController.php`, `PersonController.php`, `resources/views/tags` | Tags page: tags, departments, people |
-| `resources/views/files/workspace.blade.php`, `workspace-trash.blade.php`, `resources/views/files/partials/` (folder and file icons, Finder sidebar) | The Finder-style Workspace Files pages |
+| `resources/views/files/workspace.blade.php`, `workspace-trash.blade.php`, `search.blade.php`, `settings.blade.php`, `resources/views/files/partials/` (folder and file icons, Finder sidebar) | The Finder-style Workspace Files pages at `/files` |
 | `app/Ai/Skills/` (abilities, recipes, `SkillRegistry`), `app/Mcp/`, `app/Http/Controllers/SkillApiController.php`, `routes/ai.php` | AI skills, and the MCP and HTTP adapters that offer them to any AI |
 | `app/Http/Controllers/AiController.php`, `AiSkillController.php`, `resources/views/ai`, `public/js/ai-chat.js` | The AI page: connections, saved chats, skills in the chat, the Skills page |
 | `app/Services/Files/`, `app/Support/Attachables.php`, `resources/views/components/attachments.blade.php`, `app/Http/Controllers/FileController.php`, `AttachmentController.php`, `FileSettingsController.php`, `resources/views/files`, `app/Models/Folder.php`, `StoredFile.php`, `FileVersion.php`, `FolderAccess.php` | Files: storage, access rules, limits, trash and the file pages |

@@ -3,28 +3,45 @@
 @section('title', 'Search files')
 
 @section('content')
-    <div class="files-layout">
-        @include('files.partials.nav', ['area' => 'search'])
-        <div class="files-main">
-            <h2 class="section-title">{{ $term === '' ? 'Search files' : 'Results for “'.$term.'”' }}</h2>
-            @if ($term !== '' && $folders->isEmpty() && $files->isEmpty())
-                <p class="muted">Nothing you can see matches.</p>
-            @endif
-            @if ($folders->isNotEmpty() || $files->isNotEmpty())
-                <div class="card table-scroll">
-                    <table class="access-table">
-                        <thead><tr><th>Name</th><th>Where</th></tr></thead>
-                        <tbody>
-                            @foreach ($folders as $match)
-                                <tr><td><a href="{{ route('files.folder', $match) }}"><strong>{{ $match->name }}</strong></a> <span class="muted small">folder</span></td><td class="muted">{{ $match->parent?->path() }}</td></tr>
-                            @endforeach
-                            @foreach ($files as $match)
-                                <tr><td><a href="{{ route('files.preview', $match) }}">{{ $match->name }}</a></td><td class="muted">{{ $match->folder->path() }}</td></tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @endif
+    <div class="finder-window card">
+        @include('files.partials.finder-sidebar', ['current' => 'search'])
+
+        <div class="finder-main">
+            <div class="finder-toolbar">
+                <a href="{{ route('workspace.index') }}" class="tool-btn" title="Back"><x-icon name="arrow-left" :size="18" /><span class="sr-only">Back</span></a>
+                <nav class="finder-path" aria-label="Folder path">
+                    <a href="{{ route('workspace.index') }}">Workspace Files</a>
+                    <span aria-hidden="true">›</span>
+                    <strong aria-current="page">{{ $term === '' ? 'Search' : 'Results for “'.$term.'”' }}</strong>
+                </nav>
+            </div>
+
+            <div class="finder-grid-wrap">
+                @if ($folders->isEmpty() && $files->isEmpty())
+                    <p class="finder-empty muted">{{ $term === '' ? 'Type in the search box to find files and folders.' : 'Nothing you can see matches.' }}</p>
+                @else
+                    <ul class="finder-grid" aria-label="Search results">
+                        @foreach ($folders as $match)
+                            <li>
+                                <a href="{{ route('workspace.folder', $match) }}" class="finder-item">
+                                    @include('files.partials.folder-icon', ['tone' => 'normal'])
+                                    <span class="finder-name">{{ $match->name }}</span>
+                                    <span class="finder-meta muted">{{ $match->parent?->path() }}</span>
+                                </a>
+                            </li>
+                        @endforeach
+                        @foreach ($files as $match)
+                            <li>
+                                <a href="{{ route('files.preview', $match) }}" class="finder-item">
+                                    @include('files.partials.file-icon', ['file' => $match])
+                                    <span class="finder-name">{{ $match->name }}</span>
+                                    <span class="finder-meta muted">{{ $match->folder->path() }}</span>
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </div>
         </div>
     </div>
 @endsection

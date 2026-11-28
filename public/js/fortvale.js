@@ -320,7 +320,8 @@ document.querySelectorAll('[data-permission-row]').forEach((row) => {
 // File upload: choosing or dropping files uploads them straight away.
 document.querySelectorAll('[data-drop-zone]').forEach((zone) => {
     const input = zone.querySelector('[data-drop-input]');
-    input.addEventListener('change', () => { if (input.files.length) zone.submit(); });
+    // The input may belong to a form outside the zone (form="…"), so submit its own form.
+    input.addEventListener('change', () => { if (input.files.length) input.form.submit(); });
     ['dragenter', 'dragover'].forEach((type) => zone.addEventListener(type, (event) => {
         event.preventDefault();
         zone.classList.add('is-over');
@@ -330,7 +331,7 @@ document.querySelectorAll('[data-drop-zone]').forEach((zone) => {
         event.preventDefault();
         if (!event.dataTransfer.files.length) return;
         input.files = event.dataTransfer.files;
-        zone.submit();
+        input.form.submit();
     });
 });
 

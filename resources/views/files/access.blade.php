@@ -8,7 +8,7 @@
 @endphp
 
 @section('content')
-    <a href="{{ route('files.folder', $folder) }}" class="back-link"><x-icon name="arrow-left" :size="16" /> {{ $folder->name }}</a>
+    <a href="{{ route('workspace.folder', $folder) }}" class="back-link"><x-icon name="arrow-left" :size="16" /> {{ $folder->name }}</a>
 
     <div class="page-head">
         <div>
@@ -44,7 +44,7 @@
             </div>
         @endforeach
         <div class="form-actions">
-            <a href="{{ route('files.folder', $folder) }}" class="btn">Cancel</a>
+            <a href="{{ route('workspace.folder', $folder) }}" class="btn">Cancel</a>
             <button type="submit" class="btn btn-primary">Save access</button>
         </div>
     </form>

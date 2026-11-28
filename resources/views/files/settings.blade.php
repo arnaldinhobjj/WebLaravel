@@ -3,9 +3,9 @@
 @section('title', 'File settings')
 
 @section('content')
-    <div class="files-layout">
-        @include('files.partials.nav', ['area' => 'settings'])
-        <div class="files-main">
+    <div class="finder-window card">
+        @include('files.partials.finder-sidebar', ['current' => 'settings'])
+        <div class="finder-main finder-page">
             <h2 class="section-title">File settings</h2>
             <p class="page-sub">In use: {{ number_format($usedBytes / 1048576, 1) }} MB, counting every version and the trash.</p>
 

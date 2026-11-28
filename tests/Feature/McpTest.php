@@ -174,7 +174,7 @@ class McpTest extends TestCase
         $this->assertSame([true, false], $calls->pluck('ok')->all());
         $this->assertNotNull(AiToken::sole()->last_used_at);
 
-        $this->actingAs($this->alex)->get(route('ai.index'))->assertSee('tickets_search')->assertSee("Ticket #999999 wasn't found.");
+        $this->actingAs($this->alex)->get(route('ai.setup'))->assertSee('tickets_search')->assertSee("Ticket #999999 wasn't found.");
 
         for ($i = 0; $i < 58; $i++) {
             $this->rpc('tools/list');

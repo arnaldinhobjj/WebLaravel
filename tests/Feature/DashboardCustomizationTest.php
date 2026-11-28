@@ -335,6 +335,13 @@ class DashboardCustomizationTest extends TestCase
 
         $widget->update(['settings' => [...$widget->settings, 'filters' => ['place' => 'mine']]]);
         $this->get(route('dashboards.show', $mine))->assertSee('my-notes.txt')->assertDontSee('safety-handbook.pdf');
+
+        // Linking to someone's "My files" never creates the folder for them.
+        $newcomer = User::factory()->withPermissions(...self::OWN, ...['files.view'])->create();
+        $theirs = $this->dashboardOf($newcomer);
+        $this->table($theirs, ['source' => 'files', 'columns' => ['name'], 'filters' => ['place' => 'mine']]);
+        $this->actingAs($newcomer)->get(route('dashboards.show', $theirs))->assertOk()->assertSee('href="'.route('workspace.index').'"', false);
+        $this->assertFalse(Folder::whereNull('parent_id')->where('owner_id', $newcomer->id)->exists());
     }
 
     public function test_the_action_runs_table_shows_only_runs_the_viewer_may_see(): void

@@ -13,6 +13,7 @@
             if (localStorage.getItem('fv.sidebar') === 'collapsed') document.documentElement.classList.add('sidebar-collapsed');
         } catch (e) {}
     </script>
+    @stack('head')
 </head>
 <body @can('tickets.create') data-new-ticket-url="{{ route('tickets.create') }}" @endcan>
 <div class="window">

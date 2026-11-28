@@ -30,21 +30,6 @@ class FileController extends Controller
 {
     public function __construct(private FileAccess $access, private FileStore $store) {}
 
-    public function library(Request $request): View
-    {
-        return $this->browse($request, Folder::libraryRoot());
-    }
-
-    public function mine(Request $request): View
-    {
-        return $this->browse($request, Folder::personalRootFor(CurrentUser::get()));
-    }
-
-    public function show(Request $request, Folder $folder): View
-    {
-        return $this->browse($request, $folder);
-    }
-
     /**
      * The workspace: files as icons, like the Finder. The top shows the
      * areas you may open (the library and your own files).
@@ -71,7 +56,7 @@ class FileController extends Controller
 
     public function workspaceFolder(Request $request, Folder $folder): View
     {
-        return $this->browse($request, $folder, 'files.workspace');
+        return $this->browse($request, $folder);
     }
 
     public function upload(Request $request, Folder $folder): RedirectResponse
@@ -102,9 +87,7 @@ class FileController extends Controller
 
         $created = $this->store->createFolder(CurrentUser::get(), $folder, $data['name']);
 
-        $url = $request->input('from') === 'workspace' ? route('workspace.folder', $created) : route('files.folder', $created);
-
-        return redirect()->to($url)->with('status', "Folder “{$created->name}” created.");
+        return redirect()->route('workspace.folder', $created)->with('status', "Folder “{$created->name}” created.");
     }
 
     public function renameFolder(Request $request, Folder $folder): RedirectResponse
@@ -123,9 +106,7 @@ class FileController extends Controller
         $parent = $folder->parent;
         $folder->delete();
 
-        $url = $request->input('from') === 'workspace' ? route('workspace.folder', $parent) : $this->folderUrl($parent);
-
-        return redirect()->to($url)->with('status', "“{$folder->name}” moved to the trash.");
+        return redirect()->to($this->folderUrl($parent))->with('status', "“{$folder->name}” moved to the trash.");
     }
 
     public function editAccess(Folder $folder): View
@@ -163,7 +144,7 @@ class FileController extends Controller
             }
         });
 
-        return redirect()->route('files.folder', $folder)->with('status', "Access to “{$folder->name}” saved.");
+        return redirect()->route('workspace.folder', $folder)->with('status', "Access to “{$folder->name}” saved.");
     }
 
     public function download(StoredFile $file): StreamedResponse
@@ -273,22 +254,14 @@ class FileController extends Controller
         ]);
     }
 
-    /**
-     * The trash in the Files (Finder-style) view.
-     */
     public function workspaceTrash(Request $request): View
-    {
-        return $this->trash($request, 'files.workspace-trash');
-    }
-
-    public function trash(Request $request, string $view = 'files.trash'): View
     {
         $me = CurrentUser::get();
         $mine = $request->query('area') === 'mine';
         abort_unless($mine ? $me->hasPermission('my_files.delete') : $me->hasPermission('files.delete'), 403);
         ['folders' => $folders, 'files' => $files] = $this->trashFor($me, $mine);
 
-        return view($view, [
+        return view('files.workspace-trash', [
             'mine' => $mine,
             'folders' => $folders,
             'files' => $files,
@@ -354,22 +327,23 @@ class FileController extends Controller
         return ! $folder->parent?->isRoot() || $folder->isPersonal() || $this->access->rulesAllow($me, $folder, 'delete');
     }
 
-    private function browse(Request $request, Folder $folder, string $view = 'files.browse'): View
+    private function browse(Request $request, Folder $folder): View
     {
         $this->authorizeFolder($folder, 'view');
         $me = CurrentUser::get();
 
         $children = $folder->children()->with('access')->get()
             ->filter(fn (Folder $child) => $folder->isPersonal() || ! $folder->isRoot() || $this->access->rulesAllow($me, $child, 'view'));
+        $can = collect(['upload', 'edit', 'delete'])->mapWithKeys(fn ($ability) => [$ability => $this->access->allows($me, $folder, $ability)]);
 
-        return view($view, [
+        return view('files.workspace', [
             'folder' => $folder,
             'ancestry' => $folder->ancestry(),
             'children' => $children->values(),
             'files' => $folder->files()->with(['currentVersion.uploader'])->withCount('versions')->get(),
-            'can' => collect(['upload', 'edit', 'delete'])->mapWithKeys(fn ($ability) => [$ability => $this->access->allows($me, $folder, $ability)]),
+            'can' => $can,
             'canManageAccess' => ! $folder->isPersonal() && $folder->parent_id === Folder::libraryRoot()->id && $me->hasPermission('files.manage_access'),
-            'moveTargets' => $view === 'files.browse' ? $this->moveTargets($folder) : collect(),
+            'moveTargets' => $can['edit'] ? $this->moveTargets($folder) : collect(),
             'newIn' => $this->access->allows($me, $folder, 'upload') ? collect([$folder]) : collect(),
             'usage' => $folder->isPersonal() ? $this->store->usage($me) : null,
         ]);
@@ -380,15 +354,34 @@ class FileController extends Controller
      *
      * @return Collection<int, Folder>
      */
+    /**
+     * Folders a file here may be moved to, as id => path ("Library / Quality / Audits").
+     * One query: paths and top-level folders are worked out from the loaded folders,
+     * since every ancestor of a visible folder is visible too.
+     *
+     * @return Collection<int, string>
+     */
     private function moveTargets(Folder $folder): Collection
     {
         $me = CurrentUser::get();
         $ids = $folder->isPersonal() ? Folder::personalRootFor($me)->subtreeIds() : $this->access->visibleLibraryFolderIds($me);
+        $folders = Folder::whereIn('id', $ids)->get()->keyBy('id');
+        $allowedByTopLevel = [];
 
-        return Folder::whereIn('id', $ids)->whereKeyNot($folder->id)->get()
-            ->filter(fn (Folder $target) => $this->access->allows($me, $target, 'upload'))
-            ->sortBy(fn (Folder $target) => $target->path())
-            ->values();
+        return $folders->except($folder->id)
+            ->mapWithKeys(function (Folder $target) use ($folders, $me, &$allowedByTopLevel): array {
+                $chain = [];
+                for ($at = $target; $at !== null && ! isset($chain[$at->id]); $at = $folders->get($at->parent_id)) {
+                    $chain[$at->id] = $at;
+                }
+                $chain = array_reverse(array_values($chain));
+                $topLevel = $chain[1] ?? $target;
+                // allows() only looks at the top-level folder, so ask once per top-level folder.
+                $allowed = $allowedByTopLevel[$topLevel->id] ??= $this->access->allows($me, $topLevel, 'upload');
+
+                return $allowed ? [$target->id => implode(' / ', array_map(fn (Folder $f): string => $f->name, $chain))] : [];
+            })
+            ->sort();
     }
 
     /**
@@ -457,11 +450,6 @@ class FileController extends Controller
 
     private function folderUrl(?Folder $folder): string
     {
-        return match (true) {
-            $folder === null => route('files.library'),
-            $folder->isRoot() && $folder->isPersonal() => route('files.mine'),
-            $folder->isRoot() => route('files.library'),
-            default => route('files.folder', $folder),
-        };
+        return $folder === null ? route('workspace.index') : route('workspace.folder', $folder);
     }
 }

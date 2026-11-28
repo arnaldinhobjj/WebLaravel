@@ -21,8 +21,8 @@ use Illuminate\View\View;
 
 /**
  * The /ai page: chat with your own local AI (your browser talks to it
- * directly), your saved chats, your connection settings, and tokens that let
- * your AI use Fort Vale. Everything here belongs to one person only.
+ * directly) and your saved chats; /ai/setup holds your connection settings and
+ * tokens that let your AI use Fort Vale. Everything here belongs to one person only.
  */
 class AiController extends Controller
 {
@@ -58,6 +58,19 @@ class AiController extends Controller
                     'arguments' => $recipe->arguments(),
                 ], $skills->availableRecipes($me))),
             ],
+        ]);
+    }
+
+    /**
+     * /ai/setup: your AIs (local or cloud), their instructions, and MCP tokens.
+     */
+    public function setup(): View
+    {
+        $me = CurrentUser::get();
+
+        return view('ai.setup', [
+            'settings' => AiSetting::for($me),
+            'connections' => AiConnection::where('user_id', $me->id)->orderBy('id')->get(),
             'tokens' => Gate::allows('ai.connect') ? AiToken::where('user_id', $me->id)->with(['calls' => fn ($q) => $q->limit(5)])->latest('id')->get() : collect(),
             'newToken' => session('new_ai_token'),
         ]);
@@ -92,7 +105,7 @@ class AiController extends Controller
     {
         $this->ownConnection($connection)->delete();
 
-        return redirect()->route('ai.index')->with('status', "“{$connection->name}” removed. Chats with it are kept.");
+        return redirect()->route('ai.setup')->with('status', "“{$connection->name}” removed. Chats with it are kept.");
     }
 
     public function storeConversation(Request $request): JsonResponse
@@ -157,7 +170,7 @@ class AiController extends Controller
         $data = $request->validate(['name' => ['required', 'string', 'max:80']]);
         ['plain' => $plain] = AiToken::issue(CurrentUser::get(), $data['name']);
 
-        return redirect()->to(route('ai.index').'#connect')->with('new_ai_token', $plain);
+        return redirect()->to(route('ai.setup').'#connect')->with('new_ai_token', $plain);
     }
 
     public function destroyToken(AiToken $token): RedirectResponse
@@ -165,7 +178,7 @@ class AiController extends Controller
         abort_unless($token->user_id === CurrentUser::get()->id, 404);
         $token->delete();
 
-        return redirect()->to(route('ai.index').'#connect')->with('status', "Token “{$token->name}” revoked. Your AI can no longer use it.");
+        return redirect()->to(route('ai.setup').'#connect')->with('status', "Token “{$token->name}” revoked. Your AI can no longer use it.");
     }
 
     /**
