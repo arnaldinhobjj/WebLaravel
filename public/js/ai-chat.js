@@ -51,6 +51,60 @@
 
     const scroll = () => { list.scrollTop = list.scrollHeight; };
 
+    // A plain click on a link in an AI reply asks first: a reply can be steered by
+    // pages the AI read, so the person sees the real address and chooses to open
+    // or copy it. Cmd/Ctrl/Shift-click, middle click and the context menu open it
+    // as usual (Alt-click asks too: in the browser it would download the page).
+    // Email (mailto:) links skip the warning.
+    let linkDialog = null;
+    const linkWarning = () => {
+        if (linkDialog) return linkDialog;
+        linkDialog = document.createElement('dialog');
+        linkDialog.className = 'dialog link-dialog';
+        linkDialog.setAttribute('aria-labelledby', 'link-dialog-title');
+        linkDialog.setAttribute('aria-describedby', 'link-dialog-url');
+        linkDialog.innerHTML = `
+            <div class="link-dialog-body">
+                <svg class="link-dialog-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>
+                </svg>
+                <p id="link-dialog-title" class="link-dialog-title">You are about to go to an outside website.</p>
+                <p id="link-dialog-url" class="link-dialog-url" data-link-url></p>
+            </div>
+            <div class="link-dialog-actions">
+                <button type="button" class="btn btn-primary btn-pill" data-link-go>Go to website</button>
+                <button type="button" class="btn btn-pill" data-link-copy autofocus>Copy link</button>
+            </div>`;
+        linkDialog.addEventListener('click', (event) => { if (event.target === linkDialog) linkDialog.close(); });
+        linkDialog.querySelector('[data-link-go]').addEventListener('click', () => {
+            window.open(linkDialog.dataset.href, '_blank', 'noopener,noreferrer');
+            linkDialog.close();
+        });
+        linkDialog.querySelector('[data-link-copy]').addEventListener('click', async () => {
+            // Close first: an open modal sits above the toast and would hide it.
+            linkDialog.close();
+            const say = (message) => window.FortValeToast?.(message, { position: 'top' });
+            try {
+                await navigator.clipboard.writeText(linkDialog.dataset.href);
+                say('Link copied to the clipboard');
+            } catch {
+                say('Couldn’t copy the link');
+            }
+        });
+        document.body.append(linkDialog);
+        return linkDialog;
+    };
+    list.addEventListener('click', (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+        const link = event.target.closest('.is-markdown a[href]');
+        if (!link || link.protocol === 'mailto:') return; // email links open the mail app, no warning
+        event.preventDefault();
+        const dialog = linkWarning();
+        dialog.dataset.href = link.getAttribute('href');
+        dialog.querySelector('[data-link-url]').textContent = link.getAttribute('href');
+        dialog.showModal();
+    });
+
     // The AI's replies are Markdown; what the person typed stays plain text.
     const show = (div, role, text) => {
         if (role === 'assistant' && window.FortValeMarkdown) {
@@ -108,6 +162,78 @@
     }
 
     history.forEach(render);
+
+    // ---------- Following an action's AI task (the ai/report step) ----------
+    // The server writes this chat in the background; show each message as it
+    // arrives. Chatting is paused until the task ends, then works as usual.
+
+    let following = Boolean(chat.dataset.taskUrl);
+    if (following) followTask();
+
+    async function followTask() {
+        const note = chat.querySelector('[data-ai-task]');
+        const noteText = chat.querySelector('[data-ai-task-text]');
+        const stopTask = chat.querySelector('[data-ai-task-stop]');
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        let after = Number(chat.dataset.lastMessageId || 0);
+        input.disabled = true;
+
+        stopTask?.addEventListener('click', async () => {
+            stopTask.disabled = true;
+            const { body } = await post(chat.dataset.taskCancelUrl, {});
+            // Say so at once; the next poll unlocks the chat when the server has finished.
+            if (body?.badge?.status === 'stopping') noteText.textContent = 'Stopping… finishing what the AI was doing.';
+            // Not stopped (e.g. the request failed): let the person try again.
+            else if (body?.badge?.status !== 'cancelled') stopTask.disabled = false;
+        });
+
+        for (;;) {
+            let body = null;
+            try {
+                const response = await fetch(`${chat.dataset.taskUrl}?after=${after}`, { headers: { Accept: 'application/json' } });
+                if (response.ok) body = await response.json();
+            } catch {
+                // Offline for a moment: try again.
+            }
+            if (body) {
+                for (const saved of body.messages) {
+                    after = saved.id;
+                    const message = { role: saved.role, content: saved.content || '', ...(saved.meta || {}) };
+                    history.push(message);
+                    render(message);
+                }
+                if (body.status === 'queued') noteText.textContent = body.badge?.waiting ? 'Waiting for your other AI tasks to finish…' : 'Starting…';
+                if (body.status === 'working') noteText.textContent = 'Your AI is working on this report… You can watch here; when it’s done, it’s saved in My files and you can carry on chatting.';
+                // Stopping: the server is still writing its last messages, so chatting stays paused.
+                if (body.status === 'stopping') noteText.textContent = 'Stopping… finishing what the AI was doing.';
+                if (!['queued', 'working', 'stopping'].includes(body.status)) {
+                    finishTask(note, noteText, stopTask, body);
+                    return;
+                }
+            }
+            await wait(2500);
+        }
+    }
+
+    function finishTask(note, noteText, stopTask, body) {
+        following = false;
+        input.disabled = false;
+        stopTask.hidden = true;
+        note.classList.add(body.status === 'done' ? 'is-done' : 'is-failed');
+        noteText.textContent = body.status === 'done'
+            ? 'Done: the report is saved in My files. You can carry on chatting to change it.'
+            : `${body.status === 'cancelled' ? 'Stopped' : 'The report failed'}${body.error && body.error !== 'Stopped.' ? `: ${body.error}` : '.'} You can carry on chatting.`;
+        if (body.status === 'done' && body.badge?.file_url) {
+            const open = document.createElement('a');
+            open.className = 'btn';
+            open.href = body.badge.file_url;
+            open.textContent = 'Open';
+            // Opened: the badge goes away (keepalive, since this navigates away at once).
+            open.addEventListener('click', () => fetch(body.badge.dismiss_url, { method: 'DELETE', keepalive: true, headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf } }));
+            note.append(open);
+        }
+        document.dispatchEvent(new CustomEvent('fortvale:ai-tasks-changed'));
+    }
 
     // ---------- Translating the chat for each kind of AI ----------
 
@@ -385,7 +511,7 @@
     form.addEventListener('submit', (event) => {
         event.preventDefault();
         const text = input.value.trim();
-        if (!text || controller) return;
+        if (!text || controller || following) return;
         if (!menu.hidden && shown.length) { pick(); return; }
         input.value = '';
         dismissed = false;
