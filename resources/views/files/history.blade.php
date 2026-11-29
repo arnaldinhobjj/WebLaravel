@@ -22,7 +22,7 @@
             <tbody role="rowgroup">
                 @foreach ($file->versions as $version)
                     <tr role="row">
-                        <td role="cell"><strong>{{ $version->number }}</strong> @if ($version->id === $file->current_version_id) <span class="pill status-open">Current</span> @endif</td>
+                        <td role="cell" data-label="Version"><strong>{{ $version->number }}</strong> @if ($version->id === $file->current_version_id) <span class="pill status-open">Current</span> @endif</td>
                         <td role="cell" data-label="Uploaded"><time datetime="{{ $version->created_at->toIso8601String() }}">{{ $version->created_at->format('j M Y, H:i') }}</time></td>
                         <td role="cell" data-label="By">{{ $version->uploader?->name ?? '—' }}</td>
                         <td role="cell" data-label="Size">{{ $human($version->size) }}</td>

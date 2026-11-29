@@ -1232,7 +1232,7 @@ fieldset.card { margin: 0; min-width: 0; }
     .file-history tr { padding: 12px 14px; border-bottom: 1px solid var(--border); }
     .file-history tr:last-child { border-bottom: 0; }
     .file-history td { padding: 2px 0; border: 0; }
-    .file-history td[data-label] { display: flex; gap: 8px; }
+    .file-history td[data-label] { display: flex; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
     /* The second content hides the label from screen readers (they already get the column header);
        browsers that don't support it keep the first. */
     .file-history td[data-label]::before { content: attr(data-label); content: attr(data-label) / ""; min-width: 72px; color: var(--text-muted); }
