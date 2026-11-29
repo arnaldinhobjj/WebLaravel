@@ -337,6 +337,8 @@ async function loadDrawing(THREE, buffer, color) {
 
     const draw = (entities, transform, depth = 0) => {
         for (const entity of entities ?? []) {
+            // Entities hidden in the CAD file (group 60) are construction geometry.
+            if (entity.visible === false) continue;
             const at = (p) => transform({ x: p.x ?? 0, y: p.y ?? 0 });
             switch (entity.type) {
                 case 'LINE':
@@ -406,14 +408,24 @@ async function loadDrawing(THREE, buffer, color) {
                     const sy = entity.yScale ?? 1;
                     const position = entity.type === 'INSERT' ? (entity.position ?? { x: 0, y: 0 }) : { x: 0, y: 0 };
                     const base = block.position ?? { x: 0, y: 0 };
-                    draw(block.entities, (p) => {
-                        const x = (p.x - base.x) * sx;
-                        const y = (p.y - base.y) * sy;
-                        return transform({
-                            x: position.x + x * Math.cos(angle) - y * Math.sin(angle),
-                            y: position.y + x * Math.sin(angle) + y * Math.cos(angle),
-                        });
-                    }, depth + 1);
+                    // An INSERT can be a grid of copies, spaced in the block's rotated frame.
+                    const columns = Math.max(1, Math.floor(entity.columnCount ?? 1));
+                    const rows = Math.max(1, Math.floor(entity.rowCount ?? 1));
+                    if (columns * rows > 10000) break;
+                    for (let row = 0; row < rows; row++) {
+                        for (let column = 0; column < columns; column++) {
+                            const dx = column * (entity.columnSpacing ?? 0);
+                            const dy = row * (entity.rowSpacing ?? 0);
+                            draw(block.entities, (p) => {
+                                const x = (p.x - base.x) * sx + dx;
+                                const y = (p.y - base.y) * sy + dy;
+                                return transform({
+                                    x: position.x + x * Math.cos(angle) - y * Math.sin(angle),
+                                    y: position.y + x * Math.sin(angle) + y * Math.cos(angle),
+                                });
+                            }, depth + 1);
+                        }
+                    }
                     break;
                 }
                 default:
