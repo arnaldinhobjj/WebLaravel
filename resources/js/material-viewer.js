@@ -335,10 +335,17 @@ async function loadDrawing(THREE, buffer, color) {
         });
     };
 
+    const layers = dxf.tables?.layer?.layers ?? {};
+    const isHiddenLayer = (name) => {
+        const layer = layers[name];
+        return Boolean(layer) && (layer.visible === false || layer.frozen === true);
+    };
+
     const draw = (entities, transform, depth = 0) => {
         for (const entity of entities ?? []) {
-            // Entities hidden in the CAD file (group 60) are construction geometry.
-            if (entity.visible === false) continue;
+            // Hidden entities (group 60) and those on switched-off or frozen
+            // layers are construction geometry: neither drawn nor fitted to.
+            if (entity.visible === false || isHiddenLayer(entity.layer)) continue;
             const at = (p) => transform({ x: p.x ?? 0, y: p.y ?? 0 });
             switch (entity.type) {
                 case 'LINE':
