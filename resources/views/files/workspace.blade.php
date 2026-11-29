@@ -111,7 +111,7 @@
                         </li>
                     @endforeach
                     @foreach ($files as $file)
-                        <li class="finder-cell">
+                        <li class="finder-cell" id="file-{{ $file->id }}">
                             <a href="{{ route('files.preview', $file) }}" class="finder-item" title="{{ $file->name }}">
                                 @include('files.partials.file-icon', ['file' => $file])
                                 <span class="finder-name">{{ $file->name }}</span>

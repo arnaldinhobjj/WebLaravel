@@ -4,6 +4,7 @@ use App\Http\Controllers\ActionController;
 use App\Http\Controllers\ActionRunController;
 use App\Http\Controllers\AiController;
 use App\Http\Controllers\AiSkillController;
+use App\Http\Controllers\AiTaskController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\TagController;
 use App\Http\Controllers\TicketController;
 use App\Http\Middleware\EnsureCurrentUser;
 use App\Models\Folder;
+use App\Models\Material;
 use App\Support\Attachables;
 use App\Support\CurrentUser;
 use Illuminate\Http\Request;
@@ -96,6 +98,13 @@ Route::middleware('auth')->group(function () {
             Route::patch('/conversations/{conversation}', 'renameConversation')->name('conversations.rename');
             Route::delete('/conversations/{conversation}', 'destroyConversation')->name('conversations.destroy');
         });
+        Route::middleware('can:ai.chat')->controller(AiTaskController::class)->prefix('tasks')->name('tasks.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/{task}', 'show')->name('show');
+            Route::post('/{task}/seen', 'seen')->name('seen');
+            Route::post('/{task}/cancel', 'cancel')->name('cancel');
+            Route::delete('/{task}', 'dismiss')->name('dismiss');
+        });
         Route::middleware('can:ai.chat')->controller(AiSkillController::class)->group(function () {
             Route::get('/skills', 'index')->name('skills');
             Route::put('/skills/{name}/switch', 'toggle')->where('name', '[A-Za-z0-9_.-]+')->name('skills.toggle');
@@ -151,7 +160,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [MaterialController::class, 'index'])->middleware('can:materials.view')->name('index');
         Route::get('/{material}', [MaterialController::class, 'show'])->whereNumber('material')->middleware('can:materials.view')->name('show');
         Route::post('/{material}/files/{slot}', [MaterialFileController::class, 'store'])
-            ->whereNumber('material')->whereIn('slot', ['blueprint', 'image', 'model'])->middleware('can:materials.edit')->name('files.store');
+            ->whereNumber('material')->whereIn('slot', array_keys(Material::FILE_SLOTS))->middleware('can:materials.edit')->name('files.store');
     });
 
     // Tags page: tags, departments and people, for those allowed to manage them.

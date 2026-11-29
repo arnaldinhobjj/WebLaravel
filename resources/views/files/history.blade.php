@@ -17,16 +17,16 @@
     </div>
 
     <div class="card table-scroll file-history">
-        <table class="access-table">
-            <thead><tr><th>Version</th><th>Uploaded</th><th>By</th><th>Size</th><th><span class="sr-only">Actions</span></th></tr></thead>
-            <tbody>
+        <table class="access-table" role="table">
+            <thead role="rowgroup"><tr role="row"><th role="columnheader">Version</th><th role="columnheader">Uploaded</th><th role="columnheader">By</th><th role="columnheader">Size</th><th role="columnheader"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody role="rowgroup">
                 @foreach ($file->versions as $version)
-                    <tr>
-                        <td><strong>{{ $version->number }}</strong> @if ($version->id === $file->current_version_id) <span class="pill status-open">Current</span> @endif</td>
-                        <td><time datetime="{{ $version->created_at->toIso8601String() }}">{{ $version->created_at->format('j M Y, H:i') }}</time></td>
-                        <td>{{ $version->uploader?->name ?? '—' }}</td>
-                        <td>{{ $human($version->size) }}</td>
-                        <td class="file-row-actions">
+                    <tr role="row">
+                        <td role="cell" data-label="Version"><strong>{{ $version->number }}</strong> @if ($version->id === $file->current_version_id) <span class="pill status-open">Current</span> @endif</td>
+                        <td role="cell" data-label="Uploaded"><time datetime="{{ $version->created_at->toIso8601String() }}">{{ $version->created_at->format('j M Y, H:i') }}</time></td>
+                        <td role="cell" data-label="By">{{ $version->uploader?->name ?? '—' }}</td>
+                        <td role="cell" data-label="Size">{{ $human($version->size) }}</td>
+                        <td role="cell" class="file-row-actions">
                             <a href="{{ route('files.versions.download', [$file, $version]) }}" class="btn">Download</a>
                             @if ($canEdit && $version->id !== $file->current_version_id)
                                 <form method="POST" action="{{ route('files.versions.restore', [$file, $version]) }}">
