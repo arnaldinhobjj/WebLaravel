@@ -1228,12 +1228,14 @@ fieldset.card { margin: 0; min-width: 0; }
    table for screen readers. */
 @media (max-width: 640px) {
     .file-history table, .file-history tbody, .file-history tr, .file-history td { display: block; }
-    .file-history thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .file-history thead { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .file-history tr { padding: 12px 14px; border-bottom: 1px solid var(--border); }
     .file-history tr:last-child { border-bottom: 0; }
     .file-history td { padding: 2px 0; border: 0; }
     .file-history td[data-label] { display: flex; gap: 8px; }
-    .file-history td[data-label]::before { content: attr(data-label); min-width: 72px; color: var(--text-muted); }
+    /* The second content hides the label from screen readers (they already get the column header);
+       browsers that don't support it keep the first. */
+    .file-history td[data-label]::before { content: attr(data-label); content: attr(data-label) / ""; min-width: 72px; color: var(--text-muted); }
     .file-history .file-row-actions { display: flex; justify-content: flex-start; margin-top: 8px; }
 }
 .files-actions { display: flex; gap: 12px; align-items: stretch; flex-wrap: wrap; }
