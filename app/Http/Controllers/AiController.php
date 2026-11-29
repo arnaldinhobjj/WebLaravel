@@ -11,16 +11,19 @@ use App\Models\AiMessage;
 use App\Models\AiSetting;
 use App\Models\AiTask;
 use App\Models\AiToken;
+use App\Services\Files\FileStore;
 use App\Support\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The /ai page: chat with your own local AI (your browser talks to it
@@ -31,6 +34,11 @@ class AiController extends Controller
 {
     /** Five 200 KB text files would still fit after the chat's own fields. */
     private const MAX_META_BYTES = 1_100_000;
+
+    /** A stored chat image: "<uuid>.<extension>", kept in the person's own folder. */
+    private const IMAGE_ID = '[0-9a-f-]{36}\\.(png|jpg|gif|webp)';
+
+    private const IMAGE_EXTENSIONS = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/gif' => 'gif', 'image/webp' => 'webp'];
 
     public function index(Request $request, SkillRegistry $skills): View
     {
@@ -146,6 +154,7 @@ class AiController extends Controller
             'messages.*.meta.attachments.*.source' => ['required', Rule::in(['computer', 'fortvale'])],
             'messages.*.meta.attachments.*.file_id' => ['nullable', 'integer'],
             'messages.*.meta.attachments.*.image' => ['sometimes', 'boolean'],
+            'messages.*.meta.attachments.*.image_id' => ['nullable', 'string', 'regex:/^'.self::IMAGE_ID.'$/'],
             'messages.*.meta.attachments.*.text' => ['nullable', 'string', 'max:200000'],
             'model' => ['nullable', 'string', 'max:200'],
             // Editing a message: delete it and everything after it, then add the new ones.
@@ -165,7 +174,9 @@ class AiController extends Controller
 
         $ids = DB::connection($conversation->getConnectionName())->transaction(function () use ($conversation, $data, $metas): array {
             if (isset($data['delete_from'])) {
-                AiMessage::where('conversation_id', $conversation->id)->where('id', '>=', $data['delete_from'])->delete();
+                $dropped = AiMessage::where('conversation_id', $conversation->id)->where('id', '>=', $data['delete_from']);
+                $this->deleteImages($dropped->get(), $metas);
+                $dropped->delete();
             }
 
             return array_map(fn (int $index): int => $conversation->messages()->create([
@@ -185,6 +196,57 @@ class AiController extends Controller
     }
 
     /**
+     * An image attached in the chat, kept so the chat still shows it (and the
+     * AI still sees it) after a reload. Only its owner can read it back.
+     */
+    public function storeImage(Request $request): JsonResponse
+    {
+        $request->validate(['image' => ['required', 'file', 'max:5120', 'mimetypes:'.implode(',', array_keys(self::IMAGE_EXTENSIONS))]]);
+        $file = $request->file('image');
+        $id = Str::uuid().'.'.self::IMAGE_EXTENSIONS[$file->getMimeType()];
+        Storage::disk(FileStore::DISK)->putFileAs($this->imageFolder(), $file, $id);
+
+        return response()->json(['id' => $id, 'url' => route('ai.images.show', $id)], 201);
+    }
+
+    public function showImage(string $image): StreamedResponse
+    {
+        $path = $this->imageFolder().'/'.$image;
+        abort_unless(Storage::disk(FileStore::DISK)->exists($path), 404);
+
+        return Storage::disk(FileStore::DISK)->response($path, $image, [
+            'Content-Type' => array_search(pathinfo($image, PATHINFO_EXTENSION), self::IMAGE_EXTENSIONS, true) ?: 'application/octet-stream',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=86400',
+        ]);
+    }
+
+    private function imageFolder(): string
+    {
+        return 'ai-images/'.CurrentUser::get()->id;
+    }
+
+    /**
+     * Deletes the stored images of messages that are going away, unless a
+     * replacement message (an edit) still uses them.
+     *
+     * @param  iterable<AiMessage>  $messages
+     * @param  array<int, array<string, mixed>|null>  $stillUsed
+     */
+    private function deleteImages(iterable $messages, array $stillUsed = []): void
+    {
+        $keep = collect($stillUsed)->flatMap(fn (?array $meta): array => array_column($meta['attachments'] ?? [], 'image_id'))->all();
+        $paths = collect($messages)
+            ->flatMap(fn (AiMessage $message): array => array_column($message->meta['attachments'] ?? [], 'image_id'))
+            ->filter(fn ($id): bool => is_string($id) && preg_match('/^'.self::IMAGE_ID.'$/', $id) === 1 && ! in_array($id, $keep, true))
+            ->map(fn (string $id): string => $this->imageFolder().'/'.$id)
+            ->all();
+        if ($paths !== []) {
+            Storage::disk(FileStore::DISK)->delete($paths);
+        }
+    }
+
+    /**
      * Only what the chat itself writes is kept: skill calls and results, and
      * attachments reduced to their known fields (never image bytes).
      *
@@ -195,7 +257,7 @@ class AiController extends Controller
     {
         $kept = array_intersect_key($meta, array_flip(['attachments', 'calls', 'call_id', 'name', 'ok', 'by']));
         if (isset($kept['attachments'])) {
-            $kept['attachments'] = array_map(fn (array $file): array => array_intersect_key($file, array_flip(['name', 'type', 'source', 'file_id', 'image', 'text'])), $kept['attachments']);
+            $kept['attachments'] = array_map(fn (array $file): array => array_intersect_key($file, array_flip(['name', 'type', 'source', 'file_id', 'image', 'image_id', 'text'])), $kept['attachments']);
         }
 
         return $kept === [] ? null : $kept;
@@ -210,7 +272,8 @@ class AiController extends Controller
 
     public function destroyConversation(AiConversation $conversation): RedirectResponse
     {
-        $this->own($conversation)->delete();
+        $this->deleteImages($this->own($conversation)->messages()->get());
+        $conversation->delete();
 
         return redirect()->route('ai.index')->with('status', 'Chat deleted.');
     }

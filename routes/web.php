@@ -89,6 +89,8 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:ai.chat')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/setup', 'setup')->name('setup');
+            Route::post('/images', 'storeImage')->middleware('throttle:60,1')->name('images.store');
+            Route::get('/images/{image}', 'showImage')->where('image', '[0-9a-f-]{36}\\.(png|jpg|gif|webp)')->name('images.show');
             Route::put('/settings', 'saveSettings')->name('settings');
             Route::post('/connections', 'storeConnection')->name('connections.store');
             Route::put('/connections/{connection}', 'updateConnection')->name('connections.update');

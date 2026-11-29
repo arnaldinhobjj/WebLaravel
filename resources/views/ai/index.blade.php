@@ -32,6 +32,8 @@
                  data-run-url="{{ url('/ai/skills') }}/{name}/run"
                  data-recipe-url="{{ url('/ai/recipes') }}/{name}"
                  data-file-raw-url="{{ url('/files') }}/{id}/view"
+                 data-image-store-url="{{ route('ai.images.store') }}"
+                 data-image-url="{{ url('/ai/images') }}/{id}"
                  @if ($task?->isActive())
                      data-task-url="{{ route('ai.tasks.show', $task) }}"
                      data-task-cancel-url="{{ route('ai.tasks.cancel', $task) }}"

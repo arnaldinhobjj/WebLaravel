@@ -8,8 +8,11 @@ use App\Models\AiSetting;
 use App\Models\AiToken;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\Files\FileStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AiTest extends TestCase
@@ -176,5 +179,35 @@ class AiTest extends TestCase
         $save(['delete_from' => $messages[0]->id, 'messages' => [['role' => 'user', 'content' => 'Mine now']]])->assertNotFound();
         $this->assertSame(4, $chat->messages()->count());
         $this->assertSame(1, $other->messages()->count());
+    }
+
+    public function test_attached_images_are_kept_for_their_owner_and_deleted_with_their_messages(): void
+    {
+        Storage::fake(FileStore::DISK);
+        $id = $this->post(route('ai.images.store'), ['image' => UploadedFile::fake()->image('photo.png')], ['Accept' => 'application/json'])
+            ->assertCreated()->json('id');
+        $this->assertMatchesRegularExpression('/^[0-9a-f-]{36}\.png$/', $id);
+        $this->get(route('ai.images.show', $id))->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->post(route('ai.images.store'), ['image' => UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf')], ['Accept' => 'application/json'])->assertUnprocessable();
+
+        $chat = AiConversation::create(['user_id' => $this->alex->id, 'title' => 'Photos']);
+        $ids = $this->postJson(url("/ai/conversations/{$chat->id}/messages"), ['messages' => [
+            ['role' => 'user', 'content' => 'Look', 'meta' => ['attachments' => [['name' => 'photo.png', 'type' => 'image/png', 'source' => 'computer', 'image' => true, 'image_id' => $id]]]],
+            ['role' => 'assistant', 'content' => 'A photo.'],
+        ]])->assertOk()->json('ids');
+        $this->assertSame($id, $chat->messages()->first()->meta['attachments'][0]['image_id']);
+
+        // Someone else can't read it.
+        $sam = User::factory()->withPermissions('ai.chat')->create();
+        $this->actingAs($sam)->get(route('ai.images.show', $id))->assertNotFound();
+        $this->actingAs($this->alex);
+
+        // An edit that keeps the image keeps the file; deleting the chat deletes it.
+        $this->postJson(url("/ai/conversations/{$chat->id}/messages"), ['delete_from' => $ids[0], 'messages' => [
+            ['role' => 'user', 'content' => 'Look again', 'meta' => ['attachments' => [['name' => 'photo.png', 'type' => 'image/png', 'source' => 'computer', 'image' => true, 'image_id' => $id]]]],
+        ]])->assertOk();
+        Storage::disk(FileStore::DISK)->assertExists("ai-images/{$this->alex->id}/{$id}");
+        $this->delete(route('ai.conversations.destroy', $chat))->assertRedirect();
+        Storage::disk(FileStore::DISK)->assertMissing("ai-images/{$this->alex->id}/{$id}");
     }
 }

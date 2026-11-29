@@ -178,7 +178,7 @@
         files.forEach((file, index) => {
             const chip = document.createElement('li');
             chip.className = 'ai-attachment';
-            chip.textContent = file.image && !file.dataUrl && file.source !== 'fortvale' ? `${file.name} (image not kept)` : file.name;
+            chip.textContent = file.image && !file.dataUrl && !file.image_id && file.source !== 'fortvale' ? `${file.name} (image not kept)` : file.name;
             chip.title = file.source === 'fortvale' ? 'From Fort Vale Files' : 'From your computer';
             if (removable) {
                 const remove = document.createElement('button');
@@ -485,7 +485,9 @@
 
     class ProviderError extends Error {
         constructor(status, body) {
-            super(`Your AI answered ${status}: ${String(body).slice(0, 300)}`);
+            let said = String(body);
+            try { said = JSON.parse(said).error?.message || said; } catch { /* not JSON: show it as sent */ }
+            super(`Your AI answered ${status}: ${said.slice(0, 300)}`);
             this.status = status;
             this.body = String(body);
         }
@@ -539,6 +541,19 @@
         return { role, content: content ?? '', meta: Object.keys(meta).length ? meta : null };
     };
 
+    // Images from your computer are uploaded once, so they survive a reload.
+    async function storeImages(messages) {
+        const unsaved = messages.flatMap((message) => message.attachments || [])
+            .filter((file) => file.image && file.dataUrl && !file.image_id && file.source === 'computer');
+        for (const file of unsaved) {
+            const data = new FormData();
+            data.append('image', await (await fetch(file.dataUrl)).blob(), file.name);
+            const response = await fetch(chat.dataset.imageStoreUrl, { method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf }, body: data });
+            if (!response.ok) throw new Error('image not saved');
+            file.image_id = (await response.json()).id;
+        }
+    }
+
     // Saves run one after another, so an edit never races the save before it.
     function save(messages, model) {
         if (!messages.length) return saving;
@@ -553,6 +568,7 @@
                     window.history.replaceState(null, '', created.body.url);
                     pendingDeleteFrom = null;
                 }
+                await storeImages(messages);
                 const body = { model, messages: messages.map(toSaved), ...(pendingDeleteFrom !== null ? { delete_from: pendingDeleteFrom } : {}) };
                 const result = await post(chat.dataset.saveUrl.replace('{id}', conversationId), body);
                 if (!result.ok) throw new Error('not saved');
@@ -743,14 +759,16 @@
         }
     }
 
-    // Images from Fort Vale Files aren't saved with the chat, but can be read again
-    // (with the person's permissions) after a reload or when a message is edited.
+    // After a reload the page has only each image's reference: load your stored
+    // images, and Fort Vale Files images again (with your permissions), before asking.
     async function restoreImages() {
         const missing = history.flatMap((message) => message.attachments || [])
-            .filter((file) => file.image && !file.dataUrl && file.source === 'fortvale' && file.file_id);
+            .filter((file) => file.image && !file.dataUrl && (file.image_id || (file.source === 'fortvale' && file.file_id)));
         await Promise.all(missing.map(async (file) => {
             try {
-                const response = await fetch(chat.dataset.fileRawUrl.replace('{id}', file.file_id));
+                const response = await fetch(file.image_id
+                    ? chat.dataset.imageUrl.replace('{id}', file.image_id)
+                    : chat.dataset.fileRawUrl.replace('{id}', file.file_id));
                 if (response.ok) file.dataUrl = await asDataUrl(new Blob([await response.blob()], { type: file.type }));
             } catch {
                 // Still sent as "[Image … was attached earlier]".
