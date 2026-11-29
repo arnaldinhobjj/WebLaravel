@@ -142,7 +142,7 @@
                                         @endif
                                     @endif
                                     @if ($can['delete'])
-                                        <form method="POST" action="{{ route('files.destroy', $file) }}">
+                                        <form method="POST" action="{{ route('files.destroy', $file) }}" data-confirm="Move “{{ $file->name }}” to the trash?">
                                             @csrf @method('DELETE')
                                             <button type="submit" class="menu-item danger">Move to trash</button>
                                         </form>

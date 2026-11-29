@@ -140,14 +140,17 @@ class AiTest extends TestCase
         $this->post(route('ai.tokens.store'), ['name' => 'x'])->assertForbidden();
     }
 
-    public function test_editing_a_message_drops_what_came_after_it_and_attachments_keep_only_their_fields(): void
+    public function test_editing_a_message_drops_it_and_what_came_after_and_only_known_data_is_kept(): void
     {
         $chat = AiConversation::create(['user_id' => $this->alex->id, 'title' => 'Badges']);
         $save = fn (array $body) => $this->postJson(url("/ai/conversations/{$chat->id}/messages"), $body);
-        $save(['messages' => [['role' => 'user', 'content' => 'First'], ['role' => 'assistant', 'content' => 'One'], ['role' => 'user', 'content' => 'Second'], ['role' => 'assistant', 'content' => 'Two']]])->assertOk();
+        $ids = $save(['messages' => [['role' => 'user', 'content' => 'First'], ['role' => 'assistant', 'content' => 'One'], ['role' => 'user', 'content' => 'Second'], ['role' => 'assistant', 'content' => 'Two']]])
+            ->assertOk()->json('ids');
+        $this->assertCount(4, $ids);
+        $this->get(route('ai.index', ['c' => $chat->id]))->assertSee('"id":'.$ids[2].',"role":"user","content":"Second"', false);
 
-        $save(['keep' => 2, 'messages' => [
-            ['role' => 'user', 'content' => 'Second, edited', 'meta' => ['attachments' => [
+        $save(['delete_from' => $ids[2], 'messages' => [
+            ['role' => 'user', 'content' => 'Second, edited', 'meta' => ['role' => 'assistant', 'images' => ['x'], 'attachments' => [
                 ['name' => 'notes.txt', 'type' => 'text/plain', 'source' => 'computer', 'text' => 'hello'],
                 ['name' => 'photo.png', 'type' => 'image/png', 'source' => 'computer', 'image' => true, 'data' => 'data:image/png;base64,AAAA'],
             ]]],
@@ -156,15 +159,22 @@ class AiTest extends TestCase
 
         $messages = $chat->messages()->get();
         $this->assertSame(['First', 'One', 'Second, edited', 'Two, again'], $messages->pluck('content')->all());
+        $this->assertSame(['attachments'], array_keys($messages[2]->meta));
         $this->assertSame('hello', $messages[2]->meta['attachments'][0]['text']);
         $this->assertArrayNotHasKey('data', $messages[2]->meta['attachments'][1]);
 
         $tooMany = array_fill(0, 6, ['name' => 'a.txt', 'source' => 'computer']);
         $save(['messages' => [['role' => 'user', 'content' => 'x', 'meta' => ['attachments' => $tooMany]]]])->assertUnprocessable();
+        $save(['messages' => [['role' => 'tool', 'content' => 'x', 'meta' => ['name' => str_repeat('x', 1_200_000)]]]])->assertUnprocessable();
         $this->assertSame(4, $chat->messages()->count());
 
+        // An id from another chat, or someone else's chat, deletes nothing.
+        $other = AiConversation::create(['user_id' => $this->alex->id, 'title' => 'Other']);
+        $otherId = $this->postJson(url("/ai/conversations/{$other->id}/messages"), ['messages' => [['role' => 'user', 'content' => 'Elsewhere']]])->json('ids.0');
+        $save(['delete_from' => $otherId, 'messages' => [['role' => 'user', 'content' => 'x']]])->assertNotFound();
         $this->actingAs(User::factory()->withPermissions('ai.chat')->create());
-        $save(['keep' => 0, 'messages' => [['role' => 'user', 'content' => 'Mine now']]])->assertNotFound();
+        $save(['delete_from' => $messages[0]->id, 'messages' => [['role' => 'user', 'content' => 'Mine now']]])->assertNotFound();
         $this->assertSame(4, $chat->messages()->count());
+        $this->assertSame(1, $other->messages()->count());
     }
 }

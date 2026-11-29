@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -27,6 +28,9 @@ use Illuminate\View\View;
  */
 class AiController extends Controller
 {
+    /** Five 200 KB text files would still fit after the chat's own fields. */
+    private const MAX_META_BYTES = 1_100_000;
+
     public function index(Request $request, SkillRegistry $skills): View
     {
         $me = CurrentUser::get();
@@ -43,7 +47,7 @@ class AiController extends Controller
             'connection' => $connections->firstWhere('id', $conversation?->connection_id ?? $request->integer('connection')) ?? $connections->first(),
             'conversations' => AiConversation::where('user_id', $me->id)->latest('updated_at')->latest('id')->limit(100)->get(),
             'conversation' => $conversation,
-            'history' => $conversation?->messages->map(fn (AiMessage $message) => ['role' => $message->role, 'content' => $message->content, 'meta' => $message->meta])->values() ?? collect(),
+            'history' => $conversation?->messages->map(fn (AiMessage $message) => ['id' => $message->id, 'role' => $message->role, 'content' => $message->content, 'meta' => $message->meta])->values() ?? collect(),
             'skills' => [
                 'abilities' => array_values(array_map(fn (Skill $skill): array => [
                     'name' => $skill->toolName(),
@@ -140,28 +144,32 @@ class AiController extends Controller
             'messages.*.meta.attachments.*.image' => ['sometimes', 'boolean'],
             'messages.*.meta.attachments.*.text' => ['nullable', 'string', 'max:200000'],
             'model' => ['nullable', 'string', 'max:200'],
-            // Editing a message: keep only the first `keep` saved messages, then add the new ones.
-            'keep' => ['sometimes', 'integer', 'min:0'],
+            // Editing a message: delete it and everything after it, then add the new ones.
+            'delete_from' => ['sometimes', 'integer'],
         ]);
 
-        DB::connection($conversation->getConnectionName())->transaction(function () use ($conversation, $data, $request): void {
-            if (isset($data['keep'])) {
-                $conversation->messages()->get(['id'])->slice($data['keep'])->each->delete();
+        $metas = [];
+        foreach (array_keys($data['messages']) as $index) {
+            $metas[$index] = $this->savedMeta((array) $request->input("messages.{$index}.meta", []));
+            if ($metas[$index] !== null && strlen((string) json_encode($metas[$index])) > self::MAX_META_BYTES) {
+                throw ValidationException::withMessages(["messages.{$index}.meta" => 'This message carries too much data to save.']);
             }
-            foreach ($data['messages'] as $index => $message) {
-                // validate() keeps only meta keys that have rules; the rest (calls, name, ok…) come from the request as sent.
-                $meta = $request->input("messages.{$index}.meta");
-                if (isset($meta['attachments'])) {
-                    // Only the known fields are kept, so image bytes can never end up in the chat.
-                    $meta['attachments'] = array_map(fn (array $file): array => array_intersect_key($file, array_flip(['name', 'type', 'source', 'file_id', 'image', 'text'])), $meta['attachments']);
-                }
-                $conversation->messages()->create([
-                    'role' => $message['role'],
-                    'content' => (string) ($message['content'] ?? ''),
-                    'model' => $message['role'] === 'assistant' ? ($data['model'] ?? null) : null,
-                    'meta' => $meta,
-                ]);
+        }
+        if (isset($data['delete_from'])) {
+            abort_unless($conversation->messages()->whereKey($data['delete_from'])->exists(), 404);
+        }
+
+        $ids = DB::connection($conversation->getConnectionName())->transaction(function () use ($conversation, $data, $metas): array {
+            if (isset($data['delete_from'])) {
+                AiMessage::where('conversation_id', $conversation->id)->where('id', '>=', $data['delete_from'])->delete();
             }
+
+            return array_map(fn (int $index): int => $conversation->messages()->create([
+                'role' => $data['messages'][$index]['role'],
+                'content' => (string) ($data['messages'][$index]['content'] ?? ''),
+                'model' => $data['messages'][$index]['role'] === 'assistant' ? ($data['model'] ?? null) : null,
+                'meta' => $metas[$index],
+            ])->id, array_keys($data['messages']));
         });
 
         $firstQuestion = collect($data['messages'])->firstWhere('role', 'user')['content'] ?? null;
@@ -169,7 +177,24 @@ class AiController extends Controller
         $conversation->touch();
         $conversation->save();
 
-        return response()->json(['title' => $conversation->title]);
+        return response()->json(['title' => $conversation->title, 'ids' => $ids]);
+    }
+
+    /**
+     * Only what the chat itself writes is kept: skill calls and results, and
+     * attachments reduced to their known fields (never image bytes).
+     *
+     * @param  array<string, mixed>  $meta
+     * @return array<string, mixed>|null
+     */
+    private function savedMeta(array $meta): ?array
+    {
+        $kept = array_intersect_key($meta, array_flip(['attachments', 'calls', 'call_id', 'name', 'ok', 'by']));
+        if (isset($kept['attachments'])) {
+            $kept['attachments'] = array_map(fn (array $file): array => array_intersect_key($file, array_flip(['name', 'type', 'source', 'file_id', 'image', 'text'])), $kept['attachments']);
+        }
+
+        return $kept === [] ? null : $kept;
     }
 
     public function renameConversation(Request $request, AiConversation $conversation): RedirectResponse

@@ -17,7 +17,7 @@
     const connections = read('[data-ai-connections]') || [];
     const skills = read('[data-ai-skills]') || { abilities: [], recipes: [] };
     const abilities = new Map(skills.abilities.map((skill) => [skill.name, skill]));
-    const history = (read('[data-ai-history]') || []).map((saved) => ({ role: saved.role, content: saved.content || '', ...(saved.meta || {}) }));
+    const history = (read('[data-ai-history]') || []).map((saved) => ({ ...(saved.meta || {}), id: saved.id, role: saved.role, content: saved.content || '' }));
 
     const list = chat.querySelector('[data-ai-messages]');
     const empty = chat.querySelector('[data-ai-empty]');
@@ -35,12 +35,11 @@
     let conversationId = chat.dataset.conversationId || null;
     let controller = null;
 
-    // What is already saved, so an edit knows how many saved messages to keep.
-    const saved = new WeakSet(history);
+    // Saved messages carry their id; an edit deletes from the edited message's id on.
     const keepable = (message) => message.role !== 'assistant' || message.content || message.calls;
     let saving = Promise.resolve();
     let pendingSaves = 0;
-    let pendingKeep = null;
+    let pendingDeleteFrom = null;
     // Copy and Edit stay hidden while a reply runs or is being saved.
     const busy = () => Boolean(controller) || pendingSaves > 0;
     const showBusy = () => chat.classList.toggle('is-busy', busy());
@@ -177,7 +176,7 @@
         files.forEach((file, index) => {
             const chip = document.createElement('li');
             chip.className = 'ai-attachment';
-            chip.textContent = file.image && !file.dataUrl ? `${file.name} (image not kept)` : file.name;
+            chip.textContent = file.image && !file.dataUrl && file.source !== 'fortvale' ? `${file.name} (image not kept)` : file.name;
             chip.title = file.source === 'fortvale' ? 'From Fort Vale Files' : 'From your computer';
             if (removable) {
                 const remove = document.createElement('button');
@@ -250,11 +249,14 @@
         box.addEventListener('submit', async (event) => {
             event.preventDefault();
             const text = field.value.trim();
-            if (!text || controller) return;
-            await saving; // the turn before must be saved first, or the counts below are wrong
+            if ((!text && !message.attachments?.length) || busy()) return;
+            const conn = connection();
+            if (!conn || !conn.model) { showError('Choose an AI with a model under “Your AIs” first.'); return; }
+            await saving; // the turn before must be saved first, so the edited message has its id
+            if (busy()) return; // something else started meanwhile
             const index = history.indexOf(message);
             if (index === -1) return;
-            pendingKeep = conversationId ? history.slice(0, index).filter((earlier) => saved.has(earlier)).length : null;
+            pendingDeleteFrom = message.id ?? null; // never saved: nothing to delete on the server
             history.length = index;
             while (item.nextElementSibling) item.nextElementSibling.remove();
             item.remove();
@@ -291,8 +293,9 @@
     };
 
     // Attached text files go to the AI inside the message; images as image parts.
+    const attachmentName = (name) => String(name).replace(/["\r\n<>]/g, '');
     const userText = (message) => (message.attachments || []).reduce((text, file) => {
-        if (file.text != null) return `${text}\n\n<attachment name="${file.name}">\n${file.text}\n</attachment>`;
+        if (file.text != null) return `${text}\n\n<attachment name="${attachmentName(file.name)}">\n${String(file.text).replace(/<\/attachment>/gi, '<\\/attachment>')}\n</attachment>`;
         if (file.image && !file.dataUrl) return `${text}\n\n[Image “${file.name}” was attached earlier]`;
         return text;
     }, message.content);
@@ -455,7 +458,7 @@
     // ---------- Saving ----------
 
     // Saved as sent, minus image bytes (they stay in this page until it reloads).
-    const toSaved = ({ role, content, ...meta }) => {
+    const toSaved = ({ id, role, content, ...meta }) => {
         if (meta.attachments) meta.attachments = meta.attachments.map(({ dataUrl, ...kept }) => kept);
         return { role, content: content ?? '', meta: Object.keys(meta).length ? meta : null };
     };
@@ -472,13 +475,13 @@
                     if (!created.ok) throw new Error('not created');
                     conversationId = created.body.id;
                     window.history.replaceState(null, '', created.body.url);
-                    pendingKeep = null;
+                    pendingDeleteFrom = null;
                 }
-                const body = { model, messages: messages.map(toSaved), ...(pendingKeep !== null ? { keep: pendingKeep } : {}) };
+                const body = { model, messages: messages.map(toSaved), ...(pendingDeleteFrom !== null ? { delete_from: pendingDeleteFrom } : {}) };
                 const result = await post(chat.dataset.saveUrl.replace('{id}', conversationId), body);
                 if (!result.ok) throw new Error('not saved');
-                pendingKeep = null; // only once it worked: a failed save left the old messages in place
-                messages.forEach((message) => saved.add(message));
+                pendingDeleteFrom = null; // only once it worked: a failed save left the old messages in place
+                messages.forEach((message, i) => { message.id = result.body.ids?.[i]; });
                 addToChatList(result.body.title);
             } catch {
                 showError('This part of the chat couldn’t be saved. Copy anything you need.');
@@ -520,6 +523,7 @@
         controller = new AbortController();
         showBusy();
         send.hidden = true; stop.hidden = false;
+        await restoreImages();
 
         try {
             for (let step = 0; step <= MAX_SKILL_CALLS; step++) {
@@ -593,7 +597,7 @@
     form.addEventListener('submit', (event) => {
         event.preventDefault();
         const text = input.value.trim();
-        if ((!text && !pending.length) || controller) return;
+        if ((!text && !pending.length) || busy()) return;
         if (!menu.hidden && shown.length) { pick(); return; }
         input.value = '';
         dismissed = false;
@@ -661,6 +665,21 @@
                 showError(`Couldn’t read “${file.name}”.`);
             }
         }
+    }
+
+    // Images from Fort Vale Files aren't saved with the chat, but can be read again
+    // (with the person's permissions) after a reload or when a message is edited.
+    async function restoreImages() {
+        const missing = history.flatMap((message) => message.attachments || [])
+            .filter((file) => file.image && !file.dataUrl && file.source === 'fortvale' && file.file_id);
+        await Promise.all(missing.map(async (file) => {
+            try {
+                const response = await fetch(chat.dataset.fileRawUrl.replace('{id}', file.file_id));
+                if (response.ok) file.dataUrl = await asDataUrl(new Blob([await response.blob()], { type: file.type }));
+            } catch {
+                // Still sent as "[Image … was attached earlier]".
+            }
+        }));
     }
 
     async function attachFromFortVale(file) {
@@ -792,7 +811,7 @@
 
     function showMenu() {
         const words = query();
-        if (words === null || controller) { closeMenu(); return; }
+        if (words === null || busy()) { closeMenu(); return; }
         skillForm.hidden = true;
         shown = matches(words.toLowerCase().trim()).slice(0, 40);
         selected = Math.min(selected, Math.max(shown.length - 1, 0));
@@ -942,6 +961,7 @@
         skillForm.hidden = false;
         skillForm.onsubmit = async (event) => {
             event.preventDefault();
+            if (busy()) { showError('Wait for the current answer to finish.'); return; }
             const values = valuesOf(skillForm);
             skillForm.hidden = true;
             if (entry.kind === 'recipe') {
