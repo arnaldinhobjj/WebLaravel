@@ -301,8 +301,13 @@ async function loadCad(THREE, format, buffer) {
  * references (including dimensions). Text is not drawn.
  */
 async function loadDrawing(THREE, buffer, color) {
-    const { default: DxfParser } = await import('dxf-parser');
-    const dxf = new DxfParser().parseSync(new TextDecoder().decode(buffer));
+    const [{ default: DxfParser }, helpers] = await Promise.all([
+        import('dxf-parser'),
+        import('dxf-parser/dist/ParseHelpers.js'),
+    ]);
+    const parser = new DxfParser();
+    parser.registerEntityHandler(circleWithExtrusion(helpers));
+    const dxf = parser.parseSync(new TextDecoder().decode(buffer));
     const points = [];
     const segment = (a, b) => points.push(a.x, a.y, 0, b.x, b.y, 0);
     const path = (list, closed) => {
@@ -346,7 +351,11 @@ async function loadDrawing(THREE, buffer, color) {
             // Hidden entities (group 60) and those on switched-off or frozen
             // layers are construction geometry: neither drawn nor fitted to.
             if (entity.visible === false || isHiddenLayer(entity.layer)) continue;
-            const at = (p) => transform({ x: p.x ?? 0, y: p.y ?? 0 });
+            // Circles, arcs, 2D polylines and inserts are in object coordinates (OCS):
+            // geometry mirrored in CAD has a (0, 0, -1) extrusion and must be flipped.
+            const usesOcs = OCS_ENTITIES.has(entity.type) && !(entity.type === 'POLYLINE' && entity.is3dPolyline);
+            const toWorld = usesOcs ? ocsToWorld(extrusionOf(entity), entity.elevation ?? entity.center?.z ?? 0) : null;
+            const at = (p) => transform(toWorld ? toWorld(p) : { x: p.x ?? 0, y: p.y ?? 0 });
             switch (entity.type) {
                 case 'LINE':
                     if (entity.vertices?.length >= 2) segment(at(entity.vertices[0]), at(entity.vertices[1]));
@@ -426,9 +435,10 @@ async function loadDrawing(THREE, buffer, color) {
                             draw(block.entities, (p) => {
                                 const x = (p.x - base.x) * sx + dx;
                                 const y = (p.y - base.y) * sy + dy;
-                                return transform({
+                                return at({
                                     x: position.x + x * Math.cos(angle) - y * Math.sin(angle),
                                     y: position.y + x * Math.sin(angle) + y * Math.cos(angle),
+                                    z: position.z,
                                 });
                             }, depth + 1);
                         }
@@ -441,7 +451,11 @@ async function loadDrawing(THREE, buffer, color) {
         }
     };
 
-    draw(dxf.entities, (p) => p);
+    // Draw model space, where the part is. Paper space holds sheet borders and
+    // title blocks in another scale, so it is used only when the file has no model.
+    const topLevel = dxf.entities ?? [];
+    const modelSpace = topLevel.filter((entity) => !entity.inPaperSpace);
+    draw(modelSpace.length ? modelSpace : topLevel, (p) => p);
     if (!points.length) throw new Error('No drawable entities in the DXF');
 
     const geometry = new THREE.BufferGeometry();
@@ -491,4 +505,73 @@ export function splinePoints(control, degree = 3, knots = [], weights = []) {
         points.push({ x: d[p][0] / d[p][2], y: d[p][1] / d[p][2] });
     }
     return points;
+}
+
+/** DXF entity types whose coordinates are in their object coordinate system. */
+const OCS_ENTITIES = new Set(['CIRCLE', 'ARC', 'LWPOLYLINE', 'POLYLINE', 'INSERT']);
+
+/** An entity's extrusion direction; LWPOLYLINE keeps it as three separate fields. */
+function extrusionOf(entity) {
+    if (entity.extrusionDirection) return entity.extrusionDirection;
+    if (entity.extrusionDirectionZ !== undefined) {
+        return { x: entity.extrusionDirectionX ?? 0, y: entity.extrusionDirectionY ?? 0, z: entity.extrusionDirectionZ };
+    }
+    return null;
+}
+
+/**
+ * Maps object coordinates (OCS) to world X/Y with DXF's arbitrary axis
+ * algorithm; null when the extrusion is the default (0, 0, 1).
+ */
+export function ocsToWorld(extrusion, elevation = 0) {
+    if (!extrusion) return null;
+    const length = Math.hypot(extrusion.x ?? 0, extrusion.y ?? 0, extrusion.z ?? 0);
+    if (!length) return null;
+    const n = [(extrusion.x ?? 0) / length, (extrusion.y ?? 0) / length, (extrusion.z ?? 0) / length];
+    if (Math.abs(n[0]) < 1e-12 && Math.abs(n[1]) < 1e-12 && n[2] > 0) return null;
+
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const unit = (v) => {
+        const l = Math.hypot(...v);
+        return v.map((c) => c / l);
+    };
+    const ax = unit(Math.abs(n[0]) < 1 / 64 && Math.abs(n[1]) < 1 / 64 ? cross([0, 1, 0], n) : cross([0, 0, 1], n));
+    const ay = unit(cross(n, ax));
+
+    return (p) => {
+        const x = p.x ?? 0;
+        const y = p.y ?? 0;
+        const z = p.z ?? elevation ?? 0;
+        return { x: x * ax[0] + y * ay[0] + z * n[0], y: x * ax[1] + y * ay[1] + z * n[1] };
+    };
+}
+
+/**
+ * dxf-parser's CIRCLE handler drops the extrusion direction (group 210),
+ * which mirrored circles need; this one keeps it.
+ */
+function circleWithExtrusion(helpers) {
+    return class {
+        constructor() {
+            this.ForEntityName = 'CIRCLE';
+        }
+
+        parseEntity(scanner, curr) {
+            const entity = { type: curr.value };
+            curr = scanner.next();
+            while (!scanner.isEOF() && curr.code !== 0) {
+                if (curr.code === 10) {
+                    entity.center = helpers.parsePoint(scanner);
+                } else if (curr.code === 40) {
+                    entity.radius = curr.value;
+                } else if (curr.code === 210) {
+                    entity.extrusionDirection = helpers.parsePoint(scanner);
+                } else {
+                    helpers.checkCommonEntityProperties(entity, curr, scanner);
+                }
+                curr = scanner.next();
+            }
+            return entity;
+        }
+    };
 }
