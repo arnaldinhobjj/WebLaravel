@@ -30,7 +30,8 @@
                  data-create-url="{{ route('ai.conversations.store') }}"
                  data-save-url="{{ url('/ai/conversations') }}/{id}/messages"
                  data-run-url="{{ url('/ai/skills') }}/{name}/run"
-                 data-recipe-url="{{ url('/ai/recipes') }}/{name}">
+                 data-recipe-url="{{ url('/ai/recipes') }}/{name}"
+                 data-file-raw-url="{{ url('/files') }}/{id}/view">
             <script type="application/json" data-ai-history>@json($history)</script>
             <script type="application/json" data-ai-skills>@json($skills)</script>
             {{-- Your connections, with keys, for your own browser only. --}}
@@ -76,11 +77,23 @@
             <form class="ai-skill-form card" data-skill-form hidden></form>
 
             <div class="ai-compose-wrap">
+                <div class="ai-attach-menu card" data-ai-attach-menu hidden>
+                    <button type="button" class="ai-attach-choice" data-ai-attach-computer><x-icon name="monitor" :size="16" /> From your computer</button>
+                    <button type="button" class="ai-attach-choice" data-ai-attach-fortvale hidden><x-icon name="folder" :size="16" /> From Fort Vale Files</button>
+                </div>
+                <div class="ai-file-picker card" data-ai-file-picker hidden>
+                    <label class="sr-only" for="ai-file-search">Search Fort Vale Files</label>
+                    <input id="ai-file-search" type="search" placeholder="Search Fort Vale Files" autocomplete="off" data-ai-file-search>
+                    <ul class="ai-file-results" data-ai-file-results aria-label="Files"></ul>
+                </div>
                 <div class="ai-skill-menu card" data-skill-menu hidden>
                     <p class="ai-skill-menu-head muted small" data-skill-menu-head>Skills and recipes</p>
                     <ul id="skill-list" data-skill-list role="listbox" aria-label="Skills"></ul>
                 </div>
+                <ul class="ai-attachments ai-pending" data-ai-pending aria-label="Attached files" hidden></ul>
                 <form class="ai-compose" data-ai-form>
+                    <button type="button" class="ai-attach" data-ai-attach aria-expanded="false" title="Add files"><x-icon name="plus" :size="18" /><span class="sr-only">Add files</span></button>
+                    <input type="file" multiple hidden data-ai-file-input>
                     <label class="sr-only" for="ai-input">Message</label>
                     <textarea id="ai-input" rows="1" placeholder="{{ $conversation ? 'Reply…' : 'Message your AI…' }}" data-ai-input
                               aria-describedby="ai-compose-hint" aria-controls="skill-list" aria-autocomplete="list"></textarea>

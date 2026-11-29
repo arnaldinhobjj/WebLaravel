@@ -14,6 +14,7 @@ use App\Support\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -131,17 +132,37 @@ class AiController extends Controller
             'messages.*.role' => ['required', Rule::in(['user', 'assistant', 'tool'])],
             'messages.*.content' => ['present', 'nullable', 'string', 'max:200000'],
             'messages.*.meta' => ['nullable', 'array'],
+            'messages.*.meta.attachments' => ['sometimes', 'array', 'max:5'],
+            'messages.*.meta.attachments.*.name' => ['required', 'string', 'max:255'],
+            'messages.*.meta.attachments.*.type' => ['nullable', 'string', 'max:100'],
+            'messages.*.meta.attachments.*.source' => ['required', Rule::in(['computer', 'fortvale'])],
+            'messages.*.meta.attachments.*.file_id' => ['nullable', 'integer'],
+            'messages.*.meta.attachments.*.image' => ['sometimes', 'boolean'],
+            'messages.*.meta.attachments.*.text' => ['nullable', 'string', 'max:200000'],
             'model' => ['nullable', 'string', 'max:200'],
+            // Editing a message: keep only the first `keep` saved messages, then add the new ones.
+            'keep' => ['sometimes', 'integer', 'min:0'],
         ]);
 
-        foreach ($data['messages'] as $message) {
-            $conversation->messages()->create([
-                'role' => $message['role'],
-                'content' => (string) ($message['content'] ?? ''),
-                'model' => $message['role'] === 'assistant' ? ($data['model'] ?? null) : null,
-                'meta' => $message['meta'] ?? null,
-            ]);
-        }
+        DB::connection($conversation->getConnectionName())->transaction(function () use ($conversation, $data, $request): void {
+            if (isset($data['keep'])) {
+                $conversation->messages()->get(['id'])->slice($data['keep'])->each->delete();
+            }
+            foreach ($data['messages'] as $index => $message) {
+                // validate() keeps only meta keys that have rules; the rest (calls, name, ok…) come from the request as sent.
+                $meta = $request->input("messages.{$index}.meta");
+                if (isset($meta['attachments'])) {
+                    // Only the known fields are kept, so image bytes can never end up in the chat.
+                    $meta['attachments'] = array_map(fn (array $file): array => array_intersect_key($file, array_flip(['name', 'type', 'source', 'file_id', 'image', 'text'])), $meta['attachments']);
+                }
+                $conversation->messages()->create([
+                    'role' => $message['role'],
+                    'content' => (string) ($message['content'] ?? ''),
+                    'model' => $message['role'] === 'assistant' ? ($data['model'] ?? null) : null,
+                    'meta' => $meta,
+                ]);
+            }
+        });
 
         $firstQuestion = collect($data['messages'])->firstWhere('role', 'user')['content'] ?? null;
         $conversation->title ??= $firstQuestion ? Str::limit(trim((string) preg_replace('/\s+/', ' ', $firstQuestion)), 60) : 'New chat';

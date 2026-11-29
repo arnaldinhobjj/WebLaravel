@@ -1440,6 +1440,44 @@ fieldset.card { margin: 0; min-width: 0; }
 .ai-messages > li, .ai-skill-form, [data-ai-error], .ai-compose-wrap { width: 100%; max-width: 768px; margin-inline: auto; }
 .ai-message { display: flex; }
 .ai-message-user { justify-content: flex-end; }
+/* A message with attachments or buttons: attachments, then the text, then Copy/Edit underneath. */
+.ai-message-user, .ai-message-assistant { flex-direction: column; align-items: flex-start; gap: 6px; }
+.ai-message-user { align-items: flex-end; }
+.ai-message-assistant .ai-bubble { align-self: stretch; }
+.ai-actions { display: flex; gap: 2px; opacity: 0; transition: opacity .15s; }
+/* Line the icons (not the 30px hit areas) up with the text edge. */
+.ai-message-assistant .ai-actions { margin-left: -7px; }
+.ai-message-user .ai-actions { margin-right: -7px; }
+.ai-message:hover .ai-actions, .ai-actions:focus-within { opacity: 1; }
+@media (hover: none) { .ai-actions { opacity: 1; } }
+.ai-chat.is-busy .ai-actions { visibility: hidden; }
+.ai-action { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-muted); cursor: pointer; }
+.ai-action:hover, .ai-action:focus-visible { background: var(--surface-2); color: var(--text); outline: none; }
+.ai-message.is-editing { align-items: stretch; }
+.ai-edit { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface-2); }
+.ai-edit textarea { min-height: 72px; border: 0; background: transparent; box-shadow: none; resize: vertical; }
+.ai-edit textarea:focus { box-shadow: none; }
+.ai-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.ai-attachments { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.ai-attachment { position: relative; display: block; max-width: 240px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 13px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The name is a bare text node, so the chip itself truncates it; × sits in the right padding. */
+.ai-attachment:has(.ai-attachment-remove) { padding-right: 30px; }
+.ai-attachment-remove { position: absolute; right: 2px; top: 50%; translate: 0 -50%; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; padding: 0; font-size: 16px; line-height: 1; color: var(--text-muted); cursor: pointer; }
+.ai-attachment-remove:hover { color: var(--danger); }
+.ai-pending { justify-content: flex-start; margin-bottom: 6px; }
+.ai-attach { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--text-muted); cursor: pointer; }
+.ai-attach:hover, .ai-attach[aria-expanded="true"] { background: var(--border); color: var(--text); }
+.ai-attach-menu, .ai-file-picker { position: absolute; left: 16px; bottom: calc(100% + 6px); z-index: 30; box-shadow: var(--shadow); padding: 6px; }
+.ai-attach-menu { display: flex; flex-direction: column; min-width: 220px; }
+.ai-attach-choice, .ai-file-choice { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); text-align: left; font: inherit; font-size: 14px; cursor: pointer; }
+.ai-attach-choice:hover, .ai-attach-choice:focus-visible, .ai-file-choice:hover, .ai-file-choice:focus-visible { background: var(--surface-2); outline: none; }
+.ai-file-picker { right: 16px; display: flex; flex-direction: column; gap: 6px; max-height: 340px; }
+.ai-file-picker input { width: 100%; padding: 7px 10px; }
+.ai-file-results { list-style: none; margin: 0; padding: 0; overflow: auto; }
+.ai-file-choice { flex-direction: column; align-items: flex-start; gap: 0; }
+.ai-file-choice span { font-size: 12.5px; color: var(--text-muted); }
+.ai-file-none { padding: 8px 10px; }
+.ai-compose-wrap.is-over .ai-compose { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .ai-bubble { overflow-wrap: anywhere; white-space: pre-wrap; font-size: 15px; line-height: 1.65; }
 .ai-message-user .ai-bubble { max-width: 85%; padding: 10px 16px; border-radius: 12px; background: var(--surface-2); line-height: 1.5; }
 .ai-message-assistant .ai-bubble { flex: 1; min-width: 0; }
@@ -1456,7 +1494,7 @@ fieldset.card { margin: 0; min-width: 0; }
 
 .ai-compose-wrap { flex: none; position: relative; max-width: calc(768px + 32px); padding: 0 16px 12px; }
 .ai-skill-menu { left: 16px; right: 16px; }
-.ai-compose { display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 16px; border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface-2); }
+.ai-compose { display: flex; align-items: flex-end; gap: 8px; padding: 8px; border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface-2); }
 .ai-compose:focus-within { border-color: var(--accent); }
 .ai-compose textarea, .ai-compose textarea:focus { flex: 1; min-height: 40px; max-height: 40vh; padding: 8px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; resize: none; line-height: 24px; field-sizing: content; }
 .ai-send { flex: none; justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: 10px; }
@@ -1480,7 +1518,8 @@ fieldset.card { margin: 0; min-width: 0; }
     .ai-messages { padding: 20px 16px; --turn-gap: 22px; }
     .ai-chat:has(> [data-ai-empty]:not([hidden])) .ai-empty { font-size: 22px; }
     .ai-compose-wrap { padding: 0 10px 10px; }
-    .ai-skill-menu { left: 10px; right: 10px; }
+    .ai-skill-menu, .ai-file-picker { left: 10px; right: 10px; }
+    .ai-attach-menu { left: 10px; }
     .ai-connection-pick select { max-width: 100%; }
 }
 
