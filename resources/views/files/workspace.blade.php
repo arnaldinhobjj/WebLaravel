@@ -37,7 +37,6 @@
                                 @foreach ($newIn as $target)
                                     <form method="POST" action="{{ route('files.folders.store', $target) }}" class="finder-new-folder">
                                         @csrf
-                                        <input type="hidden" name="from" value="workspace">
                                         <label for="new-folder-{{ $target->id }}">{{ $folder ? 'New folder' : 'New folder in '.($target->isPersonal() ? 'My files' : $target->name) }}</label>
                                         <span class="inline-form">
                                             <input id="new-folder-{{ $target->id }}" type="text" name="name" required maxlength="120" placeholder="Folder name">
@@ -51,8 +50,29 @@
                             </div>
                         </details>
                     @endif
-                    @if ($folder)
-                        <a href="{{ $folder->isRoot() ? ($folder->isPersonal() ? route('files.mine') : route('files.library')) : route('files.folder', $folder) }}" class="btn" title="Rename, move, versions and more">List view</a>
+                    @if ($folder && ($canManageAccess || (! $folder->isRoot() && ($can['edit'] || $can['delete']))))
+                        <details class="menu inline-menu">
+                            <summary class="btn" aria-label="More for folder {{ $folder->name }}">…</summary>
+                            <div class="menu-list file-menu">
+                                @if ($canManageAccess)
+                                    <a href="{{ route('files.access.edit', $folder) }}" class="menu-item">Who has access</a>
+                                @endif
+                                @if (! $folder->isRoot() && $can['edit'])
+                                    <form method="POST" action="{{ route('files.folders.rename', $folder) }}" class="inline-form">
+                                        @csrf @method('PATCH')
+                                        <label class="sr-only" for="folder-rename">New name</label>
+                                        <input id="folder-rename" type="text" name="name" value="{{ $folder->name }}" required maxlength="120">
+                                        <button type="submit" class="btn">Rename</button>
+                                    </form>
+                                @endif
+                                @if (! $folder->isRoot() && $can['delete'])
+                                    <form method="POST" action="{{ route('files.folders.destroy', $folder) }}" data-confirm="Move the folder “{{ $folder->name }}” and everything in it to the trash?">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="menu-item danger">Delete folder</button>
+                                    </form>
+                                @endif
+                            </div>
+                        </details>
                     @endif
                 </div>
             </div>
@@ -63,14 +83,15 @@
                 </div>
             @endif
 
-            {{-- The icons. Dropping files anywhere here uploads them into this folder. --}}
+            {{-- The icons. Dropping files anywhere here uploads them into this folder.
+                 The upload form stays outside so the file menus' forms aren't nested in it. --}}
             @if ($folder && $can['upload'])
-                <form method="POST" action="{{ route('files.upload', $folder) }}" enctype="multipart/form-data" class="finder-grid-wrap" data-drop-zone>
-                    @csrf
-                    <input type="file" name="files[]" multiple class="sr-only" data-drop-input id="finder-upload">
-            @else
-                <div class="finder-grid-wrap">
+                <form method="POST" action="{{ route('files.upload', $folder) }}" enctype="multipart/form-data" id="finder-upload-form" hidden>@csrf</form>
             @endif
+            <div class="finder-grid-wrap" @if ($folder && $can['upload']) data-drop-zone @endif>
+                @if ($folder && $can['upload'])
+                    <input type="file" name="files[]" multiple class="sr-only" data-drop-input id="finder-upload" form="finder-upload-form">
+                @endif
 
                 <ul class="finder-grid" aria-label="{{ $folder ? 'Contents of '.$folder->name : 'Workspace Files' }}">
                     @foreach ($areas ?? [] as $area)
@@ -90,11 +111,44 @@
                         </li>
                     @endforeach
                     @foreach ($files as $file)
-                        <li>
+                        <li class="finder-cell" id="file-{{ $file->id }}">
                             <a href="{{ route('files.preview', $file) }}" class="finder-item" title="{{ $file->name }}">
                                 @include('files.partials.file-icon', ['file' => $file])
                                 <span class="finder-name">{{ $file->name }}</span>
                             </a>
+                            <details class="menu inline-menu finder-item-menu">
+                                <summary aria-label="More for {{ $file->name }}">…</summary>
+                                <div class="menu-list file-menu">
+                                    <a href="{{ route('files.download', $file) }}" class="menu-item">Download</a>
+                                    <a href="{{ route('files.history', $file) }}" class="menu-item">Version history @if ($file->versions_count > 1)<span class="pill">v{{ $file->versions_count }}</span>@endif</a>
+                                    @if ($can['edit'])
+                                        <form method="POST" action="{{ route('files.rename', $file) }}" class="inline-form">
+                                            @csrf @method('PATCH')
+                                            <label class="sr-only" for="rename-{{ $file->id }}">New name</label>
+                                            <input id="rename-{{ $file->id }}" type="text" name="name" value="{{ $file->name }}" required maxlength="120">
+                                            <button type="submit" class="btn">Rename</button>
+                                        </form>
+                                        @if ($moveTargets->isNotEmpty())
+                                            <form method="POST" action="{{ route('files.move', $file) }}" class="inline-form">
+                                                @csrf @method('PATCH')
+                                                <label class="sr-only" for="move-{{ $file->id }}">Move to</label>
+                                                <select id="move-{{ $file->id }}" name="folder_id">
+                                                    @foreach ($moveTargets as $targetId => $targetPath)
+                                                        <option value="{{ $targetId }}">{{ $targetPath }}</option>
+                                                    @endforeach
+                                                </select>
+                                                <button type="submit" class="btn">Move</button>
+                                            </form>
+                                        @endif
+                                    @endif
+                                    @if ($can['delete'])
+                                        <form method="POST" action="{{ route('files.destroy', $file) }}" data-confirm="Move “{{ $file->name }}” to the trash?">
+                                            @csrf @method('DELETE')
+                                            <button type="submit" class="menu-item danger">Move to trash</button>
+                                        </form>
+                                    @endif
+                                </div>
+                            </details>
                         </li>
                     @endforeach
                 </ul>
@@ -105,16 +159,17 @@
                     <p class="finder-empty muted">You don’t have access to any files yet.</p>
                 @endif
 
-            @if ($folder && $can['upload'])
-                    <p class="finder-hint muted small">Drop files anywhere here to upload them, or <label for="finder-upload"><u>choose files</u></label>.</p>
-                </form>
-            @else
-                </div>
-            @endif
+                @if ($folder && $can['upload'])
+                    <p class="finder-hint muted small">Drop files anywhere here to upload them, or <label for="finder-upload"><u>choose files</u></label>. Up to {{ \App\Services\Files\FileStore::setting('files.max_mb') }} MB each; a file with the same name becomes a new version.</p>
+                @endif
+            </div>
 
             <p class="finder-status muted small">
                 @if ($folder)
                     {{ $children->count() }} {{ Str::plural('folder', $children->count()) }}, {{ $files->count() }} {{ Str::plural('file', $files->count()) }}
+                    @if ($folder->isPersonal())
+                        · Only you can see these. Using {{ $usage >= 1048576 ? number_format($usage / 1048576, 1).' MB' : ($usage >= 1024 ? number_format($usage / 1024).' KB' : $usage.' B') }} of {{ \App\Services\Files\FileStore::setting('files.personal_quota_mb') }} MB.
+                    @endif
                 @endif
             </p>
         </div>

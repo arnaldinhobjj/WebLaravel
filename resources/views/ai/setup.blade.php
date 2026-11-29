@@ -1,0 +1,124 @@
+@extends('layouts.app')
+
+@section('title', 'AI setup')
+
+@section('content')
+    <a href="{{ route('ai.index') }}" class="back-link"><x-icon name="arrow-left" :size="16" /> AI</a>
+
+    <div class="page-head">
+        <div>
+            <h2 class="section-title">AI setup</h2>
+        </div>
+    </div>
+
+    {{-- Your AIs: local or cloud --}}
+    <details class="card ai-panel" @if ($connections->isEmpty()) open @endif>
+        <summary><strong>Your AIs</strong> <span class="muted small">{{ $connections->count() }} connected · local (Ollama, LM Studio…) or cloud (OpenAI, Claude, Gemini…)</span></summary>
+
+        @foreach ($connections as $item)
+            <details class="ai-connection" @if (! $item->model) open @endif>
+                <summary><strong>{{ $item->name }}</strong> <span class="muted small">{{ \App\Models\AiConnection::PROVIDERS[$item->provider] }} · {{ $item->model ?? 'no model chosen' }} · {{ $item->base_url }}</span></summary>
+                @include('ai.partials.connection-form', ['item' => $item])
+                <form method="POST" action="{{ route('ai.connections.destroy', $item) }}" data-confirm="Remove “{{ $item->name }}”? Chats with it are kept.">
+                    @csrf @method('DELETE')
+                    <button type="submit" class="btn btn-ghost-danger">Remove</button>
+                </form>
+            </details>
+        @endforeach
+
+        <details class="ai-connection" @if ($connections->isEmpty()) open @endif>
+            <summary><strong>Add an AI</strong></summary>
+            @include('ai.partials.connection-form', ['item' => null])
+        </details>
+
+        <div class="ai-help muted small">
+            <p><strong>Local AIs must allow this page to call them</strong> (cloud AIs already do; your key is stored encrypted and only sent to your own browser):</p>
+            <ul>
+                <li><strong>Ollama:</strong> <code>OLLAMA_ORIGINS={{ url('/') }} ollama serve</code>, then e.g. <code>ollama pull qwen2.5:7b</code> (good at using skills).</li>
+                <li><strong>LM Studio:</strong> Developer tab → start the server, turn on <em>Enable CORS</em>.</li>
+                <li><strong>Skills</strong> work with models that support tool calling (most current ones: Llama 3.1+, Qwen 2.5+, GPT-4o, Claude, Gemini…). Others still chat, without skills.</li>
+            </ul>
+        </div>
+    </details>
+
+    <details class="card ai-panel">
+        <summary><strong>Instructions for your AIs</strong> <span class="muted small">{{ $settings->system_prompt ? 'set' : 'none' }} · <a href="{{ route('ai.skills') }}">skills</a></span></summary>
+        <form method="POST" action="{{ route('ai.settings') }}" class="ai-settings">
+            @csrf @method('PUT')
+            <label class="field">
+                <span>Sent at the start of every chat (optional)</span>
+                <textarea name="system_prompt" rows="3" maxlength="4000">{{ old('system_prompt', $settings->system_prompt) }}</textarea>
+            </label>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">Save instructions</button></div>
+        </form>
+    </details>
+
+    {{-- Your AI uses Fort Vale --}}
+    @can('ai.connect')
+        <details class="card ai-panel" id="connect" @if ($newToken) open @endif>
+            <summary><strong>Let your AI use Fort Vale</strong> <span class="muted small">MCP · {{ $tokens->count() }} {{ Str::plural('token', $tokens->count()) }}</span></summary>
+            <p class="muted small">Your AI app can look up your tickets and files and run your actions, as you and with your permissions, never more. Add Fort Vale as an MCP server in your AI app with a token below.</p>
+
+            @if ($newToken)
+                <div class="ai-new-token" role="alert">
+                    <strong>Your new token. Copy it now; it won’t be shown again.</strong>
+                    <code data-copy>{{ $newToken }}</code>
+                </div>
+            @endif
+
+            <div class="ai-mcp-setup">
+                <p><strong>Server address:</strong> <code>{{ url('/mcp/fortvale') }}</code> · <strong>Header:</strong> <code>Authorization: Bearer &lt;your token&gt;</code></p>
+                <p class="muted small">LM Studio / Claude Desktop (<code>mcp.json</code>):</p>
+                <pre class="ai-snippet">{
+  "mcpServers": {
+    "fortvale": {
+      "url": "{{ url('/mcp/fortvale') }}",
+      "headers": { "Authorization": "Bearer {{ $newToken ?? '<your token>' }}" }
+    }
+  }
+}</pre>
+                <p class="muted small">Your AI gets: search_tickets, get_ticket, create_ticket, reply_to_ticket, search_files, read_file, list_actions, run_action (only those your permissions allow).</p>
+            </div>
+
+            <form method="POST" action="{{ route('ai.tokens.store') }}" class="inline-form ai-token-form">
+                @csrf
+                <label class="sr-only" for="token-name">Token name</label>
+                <input id="token-name" type="text" name="name" required maxlength="80" placeholder="e.g. LM Studio on my laptop">
+                <button type="submit" class="btn btn-primary">Create token</button>
+            </form>
+
+            @if ($tokens->isNotEmpty())
+                <div class="table-scroll">
+                    <table class="access-table">
+                        <thead><tr><th>Token</th><th>Last used</th><th>Recent calls</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                        <tbody>
+                            @foreach ($tokens as $token)
+                                <tr>
+                                    <td><strong>{{ $token->name }}</strong><br><span class="muted small">created {{ $token->created_at->diffForHumans() }}</span></td>
+                                    <td class="muted">{{ $token->last_used_at?->diffForHumans() ?? 'Never' }}</td>
+                                    <td class="small">
+                                        @forelse ($token->calls as $call)
+                                            <div><code>{{ $call->tool }}</code> <span @class(['muted' => $call->ok, 'field-error' => ! $call->ok])>{{ $call->ok ? 'ok' : $call->summary }}</span> · {{ $call->created_at->diffForHumans() }}</div>
+                                        @empty
+                                            <span class="muted">None yet</span>
+                                        @endforelse
+                                    </td>
+                                    <td>
+                                        <form method="POST" action="{{ route('ai.tokens.destroy', $token) }}" data-confirm="Revoke “{{ $token->name }}”? Your AI will stop being able to use Fort Vale with it.">
+                                            @csrf @method('DELETE')
+                                            <button type="submit" class="btn btn-ghost-danger">Revoke</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </details>
+    @endcan
+@endsection
+
+@push('scripts')
+    <script src="{{ asset('js/ai-chat.js') }}?v={{ filemtime(public_path('js/ai-chat.js')) }}" defer></script>
+@endpush

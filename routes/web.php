@@ -26,8 +26,10 @@ use App\Http\Controllers\SharedActionController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TicketController;
 use App\Http\Middleware\EnsureCurrentUser;
+use App\Models\Folder;
 use App\Models\Material;
 use App\Support\Attachables;
+use App\Support\CurrentUser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -86,6 +88,9 @@ Route::middleware('auth')->group(function () {
     Route::prefix('ai')->name('ai.')->controller(AiController::class)->group(function () {
         Route::middleware('can:ai.chat')->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/setup', 'setup')->name('setup');
+            Route::post('/images', 'storeImage')->middleware('throttle:60,1')->name('images.store');
+            Route::get('/images/{image}', 'showImage')->where('image', '[0-9a-f-]{36}\\.(png|jpg|gif|webp)')->name('images.show');
             Route::put('/settings', 'saveSettings')->name('settings');
             Route::post('/connections', 'storeConnection')->name('connections.store');
             Route::put('/connections/{connection}', 'updateConnection')->name('connections.update');
@@ -116,22 +121,16 @@ Route::middleware('auth')->group(function () {
 
     // Files: the library, each person's own files, versions, trash. Folder
     // rules are checked in FileController (they differ per folder).
-    Route::get('/workspace-files', [FileController::class, 'workspace'])->middleware('can:workspace')->name('workspace.index');
-    Route::get('/workspace-files/trash', [FileController::class, 'workspaceTrash'])->middleware('can:workspace')->name('workspace.trash');
-    Route::get('/workspace-files/{folder}', [FileController::class, 'workspaceFolder'])->whereNumber('folder')->name('workspace.folder');
-    // The page used to live at /workspace; keep old links and bookmarks working.
-    Route::permanentRedirect('/workspace', '/workspace-files');
-    Route::get('/workspace/{rest}', fn (Request $request, string $rest) => redirect('/workspace-files/'.$rest.($request->getQueryString() ? '?'.$request->getQueryString() : ''), 301))
-        ->where('rest', 'trash|[0-9]+');
-    Route::get('/my-files', [FileController::class, 'mine'])->middleware('can:my_files.view')->name('files.mine');
     Route::prefix('files')->controller(FileController::class)->group(function () {
-        Route::get('/', 'library')->middleware('can:files.view')->name('files.library');
+        Route::get('/', 'workspace')->middleware('can:workspace')->name('workspace.index');
+        Route::get('/trash', 'workspaceTrash')->middleware('can:workspace')->name('workspace.trash');
+        Route::get('/{folder}', 'workspaceFolder')->whereNumber('folder')->name('workspace.folder');
         Route::get('/search', 'search')->name('files.search');
-        Route::get('/trash', 'trash')->name('files.trash');
         Route::post('/trash/empty', 'emptyTrash')->name('files.trash.empty');
         Route::post('/trash/{type}/{id}/restore', 'restoreFromTrash')->whereIn('type', ['file', 'folder'])->whereNumber('id')->name('files.trash.restore');
 
-        Route::get('/folders/{folder}', 'show')->name('files.folder');
+        // The old list view lived at /files/folders/{id}; keep its links working.
+        Route::get('/folders/{folder}', fn (string $folder) => redirect('/files/'.$folder, 301))->whereNumber('folder');
         Route::post('/folders/{folder}/upload', 'upload')->name('files.upload');
         Route::post('/folders/{folder}/folders', 'createFolder')->name('files.folders.store');
         Route::patch('/folders/{folder}', 'renameFolder')->name('files.folders.rename');
@@ -149,6 +148,10 @@ Route::middleware('auth')->group(function () {
         Route::patch('/{file}/move', 'move')->whereNumber('file')->name('files.move');
         Route::delete('/{file}', 'destroy')->whereNumber('file')->name('files.destroy');
     });
+    // Files used to live at /workspace and /workspace-files, My files at /my-files; keep old links and bookmarks working.
+    Route::get('/{old}/{rest?}', fn (Request $request, string $old, ?string $rest = null) => redirect('/files'.($rest ? '/'.$rest : '').($request->getQueryString() ? '?'.$request->getQueryString() : ''), 301))
+        ->whereIn('old', ['workspace', 'workspace-files'])->where('rest', 'trash|[0-9]+');
+    Route::get('/my-files', fn () => redirect()->route('workspace.folder', Folder::personalRootFor(CurrentUser::get()), 301))->middleware('can:my_files.view');
     Route::post('/attachments/{type}/{id}', [AttachmentController::class, 'store'])
         ->whereIn('type', array_keys(Attachables::TYPES))->where('id', '[a-z0-9_-]{1,100}')->name('attachments.store');
     Route::get('/files/settings', [FileSettingsController::class, 'edit'])->middleware('can:file_settings.view')->name('file-settings.edit');

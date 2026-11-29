@@ -114,7 +114,7 @@ class AiTask extends Model
             'error' => $this->error,
             'seen' => $this->seen_at !== null,
             'chat_url' => $this->conversation_id ? route('ai.index', ['c' => $this->conversation_id]) : null,
-            'file_url' => $this->folder_id ? route('files.folder', $this->folder_id).($this->file_id ? '#file-'.$this->file_id : '') : null,
+            'file_url' => $this->folder_id ? route('workspace.folder', $this->folder_id).($this->file_id ? '#file-'.$this->file_id : '') : null,
             'seen_url' => route('ai.tasks.seen', $this),
             'dismiss_url' => route('ai.tasks.dismiss', $this),
         ];

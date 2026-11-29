@@ -124,9 +124,12 @@ class FilesTable extends TableSource
 
     protected function listUrl(User $viewer, array $filters): ?string
     {
-        return match ($filters['place'] ?? '') {
-            'library' => route('files.library'),
-            'mine' => route('files.mine'),
+        // Look up "My files" without creating it: showing a link must not add folders.
+        $mine = ($filters['place'] ?? '') === 'mine' ? Folder::whereNull('parent_id')->where('owner_id', $viewer->id)->first() : null;
+
+        return match (true) {
+            ($filters['place'] ?? '') === 'library' => route('workspace.folder', Folder::libraryRoot()),
+            $mine !== null => route('workspace.folder', $mine),
             default => route('workspace.index'),
         };
     }

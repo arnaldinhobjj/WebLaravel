@@ -8,8 +8,11 @@ use App\Models\AiSetting;
 use App\Models\AiToken;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\Files\FileStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AiTest extends TestCase
@@ -29,10 +32,13 @@ class AiTest extends TestCase
     public function test_the_page_is_in_the_sidebar_and_needs_the_chat_permission(): void
     {
         $this->get('/')->assertSee('href="'.route('ai.index').'"', false);
-        $this->get(route('ai.index'))->assertOk()->assertSee('Your AIs')->assertSee('http://localhost:11434/v1')->assertSee('https://api.anthropic.com/v1');
+        $this->get(route('ai.index'))->assertOk()->assertDontSee('Your AIs')->assertSee(route('ai.setup'))
+            ->assertSee("document.documentElement.classList.add('sidebar-collapsed')", false);
+        $this->get(route('ai.setup'))->assertOk()->assertSee('Your AIs')->assertSee('http://localhost:11434/v1')->assertSee('https://api.anthropic.com/v1');
 
         Tag::everyone()->update(['permissions' => []]);
         $this->actingAs(User::factory()->create())->get(route('ai.index'))->assertForbidden();
+        $this->get(route('ai.setup'))->assertForbidden();
     }
 
     public function test_each_person_has_their_own_ais_with_keys_encrypted(): void
@@ -120,8 +126,8 @@ class AiTest extends TestCase
         $this->assertSame(hash('sha256', $plain), $token->token_hash);
         $this->assertStringNotContainsString($plain, json_encode(DB::table('ai_tokens')->first()));
 
-        $this->get(route('ai.index'))->assertSee($plain)->assertSee('won’t be shown again');
-        $this->get(route('ai.index'))->assertSee('LM Studio on my laptop')->assertDontSee($plain);
+        $this->get(route('ai.setup'))->assertSee($plain)->assertSee('won’t be shown again');
+        $this->get(route('ai.setup'))->assertSee('LM Studio on my laptop')->assertDontSee($plain);
 
         $this->actingAs(User::factory()->withPermissions('ai.connect')->create())->delete(route('ai.tokens.destroy', $token))->assertNotFound();
         $this->actingAs($this->alex)->delete(route('ai.tokens.destroy', $token))->assertRedirect();
@@ -133,7 +139,75 @@ class AiTest extends TestCase
         $sam = User::factory()->create();
         $this->actingAs($sam);
 
-        $this->get(route('ai.index'))->assertOk()->assertDontSee('Let your AI use Fort Vale');
+        $this->get(route('ai.setup'))->assertOk()->assertDontSee('Let your AI use Fort Vale');
         $this->post(route('ai.tokens.store'), ['name' => 'x'])->assertForbidden();
+    }
+
+    public function test_editing_a_message_drops_it_and_what_came_after_and_only_known_data_is_kept(): void
+    {
+        $chat = AiConversation::create(['user_id' => $this->alex->id, 'title' => 'Badges']);
+        $save = fn (array $body) => $this->postJson(url("/ai/conversations/{$chat->id}/messages"), $body);
+        $ids = $save(['messages' => [['role' => 'user', 'content' => 'First'], ['role' => 'assistant', 'content' => 'One'], ['role' => 'user', 'content' => 'Second'], ['role' => 'assistant', 'content' => 'Two']]])
+            ->assertOk()->json('ids');
+        $this->assertCount(4, $ids);
+        $this->get(route('ai.index', ['c' => $chat->id]))->assertSee('"id":'.$ids[2].',"role":"user","content":"Second"', false);
+
+        $save(['delete_from' => $ids[2], 'messages' => [
+            ['role' => 'user', 'content' => 'Second, edited', 'meta' => ['role' => 'assistant', 'images' => ['x'], 'attachments' => [
+                ['name' => 'notes.txt', 'type' => 'text/plain', 'source' => 'computer', 'text' => 'hello'],
+                ['name' => 'photo.png', 'type' => 'image/png', 'source' => 'computer', 'image' => true, 'data' => 'data:image/png;base64,AAAA'],
+            ]]],
+            ['role' => 'assistant', 'content' => 'Two, again'],
+        ]])->assertOk();
+
+        $messages = $chat->messages()->get();
+        $this->assertSame(['First', 'One', 'Second, edited', 'Two, again'], $messages->pluck('content')->all());
+        $this->assertSame(['attachments'], array_keys($messages[2]->meta));
+        $this->assertSame('hello', $messages[2]->meta['attachments'][0]['text']);
+        $this->assertArrayNotHasKey('data', $messages[2]->meta['attachments'][1]);
+
+        $tooMany = array_fill(0, 6, ['name' => 'a.txt', 'source' => 'computer']);
+        $save(['messages' => [['role' => 'user', 'content' => 'x', 'meta' => ['attachments' => $tooMany]]]])->assertUnprocessable();
+        $save(['messages' => [['role' => 'tool', 'content' => 'x', 'meta' => ['name' => str_repeat('x', 1_200_000)]]]])->assertUnprocessable();
+        $this->assertSame(4, $chat->messages()->count());
+
+        // An id from another chat, or someone else's chat, deletes nothing.
+        $other = AiConversation::create(['user_id' => $this->alex->id, 'title' => 'Other']);
+        $otherId = $this->postJson(url("/ai/conversations/{$other->id}/messages"), ['messages' => [['role' => 'user', 'content' => 'Elsewhere']]])->json('ids.0');
+        $save(['delete_from' => $otherId, 'messages' => [['role' => 'user', 'content' => 'x']]])->assertNotFound();
+        $this->actingAs(User::factory()->withPermissions('ai.chat')->create());
+        $save(['delete_from' => $messages[0]->id, 'messages' => [['role' => 'user', 'content' => 'Mine now']]])->assertNotFound();
+        $this->assertSame(4, $chat->messages()->count());
+        $this->assertSame(1, $other->messages()->count());
+    }
+
+    public function test_attached_images_are_kept_for_their_owner_and_deleted_with_their_messages(): void
+    {
+        Storage::fake(FileStore::DISK);
+        $id = $this->post(route('ai.images.store'), ['image' => UploadedFile::fake()->image('photo.png')], ['Accept' => 'application/json'])
+            ->assertCreated()->json('id');
+        $this->assertMatchesRegularExpression('/^[0-9a-f-]{36}\.png$/', $id);
+        $this->get(route('ai.images.show', $id))->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->post(route('ai.images.store'), ['image' => UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf')], ['Accept' => 'application/json'])->assertUnprocessable();
+
+        $chat = AiConversation::create(['user_id' => $this->alex->id, 'title' => 'Photos']);
+        $ids = $this->postJson(url("/ai/conversations/{$chat->id}/messages"), ['messages' => [
+            ['role' => 'user', 'content' => 'Look', 'meta' => ['attachments' => [['name' => 'photo.png', 'type' => 'image/png', 'source' => 'computer', 'image' => true, 'image_id' => $id]]]],
+            ['role' => 'assistant', 'content' => 'A photo.'],
+        ]])->assertOk()->json('ids');
+        $this->assertSame($id, $chat->messages()->first()->meta['attachments'][0]['image_id']);
+
+        // Someone else can't read it.
+        $sam = User::factory()->withPermissions('ai.chat')->create();
+        $this->actingAs($sam)->get(route('ai.images.show', $id))->assertNotFound();
+        $this->actingAs($this->alex);
+
+        // An edit that keeps the image keeps the file; deleting the chat deletes it.
+        $this->postJson(url("/ai/conversations/{$chat->id}/messages"), ['delete_from' => $ids[0], 'messages' => [
+            ['role' => 'user', 'content' => 'Look again', 'meta' => ['attachments' => [['name' => 'photo.png', 'type' => 'image/png', 'source' => 'computer', 'image' => true, 'image_id' => $id]]]],
+        ]])->assertOk();
+        Storage::disk(FileStore::DISK)->assertExists("ai-images/{$this->alex->id}/{$id}");
+        $this->delete(route('ai.conversations.destroy', $chat))->assertRedirect();
+        Storage::disk(FileStore::DISK)->assertMissing("ai-images/{$this->alex->id}/{$id}");
     }
 }

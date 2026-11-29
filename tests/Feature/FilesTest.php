@@ -50,7 +50,7 @@ class FilesTest extends TestCase
         Storage::disk('files')->assertExists($version->path);
         $this->assertStringNotContainsString('checklist', $version->path);
 
-        $this->get(route('files.folder', $folder))->assertOk()->assertSee('checklist.txt');
+        $this->get(route('workspace.folder', $folder))->assertOk()->assertSee('checklist.txt');
         $download = $this->get(route('files.download', $file))->assertOk();
         $this->assertSame('Check the doors.', $download->streamedContent());
         $this->assertStringContainsString('attachment; filename=checklist.txt', $download->headers->get('Content-Disposition'));
@@ -108,14 +108,14 @@ class FilesTest extends TestCase
         $this->assertSame(['view', 'upload'], $folder->access()->sole()->abilities);
 
         $this->actingAs($inside);
-        $this->get(route('files.library'))->assertSee('Quality');
+        $this->get(route('workspace.folder', Folder::libraryRoot()))->assertSee('Quality');
         $this->get(route('files.download', $file))->assertOk();
         $this->post(route('files.upload', $sub), ['files' => [UploadedFile::fake()->createWithContent('new.txt', 'x')]])->assertSessionHasNoErrors();
         $this->delete(route('files.destroy', $file))->assertForbidden();
 
         $this->actingAs($outside);
-        $this->get(route('files.library'))->assertDontSee('Quality');
-        $this->get(route('files.folder', $sub))->assertNotFound();
+        $this->get(route('workspace.folder', Folder::libraryRoot()))->assertDontSee('Quality');
+        $this->get(route('workspace.folder', $sub))->assertNotFound();
         $this->get(route('files.download', $file))->assertNotFound();
         $this->get(route('files.search', ['q' => 'secret']))->assertDontSee('secret.txt');
     }
@@ -127,22 +127,22 @@ class FilesTest extends TestCase
         $viewer = User::factory()->create();
 
         $this->actingAs($viewer);
-        $this->get(route('files.folder', $folder))->assertOk()->assertDontSee('data-drop-zone', false);
+        $this->get(route('workspace.folder', $folder))->assertOk()->assertDontSee('data-drop-zone', false);
         $this->post(route('files.upload', $folder), ['files' => [UploadedFile::fake()->createWithContent('x.txt', 'x')]])->assertForbidden();
         $this->get(route('files.access.edit', $folder))->assertForbidden();
     }
 
     public function test_personal_files_are_private(): void
     {
-        $this->get(route('files.mine'))->assertOk()->assertSee('Only you can see these');
+        $this->get(route('workspace.folder', Folder::personalRootFor($this->alex)))->assertOk()->assertSee('Only you can see these');
         $mine = Folder::personalRootFor($this->alex);
         $file = $this->upload($mine, 'payslip.pdf', '%PDF-1.4 test');
 
         $other = User::factory()->withPermissions('files.view', 'files.delete', 'files.manage_access')->create();
         $this->actingAs($other);
-        $this->get(route('files.folder', $mine))->assertNotFound();
+        $this->get(route('workspace.folder', $mine))->assertNotFound();
         $this->get(route('files.download', $file))->assertNotFound();
-        $this->get(route('files.mine'))->assertDontSee('payslip.pdf');
+        $this->get(route('workspace.folder', Folder::personalRootFor($other)))->assertDontSee('payslip.pdf');
         $this->get(route('files.search', ['q' => 'payslip']))->assertDontSee('payslip.pdf');
     }
 
@@ -224,11 +224,11 @@ class FilesTest extends TestCase
 
         $this->delete(route('files.destroy', $file));
         $this->delete(route('files.destroy', $gone));
-        $this->get(route('files.folder', $folder))->assertDontSee('keep.txt');
-        $this->get(route('files.trash'))->assertSee('keep.txt')->assertSee('gone.txt');
+        $this->get(route('workspace.folder', $folder))->assertDontSee('keep.txt');
+        $this->get(route('workspace.trash'))->assertSee('keep.txt')->assertSee('gone.txt');
 
         $this->post(route('files.trash.restore', ['file', $file->id]))->assertSessionHas('status', '“keep.txt” restored.');
-        $this->get(route('files.folder', $folder))->assertSee('keep.txt');
+        $this->get(route('workspace.folder', $folder))->assertSee('keep.txt');
 
         $this->travel(31)->days();
         $this->artisan('files:empty-trash')->expectsOutput('Deleted 1 file for good.')->assertSuccessful();
@@ -242,9 +242,9 @@ class FilesTest extends TestCase
         $folder = Folder::factory()->create(['name' => 'Projects']);
         $file = $this->upload($folder, 'p.txt');
 
-        $this->delete(route('files.folders.destroy', $folder))->assertRedirect(route('files.library'));
+        $this->delete(route('files.folders.destroy', $folder))->assertRedirect(route('workspace.folder', Folder::libraryRoot()));
         $this->get(route('files.download', $file))->assertNotFound();
-        $this->get(route('files.trash'))->assertSee('Projects')->assertDontSee('p.txt');
+        $this->get(route('workspace.trash'))->assertSee('Projects')->assertDontSee('p.txt');
 
         $this->post(route('files.trash.restore', ['folder', $folder->id]));
         $this->get(route('files.download', $file))->assertOk();

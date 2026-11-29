@@ -17,7 +17,7 @@
     const connections = read('[data-ai-connections]') || [];
     const skills = read('[data-ai-skills]') || { abilities: [], recipes: [] };
     const abilities = new Map(skills.abilities.map((skill) => [skill.name, skill]));
-    const history = (read('[data-ai-history]') || []).map((saved) => ({ role: saved.role, content: saved.content || '', ...(saved.meta || {}) }));
+    const history = (read('[data-ai-history]') || []).map((saved) => ({ ...(saved.meta || {}), id: saved.id, role: saved.role, content: saved.content || '' }));
 
     const list = chat.querySelector('[data-ai-messages]');
     const empty = chat.querySelector('[data-ai-empty]');
@@ -34,6 +34,18 @@
 
     let conversationId = chat.dataset.conversationId || null;
     let controller = null;
+
+    // Saved messages carry their id; an edit deletes from the edited message's id on.
+    const keepable = (message) => message.role !== 'assistant' || message.content || message.calls;
+    let saving = Promise.resolve();
+    let pendingSaves = 0;
+    let following = false;
+    let pendingDeleteFrom = null;
+    // Copy and Edit stay hidden while a reply runs or is being saved.
+    // `following`: an action's AI task is still writing this chat (see followTask).
+    const busy = () => Boolean(controller) || pendingSaves > 0 || following;
+    const showBusy = () => chat.classList.toggle('is-busy', busy());
+    const toast = (message) => window.FortValeToast?.(message, { position: 'top' });
     const noTools = new Set(); // connections whose model refused tools
 
     const connection = () => connections.find((item) => String(item.id) === picker.value) || null;
@@ -155,10 +167,118 @@
         scroll();
     }
 
+    // ---------- Under each message: attachments, Copy, and Edit for your own ----------
+
+    const COPY_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+    const EDIT_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>';
+
+    function chips(files, removable) {
+        const row = document.createElement('ul');
+        row.className = 'ai-attachments';
+        files.forEach((file, index) => {
+            const chip = document.createElement('li');
+            chip.className = 'ai-attachment';
+            chip.textContent = file.image && !file.dataUrl && !file.image_id && file.source !== 'fortvale' ? `${file.name} (image not kept)` : file.name;
+            chip.title = file.source === 'fortvale' ? 'From Fort Vale Files' : 'From your computer';
+            if (removable) {
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'ai-attachment-remove';
+                remove.setAttribute('aria-label', `Remove ${file.name}`);
+                remove.textContent = '×';
+                remove.addEventListener('click', () => { pending.splice(index, 1); drawPending(); input.focus(); });
+                chip.append(remove);
+            }
+            row.append(chip);
+        });
+        return row;
+    }
+
+    function actionButton(label, icon, onClick) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ai-action';
+        button.title = label;
+        button.innerHTML = `${icon}<span class="sr-only">${label}</span>`;
+        button.addEventListener('click', onClick);
+        return button;
+    }
+
+    function decorate(item, message) {
+        if (message.attachments?.length) item.querySelector('.ai-bubble').before(chips(message.attachments, false));
+        const actions = document.createElement('div');
+        actions.className = 'ai-actions';
+        actions.append(actionButton(message.role === 'user' ? 'Copy your message' : 'Copy the answer', COPY_ICON, async () => {
+            try {
+                await navigator.clipboard.writeText(message.content);
+                toast('Copied');
+            } catch {
+                toast('Couldn’t copy');
+            }
+        }));
+        if (message.role === 'user') actions.append(actionButton('Edit', EDIT_ICON, () => edit(item, message)));
+        item.append(actions);
+    }
+
+    // Editing a message drops it and everything after it, then asks again.
+    function edit(item, message) {
+        if (busy() || item.classList.contains('is-editing')) return;
+        const bubbleDiv = item.querySelector('.ai-bubble');
+        const box = document.createElement('form');
+        box.className = 'ai-edit';
+        const field = document.createElement('textarea');
+        field.value = message.content;
+        field.setAttribute('aria-label', 'Edit your message');
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'btn';
+        cancel.textContent = 'Cancel';
+        const go = document.createElement('button');
+        go.type = 'submit';
+        go.className = 'btn btn-primary';
+        go.textContent = 'Send';
+        const buttons = document.createElement('div');
+        buttons.className = 'ai-edit-actions';
+        buttons.append(cancel, go);
+        box.append(field, buttons);
+
+        const close = () => { box.remove(); bubbleDiv.hidden = false; item.classList.remove('is-editing'); };
+        cancel.addEventListener('click', close);
+        field.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') close();
+            if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); box.requestSubmit(); }
+        });
+        box.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const text = field.value.trim();
+            if ((!text && !message.attachments?.length) || busy()) return;
+            const conn = connection();
+            if (!conn || !conn.model) { showError('Choose an AI with a model under “Your AIs” first.'); return; }
+            await saving; // the turn before must be saved first, so the edited message has its id
+            if (busy()) return; // something else started meanwhile
+            const index = history.indexOf(message);
+            if (index === -1) return;
+            pendingDeleteFrom = message.id ?? null; // never saved: nothing to delete on the server
+            history.length = index;
+            while (item.nextElementSibling) item.nextElementSibling.remove();
+            item.remove();
+            if (!list.children.length) empty.hidden = false;
+            converse(text, message.attachments || []);
+        });
+
+        item.classList.add('is-editing');
+        bubbleDiv.hidden = true;
+        bubbleDiv.after(box);
+        field.focus();
+        field.setSelectionRange(field.value.length, field.value.length);
+    }
+
     function render(message) {
         if (message.role === 'tool') return skillNote(message);
         if (message.role === 'assistant' && !message.content) return null;
-        return bubble(message.role, message.content);
+        const div = bubble(message.role, message.content);
+        decorate(div.parentElement, message);
+        return div;
     }
 
     history.forEach(render);
@@ -167,7 +287,8 @@
     // The server writes this chat in the background; show each message as it
     // arrives. Chatting is paused until the task ends, then works as usual.
 
-    let following = Boolean(chat.dataset.taskUrl);
+    following = Boolean(chat.dataset.taskUrl);
+    showBusy();
     if (following) followTask();
 
     async function followTask() {
@@ -198,7 +319,7 @@
             if (body) {
                 for (const saved of body.messages) {
                     after = saved.id;
-                    const message = { role: saved.role, content: saved.content || '', ...(saved.meta || {}) };
+                    const message = { ...(saved.meta || {}), id: saved.id, role: saved.role, content: saved.content || '' };
                     history.push(message);
                     render(message);
                 }
@@ -217,6 +338,7 @@
 
     function finishTask(note, noteText, stopTask, body) {
         following = false;
+        showBusy();
         input.disabled = false;
         stopTask.hidden = true;
         note.classList.add(body.status === 'done' ? 'is-done' : 'is-failed');
@@ -242,8 +364,18 @@
         const fortVale = skills.abilities.length
             ? 'You can use Fort Vale skills (tools) to look things up and act for the person, within their permissions. Ask before creating, changing, sending or deleting anything. Each skill answers with "ok" and a "summary": if ok is false, tell the person what went wrong and never guess the answer instead.'
             : '';
-        return [fortVale, own].filter(Boolean).join('\n\n');
+        const attached = 'Files the person attaches are already inside their message, between <attachment> tags: read them there rather than looking them up.';
+        return [fortVale, attached, own].filter(Boolean).join('\n\n');
     };
+
+    // Attached text files go to the AI inside the message; images as image parts.
+    const attachmentName = (name) => String(name).replace(/["\r\n<>]/g, '');
+    const userText = (message) => (message.attachments || []).reduce((text, file) => {
+        if (file.text != null) return `${text}\n\n<attachment name="${attachmentName(file.name)}">\n${String(file.text).replace(/<\/attachment>/gi, '<\\/attachment>')}\n</attachment>`;
+        if (file.image && !file.dataUrl) return `${text}\n\n[Image “${file.name}” was attached earlier]`;
+        return text;
+    }, message.content);
+    const imagesOf = (message) => (message.attachments || []).filter((file) => file.image && file.dataUrl);
 
     const asText = (message) => `(I used the Fort Vale skill ${message.name}. Result: ${message.content})`;
 
@@ -257,7 +389,12 @@
                 const system = systemText();
                 const out = system ? [{ role: 'system', content: system }] : [];
                 for (const message of all) {
-                    if (message.role === 'user') out.push({ role: 'user', content: message.content });
+                    if (message.role === 'user') {
+                        const images = imagesOf(message);
+                        out.push({ role: 'user', content: images.length
+                            ? [{ type: 'text', text: userText(message) }, ...images.map((file) => ({ type: 'image_url', image_url: { url: file.dataUrl } }))]
+                            : userText(message) });
+                    }
                     else if (message.role === 'assistant') {
                         out.push({
                             role: 'assistant',
@@ -305,7 +442,10 @@
                     else out.push({ role, content: [block] });
                 };
                 for (const message of all) {
-                    if (message.role === 'user') add('user', { type: 'text', text: message.content });
+                    if (message.role === 'user') {
+                        add('user', { type: 'text', text: userText(message) });
+                        for (const file of imagesOf(message)) add('user', { type: 'image', source: { type: 'base64', media_type: file.type, data: file.dataUrl.split(',')[1] } });
+                    }
                     else if (message.role === 'assistant') {
                         if (message.content) add('assistant', { type: 'text', text: message.content });
                         for (const call of message.calls || []) add('assistant', { type: 'tool_use', id: call.id, name: call.name, input: call.input || {} });
@@ -345,7 +485,9 @@
 
     class ProviderError extends Error {
         constructor(status, body) {
-            super(`Your AI answered ${status}: ${String(body).slice(0, 300)}`);
+            let said = String(body);
+            try { said = JSON.parse(said).error?.message || said; } catch { /* not JSON: show it as sent */ }
+            super(`Your AI answered ${status}: ${said.slice(0, 300)}`);
             this.status = status;
             this.body = String(body);
         }
@@ -393,22 +535,54 @@
 
     // ---------- Saving ----------
 
-    async function save(messages, model) {
-        if (!messages.length) return;
-        try {
-            if (!conversationId) {
-                const created = await post(chat.dataset.createUrl, { connection_id: connection()?.id ?? null });
-                conversationId = created.body.id;
-                window.history.replaceState(null, '', created.body.url);
-            }
-            const saved = await post(chat.dataset.saveUrl.replace('{id}', conversationId), {
-                model,
-                messages: messages.map(({ role, content, ...meta }) => ({ role, content: content ?? '', meta: Object.keys(meta).length ? meta : null })),
-            });
-            addToChatList(saved.body.title);
-        } catch {
-            showError('This part of the chat couldn’t be saved. Copy anything you need.');
+    // Saved as sent, minus image bytes (they stay in this page until it reloads).
+    const toSaved = ({ id, role, content, ...meta }) => {
+        if (meta.attachments) meta.attachments = meta.attachments.map(({ dataUrl, ...kept }) => kept);
+        return { role, content: content ?? '', meta: Object.keys(meta).length ? meta : null };
+    };
+
+    // Images from your computer are uploaded once, so they survive a reload.
+    async function storeImages(messages) {
+        const unsaved = messages.flatMap((message) => message.attachments || [])
+            .filter((file) => file.image && file.dataUrl && !file.image_id && file.source === 'computer');
+        for (const file of unsaved) {
+            const data = new FormData();
+            data.append('image', await (await fetch(file.dataUrl)).blob(), file.name);
+            const response = await fetch(chat.dataset.imageStoreUrl, { method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf }, body: data });
+            if (!response.ok) throw new Error('image not saved');
+            file.image_id = (await response.json()).id;
         }
+    }
+
+    // Saves run one after another, so an edit never races the save before it.
+    function save(messages, model) {
+        if (!messages.length) return saving;
+        pendingSaves++;
+        showBusy();
+        saving = saving.then(async () => {
+            try {
+                if (!conversationId) {
+                    const created = await post(chat.dataset.createUrl, { connection_id: connection()?.id ?? null });
+                    if (!created.ok) throw new Error('not created');
+                    conversationId = created.body.id;
+                    window.history.replaceState(null, '', created.body.url);
+                    pendingDeleteFrom = null;
+                }
+                await storeImages(messages);
+                const body = { model, messages: messages.map(toSaved), ...(pendingDeleteFrom !== null ? { delete_from: pendingDeleteFrom } : {}) };
+                const result = await post(chat.dataset.saveUrl.replace('{id}', conversationId), body);
+                if (!result.ok) throw new Error('not saved');
+                pendingDeleteFrom = null; // only once it worked: a failed save left the old messages in place
+                messages.forEach((message, i) => { message.id = result.body.ids?.[i]; });
+                addToChatList(result.body.title);
+            } catch {
+                showError('This part of the chat couldn’t be saved. Copy anything you need.');
+            } finally {
+                pendingSaves--;
+                showBusy();
+            }
+        });
+        return saving;
     }
 
     function addToChatList(title) {
@@ -426,7 +600,7 @@
 
     // ---------- One turn: your message, the AI's answer, skills in between ----------
 
-    async function converse(text) {
+    async function converse(text, attachments = []) {
         const conn = connection();
         if (!conn || !conn.model) { showError('Choose an AI with a model under “Your AIs” first.'); return; }
         const adapter = adapters[conn.provider] || adapters.openai;
@@ -434,11 +608,14 @@
 
         const turn = [];
         const push = (message) => { history.push(message); turn.push(message); };
-        push({ role: 'user', content: text });
-        bubble('user', text);
+        const question = { role: 'user', content: text, ...(attachments.length ? { attachments } : {}) };
+        push(question);
+        decorate(bubble('user', text).parentElement, question);
 
         controller = new AbortController();
+        showBusy();
         send.hidden = true; stop.hidden = false;
+        await restoreImages();
 
         try {
             for (let step = 0; step <= MAX_SKILL_CALLS; step++) {
@@ -468,8 +645,9 @@
                     }
                 }
 
-                if (!reply.text) answer.parentElement.remove(); else { show(answer, 'assistant', reply.text); scroll(); }
-                push({ role: 'assistant', content: reply.text, ...(reply.calls.length ? { calls: reply.calls } : {}) });
+                const said = { role: 'assistant', content: reply.text, ...(reply.calls.length ? { calls: reply.calls } : {}) };
+                if (!reply.text) answer.parentElement.remove(); else { show(answer, 'assistant', reply.text); decorate(answer.parentElement, said); scroll(); }
+                push(said);
                 if (!reply.calls.length) break;
 
                 for (const call of reply.calls) {
@@ -503,7 +681,7 @@
             list.querySelectorAll('.is-thinking').forEach((node) => node.parentElement.remove());
         }
 
-        await save(turn.filter((message) => message.role !== 'assistant' || message.content || message.calls), conn.model);
+        await save(turn.filter(keepable), conn.model);
     }
 
     picker?.addEventListener('change', () => showError(''));
@@ -511,12 +689,183 @@
     form.addEventListener('submit', (event) => {
         event.preventDefault();
         const text = input.value.trim();
-        if (!text || controller || following) return;
+        if ((!text && !pending.length) || busy()) return;
         if (!menu.hidden && shown.length) { pick(); return; }
         input.value = '';
         dismissed = false;
         closeMenu();
-        converse(text);
+        const files = pending;
+        pending = [];
+        drawPending();
+        converse(text, files);
+    });
+
+    // ---------- Attaching files: from your computer or Fort Vale Files ----------
+
+    const MAX_FILES = 5;
+    const MAX_TEXT = 190000; // characters; the server keeps up to 200 000
+    const MAX_IMAGE = 5 * 1024 * 1024;
+    const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+    const TEXT_NAME = /\.(txt|md|markdown|csv|tsv|json|xml|ya?ml|log|ini|conf|cfg|sql|html?|css|js|mjs|ts|tsx|jsx|php|py|rb|go|rs|java|kt|c|h|cpp|hpp|cs|sh|ps1|swift|vue)$/i;
+    const isText = (type, name) => type.startsWith('text/') || /json|xml|yaml|csv|javascript/.test(type) || TEXT_NAME.test(name);
+    const cut = (text) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\n[… cut off: the file is longer than this]` : text);
+    const asDataUrl = (blob) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+    });
+
+    const attachButton = chat.querySelector('[data-ai-attach]');
+    const attachMenu = chat.querySelector('[data-ai-attach-menu]');
+    const fileInput = chat.querySelector('[data-ai-file-input]');
+    const fromFortVale = chat.querySelector('[data-ai-attach-fortvale]');
+    const filePicker = chat.querySelector('[data-ai-file-picker]');
+    const fileSearch = chat.querySelector('[data-ai-file-search]');
+    const fileResults = chat.querySelector('[data-ai-file-results]');
+    const pendingRow = chat.querySelector('[data-ai-pending]');
+    let pending = [];
+
+    // Fort Vale Files go through the same skills your AI uses, so your file permissions apply.
+    fromFortVale.hidden = !(abilities.has('files_search') && abilities.has('files_read'));
+
+    function drawPending() {
+        pendingRow.replaceChildren(...chips(pending, true).children);
+        pendingRow.hidden = !pending.length;
+    }
+
+    function addPending(file) {
+        if (pending.length >= MAX_FILES) { showError(`Up to ${MAX_FILES} files per message.`); return; }
+        pending.push(file);
+        drawPending();
+    }
+
+    async function attachFromComputer(files) {
+        showError('');
+        for (const file of files) {
+            const type = file.type || '';
+            try {
+                if (IMAGE_TYPES.includes(type)) {
+                    if (file.size > MAX_IMAGE) { showError(`“${file.name}” is bigger than 5 MB.`); continue; }
+                    addPending({ name: file.name, type, source: 'computer', image: true, dataUrl: await asDataUrl(file) });
+                } else if (isText(type, file.name)) {
+                    addPending({ name: file.name, type: type || 'text/plain', source: 'computer', text: cut(await file.text()) });
+                } else {
+                    showError(`“${file.name}” can’t be read here. Attach text files (txt, csv, md, code…) or images (png, jpg, gif, webp).`);
+                }
+            } catch {
+                showError(`Couldn’t read “${file.name}”.`);
+            }
+        }
+    }
+
+    // After a reload the page has only each image's reference: load your stored
+    // images, and Fort Vale Files images again (with your permissions), before asking.
+    async function restoreImages() {
+        const missing = history.flatMap((message) => message.attachments || [])
+            .filter((file) => file.image && !file.dataUrl && (file.image_id || (file.source === 'fortvale' && file.file_id)));
+        await Promise.all(missing.map(async (file) => {
+            try {
+                const response = await fetch(file.image_id
+                    ? chat.dataset.imageUrl.replace('{id}', file.image_id)
+                    : chat.dataset.fileRawUrl.replace('{id}', file.file_id));
+                if (response.ok) file.dataUrl = await asDataUrl(new Blob([await response.blob()], { type: file.type }));
+            } catch {
+                // Still sent as "[Image … was attached earlier]".
+            }
+        }));
+    }
+
+    async function attachFromFortVale(file) {
+        showError('');
+        try {
+            if (IMAGE_TYPES.includes(file.type)) {
+                if (file.size > MAX_IMAGE) { showError(`“${file.name}” is bigger than 5 MB.`); return; }
+                const response = await fetch(chat.dataset.fileRawUrl.replace('{id}', file.id));
+                if (!response.ok) throw new Error('not readable');
+                const blob = new Blob([await response.blob()], { type: file.type });
+                addPending({ name: file.name, type: file.type, source: 'fortvale', file_id: file.id, image: true, dataUrl: await asDataUrl(blob) });
+            } else {
+                const result = await runSkill('files_read', { file: file.id });
+                if (!result.ok) { showError(result.summary); return; }
+                addPending({ name: file.name, type: file.type, source: 'fortvale', file_id: file.id, text: cut(result.data?.text || '') });
+            }
+        } catch {
+            showError(`Couldn’t attach “${file.name}”.`);
+        }
+    }
+
+    let searchTimer = null;
+    async function searchFortVale() {
+        const words = fileSearch.value.trim();
+        if (!words) {
+            const hint = document.createElement('li');
+            hint.className = 'muted small ai-file-none';
+            hint.textContent = 'Type part of a file name.';
+            fileResults.replaceChildren(hint);
+            return;
+        }
+        const result = await runSkill('files_search', { search: words });
+        if (fileSearch.value.trim() !== words) return; // a newer search is on its way
+        const files = result.ok ? (result.data?.files || []) : [];
+        if (!files.length) {
+            const none = document.createElement('li');
+            none.className = 'muted small ai-file-none';
+            none.textContent = result.ok ? 'No files match.' : result.summary;
+            fileResults.replaceChildren(none);
+            return;
+        }
+        fileResults.replaceChildren(...files.map((file) => {
+            const item = document.createElement('li');
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'ai-file-choice';
+            const name = document.createElement('strong');
+            name.textContent = file.name;
+            const where = document.createElement('span');
+            where.textContent = file.folder || '';
+            button.append(name, where);
+            button.addEventListener('click', async () => { closeAttach(); await attachFromFortVale(file); input.focus(); });
+            item.append(button);
+            return item;
+        }));
+    }
+
+    function closeAttach() {
+        attachMenu.hidden = true;
+        filePicker.hidden = true;
+        attachButton.setAttribute('aria-expanded', 'false');
+    }
+
+    attachButton.addEventListener('click', () => {
+        const opening = attachMenu.hidden && filePicker.hidden;
+        closeAttach();
+        if (opening) { closeMenu(); attachMenu.hidden = false; attachButton.setAttribute('aria-expanded', 'true'); }
+    });
+    chat.querySelector('[data-ai-attach-computer]').addEventListener('click', () => { closeAttach(); fileInput.click(); });
+    fromFortVale.addEventListener('click', () => {
+        attachMenu.hidden = true;
+        filePicker.hidden = false;
+        fileSearch.value = '';
+        fileSearch.focus();
+        searchFortVale();
+    });
+    fileSearch.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(searchFortVale, 250); });
+    fileInput.addEventListener('change', async () => { await attachFromComputer([...fileInput.files]); fileInput.value = ''; input.focus(); });
+    document.addEventListener('click', (event) => {
+        if (!event.target.closest('[data-ai-attach], [data-ai-attach-menu], [data-ai-file-picker]')) closeAttach();
+    });
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !(attachMenu.hidden && filePicker.hidden)) { closeAttach(); attachButton.focus(); } });
+
+    // Dropping files on the message box attaches them.
+    const composeWrap = form.parentElement;
+    composeWrap.addEventListener('dragover', (event) => { if (event.dataTransfer?.types.includes('Files')) { event.preventDefault(); composeWrap.classList.add('is-over'); } });
+    composeWrap.addEventListener('dragleave', () => composeWrap.classList.remove('is-over'));
+    composeWrap.addEventListener('drop', (event) => {
+        if (!event.dataTransfer?.files.length) return;
+        event.preventDefault();
+        composeWrap.classList.remove('is-over');
+        attachFromComputer([...event.dataTransfer.files]);
     });
 
     // ---------- Calling skills yourself: type "/" ----------
@@ -556,7 +905,7 @@
 
     function showMenu() {
         const words = query();
-        if (words === null || controller) { closeMenu(); return; }
+        if (words === null || busy()) { closeMenu(); return; }
         skillForm.hidden = true;
         shown = matches(words.toLowerCase().trim()).slice(0, 40);
         selected = Math.min(selected, Math.max(shown.length - 1, 0));
@@ -706,6 +1055,7 @@
         skillForm.hidden = false;
         skillForm.onsubmit = async (event) => {
             event.preventDefault();
+            if (busy()) { showError('Wait for the current answer to finish.'); return; }
             const values = valuesOf(skillForm);
             skillForm.hidden = true;
             if (entry.kind === 'recipe') {

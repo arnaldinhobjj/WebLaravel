@@ -113,7 +113,7 @@ class ReviewFixesTest extends TestCase
         }
 
         $this->assertSame($hr->id, $deep->topLevel()->id);
-        $this->actingAs(User::factory()->create())->get(route('files.folder', $deep))->assertNotFound();
+        $this->actingAs(User::factory()->create())->get(route('workspace.folder', $deep))->assertNotFound();
     }
 
     public function test_more_private_address_ranges_are_refused(): void
@@ -199,13 +199,13 @@ class ReviewFixesTest extends TestCase
         $hr->delete();
 
         $this->actingAs($outsider);
-        $this->get(route('files.trash'))->assertDontSee('Human Resources archive');
+        $this->get(route('workspace.trash'))->assertDontSee('Human Resources archive');
         $this->post(route('files.trash.restore', ['folder', $hr->id]))->assertNotFound();
         $this->post(route('files.trash.empty'), ['area' => 'library']);
         $this->assertNotNull(Folder::withTrashed()->find($hr->id));
         $this->assertNotNull(StoredFile::find($payroll->id));
 
-        $this->actingAs($insider)->get(route('files.trash'))->assertSee('Human Resources archive');
+        $this->actingAs($insider)->get(route('workspace.trash'))->assertSee('Human Resources archive');
         $this->post(route('files.trash.restore', ['folder', $hr->id]))->assertRedirect();
         $this->assertFalse($hr->fresh()->trashed());
     }

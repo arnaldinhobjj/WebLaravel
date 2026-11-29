@@ -9,6 +9,7 @@ use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -53,12 +54,12 @@ class WorkspaceTest extends TestCase
         $library = Folder::libraryRoot();
 
         // Folders inside folders, made from the workspace, three levels deep.
-        $this->post(route('files.folders.store', $library), ['name' => 'Projects', 'from' => 'workspace']);
+        $this->post(route('files.folders.store', $library), ['name' => 'Projects']);
         $projects = Folder::where('name', 'Projects')->sole();
-        $this->post(route('files.folders.store', $projects), ['name' => '2026', 'from' => 'workspace'])
+        $this->post(route('files.folders.store', $projects), ['name' => '2026'])
             ->assertRedirect(route('workspace.folder', Folder::where('name', '2026')->sole()));
         $year = Folder::where('name', '2026')->sole();
-        $this->post(route('files.folders.store', $year), ['name' => 'Bridge', 'from' => 'workspace']);
+        $this->post(route('files.folders.store', $year), ['name' => 'Bridge']);
         $bridge = Folder::where('name', 'Bridge')->sole();
 
         $this->upload($projects, 'plan.pdf', '%PDF-1.4');
@@ -119,7 +120,7 @@ class WorkspaceTest extends TestCase
             ->post(route('files.upload', $folder), ['files' => [UploadedFile::fake()->createWithContent('note.txt', 'hi')]])
             ->assertRedirect(route('workspace.folder', $folder));
 
-        $this->delete(route('files.folders.destroy', $sub), ['from' => 'workspace'])->assertRedirect(route('workspace.folder', $folder));
+        $this->delete(route('files.folders.destroy', $sub))->assertRedirect(route('workspace.folder', $folder));
 
         Tag::everyone()->update(['permissions' => ['files.view']]);
         $this->actingAs(User::factory()->create())->get(route('workspace.folder', $folder))
@@ -139,7 +140,7 @@ class WorkspaceTest extends TestCase
             ->assertSee('action="'.route('files.folders.store', $library).'"', false)
             ->assertSee('action="'.route('files.folders.store', $mine).'"', false);
 
-        $this->post(route('files.folders.store', $mine), ['name' => 'Receipts', 'from' => 'workspace'])
+        $this->post(route('files.folders.store', $mine), ['name' => 'Receipts'])
             ->assertRedirect(route('workspace.folder', Folder::where('name', 'Receipts')->sole()));
         $this->get(route('workspace.folder', $mine))->assertSee('<span class="finder-name">Receipts</span>', false);
 
@@ -168,16 +169,70 @@ class WorkspaceTest extends TestCase
         $this->get(route('workspace.trash', ['area' => 'mine']))->assertOk()->assertSee('My trash');
     }
 
-    public function test_it_lives_at_workspace_files_and_old_links_redirect(): void
+    public function test_it_lives_at_files_and_old_links_redirect(): void
     {
         $folder = Folder::factory()->create();
 
-        $this->assertSame(url('/workspace-files'), route('workspace.index'));
-        $this->assertSame(url('/workspace-files/trash'), route('workspace.trash'));
-        $this->assertSame(url("/workspace-files/{$folder->id}"), route('workspace.folder', $folder));
+        $this->assertSame(url('/files'), route('workspace.index'));
+        $this->assertSame(url('/files/trash'), route('workspace.trash'));
+        $this->assertSame(url("/files/{$folder->id}"), route('workspace.folder', $folder));
 
-        $this->get('/workspace')->assertRedirect('/workspace-files')->assertStatus(301);
-        $this->get("/workspace/{$folder->id}")->assertRedirect("/workspace-files/{$folder->id}");
-        $this->get('/workspace/trash?area=mine')->assertRedirect('/workspace-files/trash?area=mine');
+        $this->get('/workspace')->assertRedirect('/files')->assertStatus(301);
+        $this->get('/workspace-files')->assertRedirect('/files')->assertStatus(301);
+        $this->get("/workspace/{$folder->id}")->assertRedirect("/files/{$folder->id}");
+        $this->get('/workspace-files/trash?area=mine')->assertRedirect('/files/trash?area=mine');
+        $this->get("/files/folders/{$folder->id}")->assertRedirect("/files/{$folder->id}")->assertStatus(301);
+        $this->get('/my-files')->assertRedirect(route('workspace.folder', Folder::personalRootFor($this->alex)));
+    }
+
+    public function test_files_can_be_renamed_moved_and_trashed_from_the_icon_view(): void
+    {
+        $folder = Folder::factory()->create(['name' => 'Inbox']);
+        $other = Folder::factory()->create(['name' => 'Archive']);
+        $this->post(route('files.upload', $folder), ['files' => [UploadedFile::fake()->createWithContent('note.txt', 'hi')]]);
+        $note = StoredFile::where('name', 'note.txt')->sole();
+
+        $this->get(route('workspace.folder', $folder))
+            ->assertSee('aria-label="More for note.txt"', false)
+            ->assertSee('action="'.route('files.rename', $note).'"', false)
+            ->assertSee('action="'.route('files.move', $note).'"', false)
+            ->assertSee('action="'.route('files.destroy', $note).'"', false)
+            ->assertSee('href="'.route('files.history', $note).'"', false)
+            ->assertSee('action="'.route('files.folders.rename', $folder).'"', false)
+            ->assertSee('form="finder-upload-form"', false)
+            ->assertDontSee('List view');
+        $this->get(route('workspace.folder', $other))->assertDontSee('More for note.txt');
+
+        Tag::everyone()->update(['permissions' => ['files.view']]);
+        $this->actingAs(User::factory()->create())->get(route('workspace.folder', $folder))
+            ->assertSee('More for note.txt')
+            ->assertDontSee('action="'.route('files.rename', $note).'"', false)
+            ->assertDontSee('action="'.route('files.destroy', $note).'"', false)
+            ->assertDontSee('aria-label="More for folder Inbox"', false);
+    }
+
+    public function test_the_move_list_shows_full_paths_only_where_you_may_upload_in_a_fixed_number_of_queries(): void
+    {
+        $inbox = Folder::factory()->create(['name' => 'Inbox']);
+        $sub = Folder::factory()->create(['name' => 'Sub', 'parent_id' => $inbox->id]);
+        $archive = Folder::factory()->create(['name' => 'Archive']);
+        $archive->access()->create(['tag_id' => Tag::everyone()->id, 'abilities' => ['view']]);
+        $this->upload($inbox, 'note.txt');
+
+        $this->get(route('workspace.folder', $inbox))
+            ->assertSee('>Library / Inbox / Sub</option>', false)
+            ->assertDontSee('>Library / Archive</option>', false)
+            ->assertDontSee('>Library / Inbox</option>', false);
+
+        $queriesWith = function (int $extra) use ($sub, $inbox): int {
+            Folder::factory()->count($extra)->create(['parent_id' => $sub->id]);
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->get(route('workspace.folder', $inbox))->assertOk();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $this->assertSame($queriesWith(10), $queriesWith(10));
     }
 }
