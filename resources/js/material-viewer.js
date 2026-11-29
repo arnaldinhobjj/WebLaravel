@@ -386,10 +386,14 @@ async function loadDrawing(THREE, buffer, color) {
                     break;
                 }
                 case 'SPLINE': {
-                    const through = entity.fitPoints?.length > 1 ? entity.fitPoints : entity.controlPoints ?? [];
-                    if (through.length > 1) {
-                        const curve = new THREE.CatmullRomCurve3(through.map((p) => new THREE.Vector3(p.x, p.y, 0)));
-                        path(curve.getPoints(Math.max(32, through.length * 8)).map(at), false);
+                    const control = entity.controlPoints ?? [];
+                    if (control.length > 1) {
+                        // The control points define the curve, which only passes near them.
+                        path(splinePoints(control, entity.degreeOfSplineCurve, entity.knotValues, entity.weights).map(at), false);
+                    } else if (entity.fitPoints?.length > 1) {
+                        // Fit points lie on the curve, so a curve through them is a close match.
+                        const curve = new THREE.CatmullRomCurve3(entity.fitPoints.map((p) => new THREE.Vector3(p.x, p.y, 0)));
+                        path(curve.getPoints(Math.max(32, entity.fitPoints.length * 8)).map(at), false);
                     }
                     break;
                 }
@@ -424,4 +428,48 @@ async function loadDrawing(THREE, buffer, color) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
     return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: new THREE.Color(color) }));
+}
+
+/**
+ * Points along a DXF spline (a B-spline, or NURBS when it has weights) from
+ * its control points, degree and knot vector, by de Boor's algorithm in
+ * homogeneous coordinates. A missing or inconsistent knot vector is
+ * replaced by a clamped uniform one, as CAD programs write by default.
+ */
+export function splinePoints(control, degree = 3, knots = [], weights = []) {
+    const n = control.length;
+    const p = Math.max(1, Math.min(degree || 3, n - 1));
+    const valid = Array.isArray(knots) && knots.length === n + p + 1 && knots.every((k, i) => i === 0 || k >= knots[i - 1]);
+    const knot = valid ? knots : [
+        ...Array(p + 1).fill(0),
+        ...Array.from({ length: n - p - 1 }, (_, i) => (i + 1) / (n - p)),
+        ...Array(p + 1).fill(1),
+    ];
+    const weight = (i) => (Number.isFinite(weights?.[i]) && weights[i] > 0 ? weights[i] : 1);
+
+    const start = knot[p];
+    const end = knot[n];
+    const steps = Math.max(32, n * 12);
+    const points = [];
+    for (let s = 0; s <= steps; s++) {
+        const t = start + ((end - start) * s) / steps;
+        // The knot span holding t (the last span for t at the very end).
+        let k = p;
+        while (k < n - 1 && t >= knot[k + 1]) k++;
+        const d = Array.from({ length: p + 1 }, (_, j) => {
+            const c = control[k - p + j];
+            const w = weight(k - p + j);
+            return [c.x * w, c.y * w, w];
+        });
+        for (let r = 1; r <= p; r++) {
+            for (let j = p; j >= r; j--) {
+                const i = k - p + j;
+                const span = knot[i + p - r + 1] - knot[i];
+                const a = span === 0 ? 0 : (t - knot[i]) / span;
+                d[j] = d[j].map((v, axis) => (1 - a) * d[j - 1][axis] + a * v);
+            }
+        }
+        points.push({ x: d[p][0] / d[p][2], y: d[p][1] / d[p][2] });
+    }
+    return points;
 }
