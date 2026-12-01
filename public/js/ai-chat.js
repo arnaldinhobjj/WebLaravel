@@ -41,6 +41,7 @@
     let pendingSaves = 0;
     let following = false;
     let pendingDeleteFrom = null;
+    let unsavedMessages = []; // a save that failed is tried again with the next one, so nothing is lost on reload
     // Copy and Edit stay hidden while a reply runs or is being saved.
     // `following`: an action's AI task is still writing this chat (see followTask).
     const busy = () => Boolean(controller) || pendingSaves > 0 || following;
@@ -555,11 +556,14 @@
     }
 
     // Saves run one after another, so an edit never races the save before it.
-    function save(messages, model) {
-        if (!messages.length) return saving;
+    function save(newMessages, model) {
+        if (!newMessages.length) return saving;
         pendingSaves++;
         showBusy();
         saving = saving.then(async () => {
+            // Messages from a failed save go first, unless an edit has since removed them from the chat.
+            const messages = [...unsavedMessages.filter((message) => history.includes(message)), ...newMessages];
+            unsavedMessages = [];
             try {
                 if (!conversationId) {
                     const created = await post(chat.dataset.createUrl, { connection_id: connection()?.id ?? null });
@@ -576,7 +580,8 @@
                 messages.forEach((message, i) => { message.id = result.body.ids?.[i]; });
                 addToChatList(result.body.title);
             } catch {
-                showError('This part of the chat couldn’t be saved. Copy anything you need.');
+                unsavedMessages = messages;
+                showError('This part of the chat couldn’t be saved yet. It will be tried again with your next message.');
             } finally {
                 pendingSaves--;
                 showBusy();
