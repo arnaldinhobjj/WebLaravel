@@ -28,7 +28,7 @@ class Ticket extends Model
         'general' => 'General',
     ];
 
-    protected $fillable = ['subject', 'description', 'status', 'priority', 'category', 'requester_id', 'assignee_id'];
+    protected $fillable = ['subject', 'description', 'status', 'priority', 'category', 'requester_id', 'assignee_id', 'due_on'];
 
     protected $attributes = [
         'status' => 'open',
@@ -49,6 +49,7 @@ class Ticket extends Model
             'status' => TicketStatus::class,
             'priority' => TicketPriority::class,
             'resolved_at' => 'datetime',
+            'due_on' => 'date',
             // Oracle's driver returns numbers as strings; keep ids comparable everywhere.
             'requester_id' => 'integer',
             'assignee_id' => 'integer',
@@ -80,6 +81,18 @@ class Ticket extends Model
         return self::CATEGORIES[$this->category] ?? 'General';
     }
 
+    /** Still being worked on and past its due date. */
+    public function isOverdue(): bool
+    {
+        return $this->due_on !== null && $this->status->isActive() && $this->due_on->lt(today());
+    }
+
+    /** Still being worked on and due today. */
+    public function isDueToday(): bool
+    {
+        return $this->due_on !== null && $this->status->isActive() && $this->due_on->isSameDay(today());
+    }
+
     public function scopeActive(Builder $query): void
     {
         $query->whereIn('status', array_map(fn ($s) => $s->value, TicketStatus::active()));
@@ -100,8 +113,9 @@ class Ticket extends Model
 
     /**
      * The filters of the ticket list (and of ticket table widgets, which link
-     * to that list): q, priority, category, assignee, requester and
-     * resolved_within. Unknown or invalid values are ignored.
+     * to that list): q, priority, category, assignee, requester, due
+     * (overdue, today, week, none) and resolved_within. Unknown or invalid
+     * values are ignored.
      *
      * @param  Builder<Ticket>  $query
      * @param  array<string, mixed>  $filters
@@ -144,6 +158,14 @@ class Ticket extends Model
         if (($filters['requester'] ?? null) === 'me') {
             $query->where('requester_id', $me->id);
         }
+
+        match ((string) ($filters['due'] ?? '')) {
+            'overdue' => $query->active()->where('due_on', '<', today()),
+            'today' => $query->active()->where('due_on', today()),
+            'week' => $query->active()->whereBetween('due_on', [today(), today()->addDays(7)]),
+            'none' => $query->whereNull('due_on'),
+            default => null,
+        };
     }
 
     /**
@@ -162,7 +184,8 @@ class Ticket extends Model
     }
 
     /**
-     * The sort orders of the ticket list: updated (default), priority, newest, oldest.
+     * The sort orders of the ticket list: updated (default), priority, due
+     * (soonest first, tickets without a due date last), newest, oldest.
      *
      * @param  Builder<Ticket>  $query
      */
@@ -171,6 +194,10 @@ class Ticket extends Model
         match ($sort) {
             'priority' => $query
                 ->orderByRaw("case priority when 'urgent' then 4 when 'high' then 3 when 'normal' then 2 else 1 end desc")
+                ->latest('updated_at'),
+            'due' => $query
+                ->orderByRaw('case when due_on is null then 1 else 0 end')
+                ->oldest('due_on')
                 ->latest('updated_at'),
             'newest' => $query->latest('created_at')->latest('id'),
             'oldest' => $query->oldest('created_at')->oldest('id'),
@@ -201,7 +228,7 @@ class Ticket extends Model
     }
 
     /**
-     * Applies changes to status, priority, assignee and category, logging each
+     * Applies changes to status, priority, assignee, category and due date, logging each
      * change to the activity timeline. Returns the number of fields changed.
      */
     public function applyChanges(array $changes, User $actor): int
@@ -211,7 +238,7 @@ class Ticket extends Model
         $changed = $this->getConnection()->transaction(function () use ($changes, $actor, &$events) {
             $changed = 0;
 
-            foreach (['status', 'priority', 'assignee_id', 'category'] as $field) {
+            foreach (['status', 'priority', 'assignee_id', 'category', 'due_on'] as $field) {
                 if (! array_key_exists($field, $changes)) {
                     continue;
                 }
@@ -228,6 +255,7 @@ class Ticket extends Model
                     'priority' => ['priority', $old?->label(), $this->priority->label()],
                     'assignee_id' => ['assignee', User::find($old)?->name, User::find($this->assignee_id)?->name],
                     'category' => ['category', self::CATEGORIES[$old] ?? null, $this->categoryLabel()],
+                    'due_on' => ['due', $old?->format('j M Y'), $this->due_on?->format('j M Y')],
                 };
 
                 $this->activities()->create(['type' => $type, 'user_id' => $actor->id, 'from_label' => $from, 'to_label' => $to]);

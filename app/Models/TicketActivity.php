@@ -53,6 +53,11 @@ class TicketActivity extends Model
                 default => "reassigned this from {$this->from_label} to {$this->to_label}",
             },
             'category' => "moved this to {$this->to_label}",
+            'due' => match (true) {
+                $this->to_label === null => "removed the due date ({$this->from_label})",
+                $this->from_label === null => "set the due date to {$this->to_label}",
+                default => "moved the due date from {$this->from_label} to {$this->to_label}",
+            },
             default => 'updated this ticket',
         };
     }

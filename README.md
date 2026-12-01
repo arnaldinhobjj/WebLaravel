@@ -11,7 +11,9 @@ A Laravel 13 app that recreates the Fort Vale home screen sketch (a window with 
 - **Tickets** (`/ticket`) – a real ticketing system stored in the database:
   - list with status tabs (Active, Open, In progress, Waiting, Resolved, Closed, All), filters for priority, category and assignee, sorting, search (including `#37941`) and pagination;
   - create tickets with a subject, category, priority, assignee and description;
-  - a ticket page with a timeline of replies and changes, a reply box that can also change the status, and controls for status, priority, assignee and category, plus *Assign to me* and *Mark resolved / Reopen*.
+  - a ticket page with a timeline of replies and changes, a reply box that can also change the status, and controls for status, priority, assignee, category and due date, plus *Assign to me* and *Mark resolved / Reopen*.
+  - due dates: set one when opening a ticket (*Needed by*) or on the ticket page; open tickets past it show **Overdue** in red. The list filters by *Overdue*, *Due today*, *Due in 7 days* or *No due date*, and sorts by due date. The AI's `tickets.update` skill can set or remove it too.
+  - **Export CSV** downloads the list as a spreadsheet, with the same tab, filters and order and only the tickets you may see.
   - Mention ticket numbers on the home screen link to their tickets, and **Request printer support** opens a prefilled new ticket.
 - **Favorites and Actions carousels** – page back and forth with the arrow buttons (or the arrow keys when the row has focus).
 - **Sign in** with email and password. Replies and changes are recorded under the person who is signed in.

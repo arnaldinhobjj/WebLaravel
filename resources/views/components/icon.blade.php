@@ -172,6 +172,9 @@
     @case('arrow-left')
         <path d="m12 19-7-7 7-7M19 12H5"/>
         @break
+    @case('download')
+        <path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>
+        @break
     @case('clock')
         <circle cx="12" cy="12" r="9.5"/><path d="M12 7v5l3 2"/>
         @break

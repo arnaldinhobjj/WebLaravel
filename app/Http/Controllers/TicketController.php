@@ -15,13 +15,14 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TicketController extends Controller
 {
     public function index(Request $request): View
     {
         $me = CurrentUser::get();
-        $filters = $request->only(['q', 'status', 'priority', 'category', 'assignee', 'requester', 'resolved_within', 'sort']);
+        $filters = $request->only(self::FILTERS);
         $status = $filters['status'] ?? 'active';
 
         $base = Ticket::query()->visibleTo($me)->filteredBy($filters, $me);
@@ -50,11 +51,64 @@ class TicketController extends Controller
         ]);
     }
 
+    /**
+     * The ticket list as a CSV file, with the same tab, filters and order as
+     * the page, and only the tickets you may see.
+     */
+    public function export(Request $request): StreamedResponse
+    {
+        $me = CurrentUser::get();
+        $filters = $request->only(self::FILTERS);
+
+        $tickets = Ticket::query()
+            ->visibleTo($me)
+            ->filteredBy($filters, $me)
+            ->inStatusTab((string) ($filters['status'] ?? 'active'))
+            ->sortedBy((string) ($filters['sort'] ?? 'updated'))
+            ->orderBy('id') // a stable order, so no ticket is skipped or repeated between chunks
+            ->with(['requester', 'assignee']);
+
+        return response()->streamDownload(function () use ($tickets) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Ticket', 'Subject', 'Status', 'Priority', 'Category', 'Requester', 'Assignee', 'Due', 'Created', 'Updated', 'Resolved', 'Link'], escape: '');
+            $tickets->chunk(500, function ($chunk) use ($out) {
+                foreach ($chunk as $ticket) {
+                    fputcsv($out, array_map(self::csvSafe(...), [
+                        $ticket->id,
+                        $ticket->subject,
+                        $ticket->status->label(),
+                        $ticket->priority->label(),
+                        $ticket->categoryLabel(),
+                        $ticket->requester?->name,
+                        $ticket->assignee?->name,
+                        $ticket->due_on?->toDateString(),
+                        $ticket->created_at?->format('Y-m-d H:i'),
+                        $ticket->updated_at?->format('Y-m-d H:i'),
+                        $ticket->resolved_at?->format('Y-m-d H:i'),
+                        route('tickets.show', $ticket),
+                    ]), escape: '');
+                }
+            });
+            fclose($out);
+        }, 'tickets-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Spreadsheets run cells that start with =, +, - or @ as formulas; a
+     * leading quote keeps a subject like "=HYPERLINK(…)" as plain text.
+     */
+    private static function csvSafe(mixed $value): string
+    {
+        $value = (string) $value;
+
+        return preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value;
+    }
+
     public function create(Request $request): View
     {
         return view('tickets.create', [
             'users' => User::orderBy('name')->get(),
-            'prefill' => $request->only(['subject', 'category', 'priority', 'description']),
+            'prefill' => $request->only(['subject', 'category', 'priority', 'description', 'due_on']),
         ]);
     }
 
@@ -66,6 +120,7 @@ class TicketController extends Controller
             'category' => ['required', Rule::in(array_keys(Ticket::CATEGORIES))],
             'priority' => ['required', Rule::enum(TicketPriority::class)],
             'assignee_id' => ['nullable', Rule::exists(User::class, 'id')],
+            'due_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
             ...self::FILE_RULES,
         ]);
         $uploads = $this->acceptableUploads($request);
@@ -108,9 +163,10 @@ class TicketController extends Controller
             'priority' => ['sometimes', Rule::enum(TicketPriority::class)],
             'category' => ['sometimes', Rule::in(array_keys(Ticket::CATEGORIES))],
             'assignee_id' => ['sometimes', 'nullable', Rule::exists(User::class, 'id')],
+            'due_on' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
         ]);
 
-        if (array_intersect_key($data, array_flip(['status', 'priority', 'category'])) !== []) {
+        if (array_intersect_key($data, array_flip(['status', 'priority', 'category', 'due_on'])) !== []) {
             Gate::authorize('tickets.edit');
         }
         if (array_key_exists('assignee_id', $data)) {
@@ -149,6 +205,9 @@ class TicketController extends Controller
 
         return redirect()->to(route('tickets.show', $ticket).'#latest')->with('status', 'Reply posted.');
     }
+
+    /** The query string of the ticket list, also used by its CSV export. */
+    private const FILTERS = ['q', 'status', 'priority', 'category', 'assignee', 'requester', 'due', 'resolved_within', 'sort'];
 
     /** Optional files on a new ticket or a reply. */
     private const FILE_RULES = [

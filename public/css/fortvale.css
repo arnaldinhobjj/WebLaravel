@@ -842,6 +842,9 @@ select:focus, input[type="text"]:focus, input[type="email"]:focus, input[type="u
 .priority-normal { background: transparent; color: var(--text); border: 1px solid var(--border); }
 .priority-high { background: #fde8dc; color: #b4501b; }
 .priority-urgent { background: #c43d3d; color: #fff; }
+.due-badge { font-size: 12.5px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+.due-badge.is-due-today { color: var(--warning); }
+.due-badge.is-overdue { color: var(--danger); }
 
 :root[data-theme="dark"] .status-open { background: #1e2a47; color: #9db8ff; }
 :root[data-theme="dark"] .status-in_progress { background: #3a2c12; color: #f2bf3a; }

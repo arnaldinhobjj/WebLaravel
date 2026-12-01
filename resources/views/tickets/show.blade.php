@@ -18,6 +18,7 @@
                     <span class="ticket-id">#{{ $ticket->id }}</span>
                     <x-status-pill :status="$ticket->status" />
                     <x-priority-pill :priority="$ticket->priority" />
+                    <x-due-badge :ticket="$ticket" />
                 </div>
                 <h2 class="ticket-title">{{ $ticket->subject }}</h2>
                 <p class="page-sub">
@@ -152,6 +153,12 @@
                             @endforeach
                         </select>
                     </label>
+
+                    <label class="field">
+                        <span>Due date</span>
+                        <input type="date" name="due_on" value="{{ old('due_on', $ticket->due_on?->toDateString()) }}" @error('due_on') aria-invalid="true" @enderror>
+                        @error('due_on') <p class="field-error">{{ $message }}</p> @enderror
+                    </label>
                     @endcan
 
                     <button type="submit" class="btn btn-block">Save changes</button>
@@ -184,6 +191,9 @@
             <dl class="card facts">
                 <div><dt>Requester</dt><dd>{{ $ticket->requester->name }}</dd></div>
                 <div><dt>Created</dt><dd>{{ $ticket->created_at->format('j M Y, H:i') }}</dd></div>
+                @if ($ticket->due_on)
+                    <div><dt>Due</dt><dd>{{ $ticket->due_on->format('j M Y') }}</dd></div>
+                @endif
                 <div><dt>Last update</dt><dd>{{ $ticket->updated_at->diffForHumans() }}</dd></div>
                 @if ($ticket->resolved_at)
                     <div><dt>{{ $ticket->status->label() }}</dt><dd>{{ $ticket->resolved_at->format('j M Y, H:i') }}</dd></div>

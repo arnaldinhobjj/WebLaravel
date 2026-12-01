@@ -32,9 +32,12 @@
                 @endif
             </p>
         </div>
-        @can('tickets.create')
-            <a href="{{ route('tickets.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> New ticket</a>
-        @endcan
+        <div class="page-head-actions">
+            <a href="{{ route('tickets.export', array_filter($filters, fn ($v) => $v !== null && $v !== '')) }}" class="btn" title="Download this list as a spreadsheet (CSV)"><x-icon name="download" :size="16" /> Export CSV</a>
+            @can('tickets.create')
+                <a href="{{ route('tickets.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> New ticket</a>
+            @endcan
+        </div>
     </div>
 
     <nav class="tabs" aria-label="Filter by status">
@@ -86,10 +89,22 @@
         </label>
 
         <label class="field-inline">
+            <span>Due</span>
+            <select name="due">
+                <option value="">Any time</option>
+                <option value="overdue" @selected(($filters['due'] ?? '') === 'overdue')>Overdue</option>
+                <option value="today" @selected(($filters['due'] ?? '') === 'today')>Due today</option>
+                <option value="week" @selected(($filters['due'] ?? '') === 'week')>Due in 7 days</option>
+                <option value="none" @selected(($filters['due'] ?? '') === 'none')>No due date</option>
+            </select>
+        </label>
+
+        <label class="field-inline">
             <span>Sort</span>
             <select name="sort">
                 <option value="updated" @selected(($filters['sort'] ?? 'updated') === 'updated')>Recently updated</option>
                 <option value="priority" @selected(($filters['sort'] ?? '') === 'priority')>Priority</option>
+                <option value="due" @selected(($filters['sort'] ?? '') === 'due')>Due date</option>
                 <option value="newest" @selected(($filters['sort'] ?? '') === 'newest')>Newest</option>
                 <option value="oldest" @selected(($filters['sort'] ?? '') === 'oldest')>Oldest</option>
             </select>
@@ -127,6 +142,9 @@
                             {{ $ticket->categoryLabel() }}
                             @if ($ticket->comments_count)
                                 · <x-icon name="message" :size="13" class="inline-icon" /> {{ $ticket->comments_count }}
+                            @endif
+                            @if ($ticket->due_on)
+                                · <x-due-badge :ticket="$ticket" />
                             @endif
                         </span>
                     </span>
