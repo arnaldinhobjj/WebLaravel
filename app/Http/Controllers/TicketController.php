@@ -9,6 +9,7 @@ use App\Models\Ticket;
 use App\Models\TicketActivity;
 use App\Models\User;
 use App\Services\Files\FileStore;
+use App\Support\Csv;
 use App\Support\CurrentUser;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -78,7 +79,7 @@ class TicketController extends Controller
             fputcsv($out, ['Ticket', 'Subject', 'Status', 'Priority', 'Category', 'Requester', 'Assignee', 'Due', 'Created', 'Updated', 'Resolved', ...($withTime ? ['Time spent (min)'] : []), 'Link'], escape: '');
             $tickets->chunk(500, function ($chunk) use ($out, $withTime) {
                 foreach ($chunk as $ticket) {
-                    fputcsv($out, array_map(self::csvSafe(...), [
+                    fputcsv($out, array_map(Csv::safe(...), [
                         $ticket->id,
                         $ticket->subject,
                         $ticket->status->label(),
@@ -97,17 +98,6 @@ class TicketController extends Controller
             });
             fclose($out);
         }, 'tickets-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
-    }
-
-    /**
-     * Spreadsheets run cells that start with =, +, - or @ as formulas; a
-     * leading quote keeps a subject like "=HYPERLINK(…)" as plain text.
-     */
-    private static function csvSafe(mixed $value): string
-    {
-        $value = (string) $value;
-
-        return preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value;
     }
 
     public function create(Request $request): View

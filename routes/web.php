@@ -11,6 +11,7 @@ use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
 use App\Http\Controllers\DefaultDashboardController;
 use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailSettingsController;
 use App\Http\Controllers\EmailTemplateController;
@@ -30,6 +31,7 @@ use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketDuplicateController;
 use App\Http\Controllers\TicketFollowController;
 use App\Http\Controllers\TicketTimeEntryController;
+use App\Http\Controllers\VisitorController;
 use App\Http\Middleware\EnsureCurrentUser;
 use App\Models\Folder;
 use App\Models\Material;
@@ -184,6 +186,26 @@ Route::middleware('auth')->group(function () {
         Route::get('/{material}', [MaterialController::class, 'show'])->whereNumber('material')->middleware('can:materials.view')->name('show');
         Route::post('/{material}/files/{slot}', [MaterialFileController::class, 'store'])
             ->whereNumber('material')->whereIn('slot', array_keys(Material::FILE_SLOTS))->middleware('can:materials.edit')->name('files.store');
+    });
+
+    // People directory: everyone's job title, department and contact details.
+    Route::prefix('directory')->name('directory.')->middleware('can:directory.view')->group(function () {
+        Route::get('/', [DirectoryController::class, 'index'])->name('index');
+        Route::get('/{person:username}', [DirectoryController::class, 'show'])->name('show');
+    });
+
+    // Visitor log: expected visitors, who is on site, signing in and out.
+    Route::prefix('visitors')->name('visitors.')->middleware('can:visitors.view')->group(function () {
+        Route::get('/', [VisitorController::class, 'index'])->name('index');
+        Route::post('/', [VisitorController::class, 'store'])->middleware('can:visitors.create')->name('store');
+        Route::get('/export', [VisitorController::class, 'export'])->name('export');
+        Route::prefix('{visitor}')->whereNumber('visitor')->group(function () {
+            Route::get('/edit', [VisitorController::class, 'edit'])->middleware('can:visitors.edit')->name('edit');
+            Route::put('/', [VisitorController::class, 'update'])->middleware('can:visitors.edit')->name('update');
+            Route::post('/sign-in', [VisitorController::class, 'signIn'])->middleware('can:visitors.edit')->name('sign-in');
+            Route::post('/sign-out', [VisitorController::class, 'signOut'])->middleware('can:visitors.edit')->name('sign-out');
+            Route::delete('/', [VisitorController::class, 'destroy'])->middleware('can:visitors.delete')->name('destroy');
+        });
     });
 
     // Tags page: tags, departments and people, for those allowed to manage them.

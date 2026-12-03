@@ -34,9 +34,9 @@ class Workspace
         ['label' => 'Overview', 'items' => [['label' => 'Dashboard', 'route' => 'dashboards.index', 'active' => 'dashboards.*', 'can' => 'dashboards.view'], 'Activity', 'Calendar']],
         ['label' => 'Operations', 'items' => ['Shifts', 'Work orders', 'Incidents', ['label' => 'Materials', 'route' => 'materials.index', 'active' => 'materials.*', 'can' => 'materials.view']]],
         ['label' => 'Logistics', 'items' => ['Shipments', 'Warehouses', 'Suppliers']],
-        ['label' => 'Security', 'items' => ['Access control', 'Visitors', 'Patrols']],
+        ['label' => 'Security', 'items' => ['Access control', ['label' => 'Visitors', 'route' => 'visitors.index', 'active' => 'visitors.*', 'can' => 'visitors.view'], 'Patrols']],
         ['label' => 'Facilities', 'items' => ['Buildings', 'Maintenance', 'Utilities']],
-        ['label' => 'People', 'items' => ['Directory', 'Teams', 'Training']],
+        ['label' => 'People', 'items' => [['label' => 'Directory', 'route' => 'directory.index', 'active' => 'directory.*', 'can' => 'directory.view'], 'Teams', 'Training']],
         ['label' => 'Finance', 'items' => ['Budgets', 'Purchase orders', 'Invoices']],
         ['label' => 'Reports', 'items' => ['Sales', 'Compliance', 'Exports']],
         ['label' => 'Workspace', 'open' => true, 'items' => [

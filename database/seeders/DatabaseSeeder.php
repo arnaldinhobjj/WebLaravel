@@ -11,6 +11,7 @@ use App\Models\Material;
 use App\Models\Tag;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Models\Visitor;
 use App\Services\Workflows\Workflow;
 use App\Services\Workflows\WorkflowParser;
 use App\Support\PagePermissions;
@@ -90,6 +91,7 @@ class DatabaseSeeder extends Seeder
         $this->seedAccess($people);
         $this->seedDashboards($people);
         $this->seedMaterials();
+        $this->seedVisitors($people);
 
         $parser = app(WorkflowParser::class);
         foreach ([self::URGENT_ACTION, self::CAMERA_ACTION, self::WAITING_ACTION] as $yaml) {
@@ -199,11 +201,12 @@ class DatabaseSeeder extends Seeder
             'permissions' => array_keys(PagePermissions::all()),
         ]);
         $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign']]);
+        $reception = Tag::create(['name' => 'Reception', 'description' => 'Signs visitors in and out.', 'permissions' => ['visitors.view', 'visitors.create', 'visitors.edit']]);
         $editors = Tag::create(['name' => 'Action editors', 'description' => 'Maintains the shared actions.', 'permissions' => ['shared_actions.view', 'shared_actions.edit']]);
 
         $departments = [
             'Operations' => [[$editors], ['Alex Morgan', 'Derek Lamar', 'Priya Natarajan']],
-            'Facilities' => [[], ['Tom Achebe', 'Helena Brandt']],
+            'Facilities' => [[$reception], ['Tom Achebe', 'Helena Brandt']],
             'IT' => [[$helpdesk], ['Sam Okafor']],
         ];
 
@@ -216,6 +219,26 @@ class DatabaseSeeder extends Seeder
         }
 
         $people['Alex Morgan']->tags()->syncWithoutDetaching([$administrator->id]);
+    }
+
+    /**
+     * A day at reception: someone on site, two expected and one who has left.
+     */
+    private function seedVisitors($people): void
+    {
+        $visits = [
+            ['Jo Lindqvist', 'Nordic Boilers', 'Helena Brandt', 'Boiler service', 'V-104', now()->subHours(2), now()->subHours(2), null],
+            ['Marta Ruiz', 'Ruiz Audit Partners', 'Derek Lamar', 'Quality audit, building C', null, now()->addHours(2), null, null],
+            ['Ken Ito', 'Fast Freight', 'Priya Natarajan', 'Collect outbound pallets', null, now()->addDay()->setTime(9, 30), null, null],
+            ['Lena Vogel', null, 'Sam Okafor', 'Laptop handover', 'V-101', now()->subHours(5), now()->subHours(5), now()->subHours(4)],
+        ];
+
+        foreach ($visits as [$name, $company, $host, $purpose, $badge, $expected, $arrived, $left]) {
+            Visitor::create([
+                'name' => $name, 'company' => $company, 'host_id' => $people[$host]->id, 'purpose' => $purpose, 'badge' => $badge,
+                'expected_at' => $expected, 'arrived_at' => $arrived, 'left_at' => $left, 'registered_by_id' => $people['Tom Achebe']->id,
+            ]);
+        }
     }
 
     /**

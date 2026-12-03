@@ -27,7 +27,7 @@ class User extends Authenticatable
     /**
      * Usernames that would clash with top-level routes such as /ticket.
      */
-    public const RESERVED_USERNAMES = ['ticket', 'favorites', 'actions', 'mentions', 'profile', 'settings', 'up', 'storage', 'css', 'js', 'login', 'logout', 'tags', 'email', 'files', 'my-files', 'workspace', 'workspace-files', 'ai', 'mcp', 'dashboard'];
+    public const RESERVED_USERNAMES = ['ticket', 'favorites', 'actions', 'mentions', 'profile', 'settings', 'up', 'storage', 'css', 'js', 'login', 'logout', 'tags', 'email', 'files', 'my-files', 'workspace', 'workspace-files', 'ai', 'mcp', 'dashboard', 'materials', 'directory', 'visitors'];
 
     /**
      * Always the people connection (MySQL by default), even when loaded through
@@ -81,17 +81,18 @@ class User extends Authenticatable
         ];
     }
 
-    /** Ticket emails a person can turn off in Settings. */
+    /** Automatic emails a person can turn off in Settings. */
     public const EMAIL_PREFERENCES = [
         'created' => 'A ticket is opened and assigned to me',
         'assigned' => 'A ticket is assigned to me',
         'replied' => 'Someone replies on my ticket',
         'status_changed' => 'The status of my ticket changes',
         'mentioned' => 'Someone mentions me (@username) on a ticket',
+        'visitor_arrived' => 'A visitor I’m hosting signs in',
     ];
 
     /**
-     * Whether this person wants the email for a ticket event (on unless turned off).
+     * Whether this person wants an automatic email (on unless turned off).
      */
     public function wantsEmail(string $event): bool
     {

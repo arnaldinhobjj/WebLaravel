@@ -26,6 +26,8 @@ A Laravel 13 app that recreates the Fort Vale home screen sketch (a window with 
 - **Sign in** with email and password. Replies and changes are recorded under the person who is signed in.
 - **Profile menu** (the avatar) – your tickets, tickets you opened, new ticket, *My actions*, *Settings* (including your password), *Tags and permissions* (if you may manage them), show/hide sidebar, and *Sign out*.
 - **Dashboards** (`/dashboard`) – ticket numbers, queues and activity at a glance. See [Dashboards](#dashboards).
+- **Directory** (`/directory`, *People → Directory*) – everyone at Fort Vale as cards: name, job title, department and email. Search by name, job title, username or email, or pick a department. A person's page shows their contact details, their `@username` for ticket mentions, and the others in their department, with *Write an email* (opens the Email page with them ticked), *Their tickets* and *Edit* for those allowed. Everyone may open it (permission *People directory: View*, on the Everyone tag).
+- **Visitors** (`/visitors`, *Security → Visitors*) – the reception log. *Register a visitor* with their name, company, host, purpose, expected time and badge, or tick *They're here now* for a walk-in. Tabs: *Today* (on site, expected today, left today), *On site*, *Expected* and *All visits*, with search and **Export CSV**. *Sign in* (with a badge number) emails the host a *Your visitor has arrived* email (built-in template; hosts can switch it off under *Settings*). Visitors still signed in from an earlier day are flagged, as are ones over an hour late. Permissions: *Visitors* (view, create, edit = sign in/out and change, delete); administrators have them, and the seed data gives Facilities a *Reception* tag.
 - **Tags page** (`/tags`) – permissions, departments and people. See [People, departments and tags](#people-departments-and-tags).
 - **Settings** (`/{username}/settings`) – name, username, email, job title, light/dark/system theme (saved per person), reset the home screen, and the keyboard shortcuts.
 - **Actions page** (`/{username}/actions`) – shared actions from the project, your own YAML actions (write them in the browser, starting from a template), and recent runs with each step's result.
@@ -269,6 +271,8 @@ Who may do what is set per page on the **Tags** page (`/tags`).
   | Dashboards | open dashboards | own dashboards, copies | own dashboards | own dashboards | Share dashboards with everyone |
   | Tags / Departments | their section | new | edit | delete | — |
   | People | People section | add person | edit, set password | — | — |
+  | People directory | `/directory` | — | — | — | — |
+  | Visitors | visitor log | register a visitor | sign in/out, change a visit | delete a visit | — |
 
   Ticking anything on a page also ticks View. Without *See everyone's tickets*, people only see tickets they opened or are assigned to; other tickets answer "not found".
 - **Everyone** is a built-in tag that every person has. Edit it to set what everyone may do. It can't be deleted or renamed. Out of the box it allows: tickets (view, create, reply), their own dashboards, their own actions, viewing and running shared actions, files, and AI chat and web search. Changing a ticket's status, priority or category and reassigning it are for tags that see every ticket (the Helpdesk tag) and administrators. Without any tag, a person can still sign in, see the home screen and change their own settings.
@@ -285,7 +289,7 @@ Who may do what is set per page on the **Tags** page (`/tags`).
 
 The tag grid and the Tags page pick it up by themselves.
 
-Seed data: departments Operations (tag *Action editors*), Facilities and IT (tag *Helpdesk*: see, change and assign every ticket); Alex Morgan also has *Administrator* (everything).
+Seed data: departments Operations (tag *Action editors*), Facilities (tag *Reception*: the visitor log) and IT (tag *Helpdesk*: see, change and assign every ticket); Alex Morgan also has *Administrator* (everything).
 
 ## Files
 
@@ -423,7 +427,7 @@ It then appears in the chat, on the Skills page, over MCP and in the API.
 
 ## Email
 
-Fort Vale sends email three ways, all through one sender (`app/Services/Email/Mailer.php`):
+Fort Vale sends email four ways, all through one sender (`app/Services/Email/Mailer.php`):
 
 - **Ticket emails**, automatically:
   - **New ticket:** the category's extra addresses (below).
@@ -433,10 +437,11 @@ Fort Vale sends email three ways, all through one sender (`app/Services/Email/Ma
   Nobody is emailed about their own change, or about a ticket they can't see. Each person picks which ticket emails they get under *Settings* → *Email me when…*.
 - **The Email page** (`/email`): pick people and/or type addresses, optionally start from a template, and send. Each recipient gets their own copy. Your sent emails are listed below the form.
 - **Actions**, with the `email/send` step (see [Steps](#steps-uses)).
+- **Visitor emails**, automatically: the host when their visitor signs in (see Visitors above).
 
 Defaults:
 
-- **Email templates** (`/email/templates`): four built-in templates are the ticket emails. Edit their wording, but you can't delete them. Add your own for the Email page and actions. *Send a test to me* sends one with example values. Templates use the same `${{ … }}` placeholders as actions, plus `recipient.name` and `reply.body`.
+- **Email templates** (`/email/templates`): the built-in templates are the ticket and visitor emails. Edit their wording, but you can't delete them. Add your own for the Email page and actions. *Send a test to me* sends one with example values. Templates use the same `${{ … }}` placeholders as actions, plus `recipient.name` and `reply.body`.
 - **Email settings** (`/email/settings`): the sender name and address, and per ticket category the addresses that also get the "new ticket" email. The sender falls back to `MAIL_FROM_NAME` / `MAIL_FROM_ADDRESS` in `.env`.
 
 Permissions (on the Tags page): *Email* (view, Send emails), *Email templates* (view, create, edit, delete), and *Email settings* (view, edit). The Everyone tag doesn't include them; the Administrator tag has them all.

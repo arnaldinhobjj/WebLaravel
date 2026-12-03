@@ -1933,3 +1933,38 @@ a.ai-task-main:hover .ai-task-title { text-decoration: underline; }
 .time-entries li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; }
 .time-entries .time-note { grid-column: 1 / -1; color: var(--text-muted); overflow-wrap: anywhere; }
 .time-entries form { grid-column: 3; grid-row: 1; }
+
+/* ---------- People directory ---------- */
+
+.directory-search { position: relative; flex: 1 1 280px; max-width: 420px; }
+.directory-search .icon { position: absolute; left: 10px; color: var(--text-muted); pointer-events: none; }
+.directory-search input { width: 100%; padding: 8px 10px 8px 32px; }
+.directory-count { margin: 14px 0 8px; }
+.directory-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.directory-card { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; }
+.directory-card-body { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; font-size: 14px; }
+.directory-name { color: var(--text); font-weight: 600; text-decoration: none; }
+.directory-name:hover { color: var(--accent); text-decoration: underline; }
+.directory-email { color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.directory-profile { display: flex; gap: 20px; align-items: flex-start; margin-top: 12px; padding: 22px; }
+.avatar-xl { width: 72px; height: 72px; font-size: 24px; }
+.profile-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 16px 0; font-size: 14px; }
+.profile-facts dt { color: var(--text-muted); }
+.profile-facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+    .directory-profile { flex-direction: column; }
+}
+
+/* ---------- Visitor log ---------- */
+
+.btn-sm { padding: 4px 10px; font-size: 13px; }
+.visitor-register { margin: 16px 0 4px; padding: 14px 18px; }
+.visitor-register summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; list-style: none; }
+.visitor-register summary::-webkit-details-marker { display: none; }
+.visitor-form { display: grid; gap: 14px; margin-top: 14px; }
+.visitor-form .form-actions { align-items: center; flex-wrap: wrap; }
+.visitor-form .form-actions .check { margin-right: auto; }
+.visitor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.visitor-sign-in { display: flex; gap: 6px; }
+.visitor-sign-in input { width: 90px; padding: 4px 8px; }
+.visitor-table .pill { white-space: nowrap; }
