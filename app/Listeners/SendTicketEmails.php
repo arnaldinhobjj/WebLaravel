@@ -46,7 +46,7 @@ class SendTicketEmails
 
         $people = match ($type) {
             'created', 'assigned' => [$ticket->assignee],
-            default => [$ticket->requester, $ticket->assignee],
+            default => [$ticket->requester, $ticket->assignee, ...$this->followers($ticket)],
         };
 
         $recipients = [];
@@ -79,5 +79,17 @@ class SendTicketEmails
         $body = $template->body.($attachments > 0 ? "\n\n{$attachments} attached ".str('file')->plural($attachments).'. Open the ticket to see '.($attachments === 1 ? 'it' : 'them').'.' : '');
 
         $this->mailer->send($recipients, $template->subject, $body, $values, 'ticket', $actor, route('tickets.show', $ticket), Mailer::templateAttachments($template));
+    }
+
+    /**
+     * People following the ticket (they get replies and status changes).
+     *
+     * @return list<User>
+     */
+    private function followers(Ticket $ticket): array
+    {
+        $ids = $ticket->followers()->pluck('user_id')->map(fn ($id): int => (int) $id)->all();
+
+        return $ids === [] ? [] : User::whereKey($ids)->get()->all();
     }
 }

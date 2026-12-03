@@ -71,6 +71,17 @@ class Ticket extends Model
         return $this->hasMany(TicketActivity::class)->oldest()->oldest('id');
     }
 
+    /** People following this ticket, who get its reply and status emails. */
+    public function followers(): HasMany
+    {
+        return $this->hasMany(TicketFollower::class);
+    }
+
+    public function isFollowedBy(User $person): bool
+    {
+        return $this->followers()->where('user_id', $person->id)->exists();
+    }
+
     public function comments(): HasMany
     {
         return $this->hasMany(TicketActivity::class)->where('type', 'comment');
@@ -113,8 +124,8 @@ class Ticket extends Model
 
     /**
      * The filters of the ticket list (and of ticket table widgets, which link
-     * to that list): q, priority, category, assignee, requester, due
-     * (overdue, today, week, none) and resolved_within. Unknown or invalid
+     * to that list): q, priority, category, assignee, requester, following
+     * (me), due (overdue, today, week, none) and resolved_within. Unknown or invalid
      * values are ignored.
      *
      * @param  Builder<Ticket>  $query
@@ -157,6 +168,10 @@ class Ticket extends Model
 
         if (($filters['requester'] ?? null) === 'me') {
             $query->where('requester_id', $me->id);
+        }
+
+        if (($filters['following'] ?? null) === 'me') {
+            $query->whereIn('id', TicketFollower::where('user_id', $me->id)->select('ticket_id'));
         }
 
         match ((string) ($filters['due'] ?? '')) {

@@ -188,6 +188,28 @@
             </div>
             @endcanany
 
+            <div class="card follow-card">
+                <form method="POST" action="{{ route($following ? 'tickets.unfollow' : 'tickets.follow', $ticket) }}">
+                    @csrf
+                    @if ($following)
+                        @method('DELETE')
+                        <button type="submit" class="btn btn-block" aria-pressed="true"><x-icon name="star" :size="16" class="is-filled" /> Following</button>
+                    @else
+                        <button type="submit" class="btn btn-block" aria-pressed="false"><x-icon name="star" :size="16" /> Follow</button>
+                    @endif
+                </form>
+                <p class="muted follow-note">
+                    @if ($following)
+                        You get an email when someone replies or changes the status.
+                    @else
+                        Get an email when someone replies or changes the status.
+                    @endif
+                    @if ($followerCount)
+                        {{ $followerCount }} {{ str('person')->plural($followerCount) }} following.
+                    @endif
+                </p>
+            </div>
+
             <dl class="card facts">
                 <div><dt>Requester</dt><dd>{{ $ticket->requester->name }}</dd></div>
                 <div><dt>Created</dt><dd>{{ $ticket->created_at->format('j M Y, H:i') }}</dd></div>

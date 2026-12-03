@@ -14,6 +14,8 @@ A Laravel 13 app that recreates the Fort Vale home screen sketch (a window with 
   - a ticket page with a timeline of replies and changes, a reply box that can also change the status, and controls for status, priority, assignee, category and due date, plus *Assign to me* and *Mark resolved / Reopen*.
   - due dates: set one when opening a ticket (*Needed by*) or on the ticket page; open tickets past it show **Overdue** in red. The list filters by *Overdue*, *Due today*, *Due in 7 days* or *No due date*, and sorts by due date. The AI's `tickets.update` skill can set or remove it too.
   - **Change several tickets at once**: tick tickets in the list (or every ticket on the page) and set their status, priority or assignee together. Each ticket is changed as on its own page, so the timeline, emails and ticket actions all follow.
+  - **Follow** a ticket (on its page) to get an email when someone replies or changes its status, like the requester and assignee do. *Following* above the list shows the tickets you follow.
+  - **Saved views**: *Save this view* keeps the list's current tab, filters and sort under a name; it then opens with one click above the list. Each person has their own (up to 20).
   - **Export CSV** downloads the list as a spreadsheet, with the same tab, filters and order and only the tickets you may see.
   - Mention ticket numbers on the home screen link to their tickets, and **Request printer support** opens a prefilled new ticket.
 - **Favorites and Actions carousels** – page back and forth with the arrow buttons (or the arrow keys when the row has focus).
@@ -35,7 +37,7 @@ Fort Vale uses two databases at once, both through Laravel's PDO-based connectio
 | Data | Tables | Connection | Setting |
 | --- | --- | --- | --- |
 | People and app | `users`, `actions`, `sessions`, `cache`, `jobs`, … | MySQL | `DB_CONNECTION` |
-| Tickets | `tickets`, `ticket_activities` | Oracle | `TICKETS_DB_CONNECTION` |
+| Tickets | `tickets`, `ticket_activities`, `ticket_followers` | Oracle | `TICKETS_DB_CONNECTION` |
 
 - Each group can point at any connection in `config/database.php` (`mysql`, `oracle`, `sqlite`, `pgsql`, …). The mapping lives in `config/fortvale.php`.
 - Pages combine both: a ticket comes from Oracle and its requester, assignee and reply authors from MySQL.

@@ -47,6 +47,7 @@ class TicketController extends Controller
             'status' => $status,
             'counts' => $counts,
             'activeCount' => collect(TicketStatus::active())->sum(fn ($s) => $counts[$s->value] ?? 0),
+            'savedViews' => $me->savedTicketViews,
             'users' => User::orderBy('name')->get(),
             'me' => $me,
         ]);
@@ -153,6 +154,8 @@ class TicketController extends Controller
             'replyFiles' => StoredFile::where('attachable_type', 'ticket_reply')->whereIn('attachable_id', $replyIds)->get()->groupBy('attachable_id'),
             'users' => User::orderBy('name')->get(),
             'me' => CurrentUser::get(),
+            'following' => $ticket->isFollowedBy(CurrentUser::get()),
+            'followerCount' => $ticket->followers()->count(),
         ]);
     }
 
@@ -260,7 +263,7 @@ class TicketController extends Controller
     private const MAX_BULK = 100;
 
     /** The query string of the ticket list, also used by its CSV export. */
-    private const FILTERS = ['q', 'status', 'priority', 'category', 'assignee', 'requester', 'due', 'resolved_within', 'sort'];
+    public const FILTERS = ['q', 'status', 'priority', 'category', 'assignee', 'requester', 'following', 'due', 'resolved_within', 'sort'];
 
     /** Optional files on a new ticket or a reply. */
     private const FILE_RULES = [

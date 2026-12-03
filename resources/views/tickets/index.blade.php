@@ -30,6 +30,8 @@
                     Tickets assigned to you
                 @elseif (($filters['requester'] ?? null) === 'me')
                     Tickets you opened
+                @elseif (($filters['following'] ?? null) === 'me')
+                    Tickets you follow
                 @else
                     Requests from across Fort Vale
                 @endif
@@ -43,6 +45,42 @@
         </div>
     </div>
 
+    @php
+        $currentFilters = array_filter($filters, fn ($v) => $v !== null && $v !== '');
+        $followingActive = $currentFilters === ['following' => 'me'];
+        $savedActive = $savedViews->first(fn ($view) => $view->matches($currentFilters));
+    @endphp
+    <div class="saved-views" aria-label="Saved ticket lists">
+        <a href="{{ route('tickets.index', ['following' => 'me']) }}" @class(['view-chip', 'is-active' => $followingActive]) @if ($followingActive) aria-current="page" @endif>
+            <x-icon name="star" :size="14" /> Following
+        </a>
+        @foreach ($savedViews as $view)
+            <span @class(['view-chip', 'has-delete', 'is-active' => $savedActive?->is($view)])>
+                <a href="{{ $view->url() }}" @if ($savedActive?->is($view)) aria-current="page" @endif>{{ $view->name }}</a>
+                <form method="POST" action="{{ route('tickets.views.destroy', $view) }}">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="view-chip-delete" aria-label="Delete the saved view {{ $view->name }}" title="Delete"><x-icon name="x" :size="13" /></button>
+                </form>
+            </span>
+        @endforeach
+        @if ($currentFilters !== [] && ! $savedActive && ! $followingActive && $savedViews->count() < \App\Models\SavedTicketView::MAX_PER_PERSON)
+            <details class="save-view" @if ($errors->has('name')) open @endif>
+                <summary class="link-btn"><x-icon name="plus" :size="14" /> Save this view</summary>
+                <form method="POST" action="{{ route('tickets.views.store') }}" class="save-view-form">
+                    @csrf
+                    @foreach ($currentFilters as $key => $value)
+                        <input type="hidden" name="filters[{{ $key }}]" value="{{ $value }}">
+                    @endforeach
+                    <label class="sr-only" for="saved-view-name">Name</label>
+                    <input id="saved-view-name" type="text" name="name" maxlength="60" required placeholder="Name, e.g. Urgent IT" value="{{ old('name') }}" @error('name') aria-invalid="true" @enderror>
+                    <button type="submit" class="btn">Save</button>
+                </form>
+                @error('name') <p class="field-error">{{ $message }}</p> @enderror
+            </details>
+        @endif
+    </div>
+
     <nav class="tabs" aria-label="Filter by status">
         @foreach ($tabs as $key => [$label, $count])
             <a href="{{ route('tickets.index', $query(['status' => $key === 'active' ? null : $key])) }}"
@@ -53,7 +91,7 @@
     </nav>
 
     <form method="GET" action="{{ route('tickets.index') }}" class="filters" data-auto-submit>
-        @foreach (['q', 'status', 'requester', 'resolved_within'] as $keep)
+        @foreach (['q', 'status', 'requester', 'following', 'resolved_within'] as $keep)
             @if (! empty($filters[$keep]))
                 <input type="hidden" name="{{ $keep }}" value="{{ $filters[$keep] }}">
             @endif

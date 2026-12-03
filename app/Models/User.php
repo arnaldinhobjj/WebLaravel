@@ -98,6 +98,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Ticket lists this person saved, in the order they were saved.
+     *
+     * @return HasMany<SavedTicketView, $this>
+     */
+    public function savedTicketViews(): HasMany
+    {
+        return $this->hasMany(SavedTicketView::class)->oldest('id');
+    }
+
+    /**
      * Dashboards this person made (personal and shared).
      *
      * @return HasMany<Dashboard, $this>
