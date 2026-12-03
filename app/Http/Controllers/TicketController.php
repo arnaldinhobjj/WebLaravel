@@ -146,7 +146,7 @@ class TicketController extends Controller
     public function show(Ticket $ticket): View
     {
         $this->ensureVisible($ticket);
-        $ticket->load(['requester', 'assignee', 'activities.user']);
+        $ticket->load(['requester', 'assignee', 'activities.user', 'duplicateOf']);
         $replyIds = $ticket->activities->where('type', 'comment')->map(fn ($activity) => (string) $activity->id)->values()->all();
 
         return view('tickets.show', [
@@ -155,6 +155,8 @@ class TicketController extends Controller
             'users' => User::orderBy('name')->get(),
             'me' => CurrentUser::get(),
             'following' => $ticket->isFollowedBy(CurrentUser::get()),
+            'savedReplies' => CurrentUser::get()->savedReplies,
+            'duplicates' => $ticket->duplicates()->visibleTo(CurrentUser::get())->orderBy('id')->get(['id', 'subject']),
             'followerCount' => $ticket->followers()->count(),
         ]);
     }

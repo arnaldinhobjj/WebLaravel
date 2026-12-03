@@ -53,6 +53,7 @@ class Ticket extends Model
             // Oracle's driver returns numbers as strings; keep ids comparable everywhere.
             'requester_id' => 'integer',
             'assignee_id' => 'integer',
+            'duplicate_of_id' => 'integer',
         ];
     }
 
@@ -64,6 +65,18 @@ class Ticket extends Model
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assignee_id');
+    }
+
+    /** The ticket this one was closed as a duplicate of. */
+    public function duplicateOf(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'duplicate_of_id');
+    }
+
+    /** Tickets closed as duplicates of this one. */
+    public function duplicates(): HasMany
+    {
+        return $this->hasMany(self::class, 'duplicate_of_id');
     }
 
     public function activities(): HasMany
@@ -287,6 +300,12 @@ class Ticket extends Model
                 $this->resolved_at = $this->status->isActive() ? null : ($this->resolved_at ?? now());
             }
 
+            // Reopening a duplicate means it wasn't one after all.
+            if ($this->isDirty('status') && $this->status->isActive() && $this->duplicate_of_id !== null) {
+                $this->activities()->create(['type' => 'duplicate_removed', 'user_id' => $actor->id, 'from_label' => '#'.$this->duplicate_of_id]);
+                $this->duplicate_of_id = null;
+            }
+
             $this->save();
 
             return $changed;
@@ -297,6 +316,40 @@ class Ticket extends Model
         }
 
         return $changed;
+    }
+
+    /**
+     * Closes this ticket as a duplicate of another, noting it on both
+     * timelines. The caller checks that both exist, differ and may be seen.
+     */
+    public function markAsDuplicateOf(self $original, User $actor): void
+    {
+        $this->getConnection()->transaction(function () use ($original, $actor) {
+            $this->duplicate_of_id = $original->id;
+            $this->save();
+            $this->activities()->create(['type' => 'duplicate', 'user_id' => $actor->id, 'to_label' => '#'.$original->id]);
+            $original->activities()->create(['type' => 'duplicate_added', 'user_id' => $actor->id, 'to_label' => '#'.$this->id]);
+            $original->touch();
+        });
+
+        $this->applyChanges(['status' => TicketStatus::Closed->value], $actor);
+    }
+
+    /** Undoes markAsDuplicateOf: the link goes and the ticket opens again. */
+    public function unmarkAsDuplicate(User $actor): void
+    {
+        $original = $this->duplicate_of_id;
+        if ($original === null) {
+            return;
+        }
+
+        $this->getConnection()->transaction(function () use ($original, $actor) {
+            $this->duplicate_of_id = null;
+            $this->save();
+            $this->activities()->create(['type' => 'duplicate_removed', 'user_id' => $actor->id, 'from_label' => '#'.$original]);
+        });
+
+        $this->applyChanges(['status' => TicketStatus::Open->value], $actor);
     }
 
     public function addComment(string $body, User $author): TicketActivity

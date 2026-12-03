@@ -1890,3 +1890,31 @@ a.ai-task-main:hover .ai-task-title { text-decoration: underline; }
 .result.pass { color: var(--success); }
 .result.fail { color: var(--danger); }
 .result .icon { color: inherit; }
+
+/* ---------- Saved replies ---------- */
+
+.reply-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0 0 8px; font-size: 13.5px; }
+.saved-replies-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 20px; align-items: start; margin-top: 16px; }
+.saved-replies-list { display: grid; gap: 10px; }
+.saved-reply { padding: 12px 16px; }
+.saved-reply summary { display: grid; gap: 2px; cursor: pointer; list-style: none; }
+.saved-reply summary::-webkit-details-marker { display: none; }
+.saved-reply-preview { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-reply[open] .saved-reply-preview { display: none; }
+.saved-reply-form { display: grid; gap: 12px; }
+.saved-reply[open] .saved-reply-form { margin-top: 12px; }
+.saved-reply-delete { margin-top: 8px; }
+.saved-reply-help { margin: 0; font-size: 13px; line-height: 1.6; }
+@media (max-width: 900px) {
+    .saved-replies-layout { grid-template-columns: 1fr; }
+}
+
+/* ---------- Duplicate tickets ---------- */
+
+.duplicate-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; padding: 12px 16px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-2); font-size: 14px; }
+.duplicate-banner > span { flex: 1 1 260px; }
+.duplicate-banner a { color: var(--accent); }
+.duplicate-list { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.mark-duplicate summary { cursor: pointer; list-style: none; font-size: 13.5px; text-align: center; }
+.mark-duplicate summary::-webkit-details-marker { display: none; }
+.mark-duplicate-form { display: grid; gap: 10px; margin-top: 10px; }

@@ -25,6 +25,7 @@ final class Present
             'assignee' => $ticket->assignee?->name,
             'due' => $ticket->due_on?->toDateString(),
             'overdue' => $ticket->isOverdue(),
+            'duplicate_of' => $ticket->duplicate_of_id,
             'updated' => $ticket->updated_at?->toIso8601String(),
             'url' => route('tickets.show', $ticket),
         ];

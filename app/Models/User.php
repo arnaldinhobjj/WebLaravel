@@ -98,6 +98,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Text this person saved to insert into ticket replies, by name.
+     *
+     * @return HasMany<SavedReply, $this>
+     */
+    public function savedReplies(): HasMany
+    {
+        return $this->hasMany(SavedReply::class)->orderBy('name');
+    }
+
+    /**
      * Ticket lists this person saved, in the order they were saved.
      *
      * @return HasMany<SavedTicketView, $this>

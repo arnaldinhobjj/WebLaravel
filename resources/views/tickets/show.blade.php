@@ -28,6 +28,28 @@
                 </p>
             </header>
 
+            @if ($ticket->duplicateOf)
+                <div class="duplicate-banner" role="note">
+                    <x-icon name="copy" :size="18" />
+                    <span>
+                        Closed as a duplicate of
+                        @if ($ticket->duplicateOf->isVisibleTo($me))
+                            <a href="{{ route('tickets.show', $ticket->duplicateOf) }}"><strong>#{{ $ticket->duplicateOf->id }}</strong> {{ $ticket->duplicateOf->subject }}</a>.
+                        @else
+                            <strong>#{{ $ticket->duplicateOf->id }}</strong>.
+                        @endif
+                        Follow that ticket for updates.
+                    </span>
+                    @can('tickets.edit')
+                        <form method="POST" action="{{ route('tickets.duplicate.destroy', $ticket) }}">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="link-btn">Not a duplicate</button>
+                        </form>
+                    @endcan
+                </div>
+            @endif
+
             <div class="card ticket-description">
                 <div class="comment-head">
                     <span class="avatar-initials avatar-sm">{{ $ticket->requester->initials() }}</span>
@@ -77,6 +99,20 @@
                 <label for="reply-body" class="reply-label">
                     <span class="avatar-initials avatar-sm">{{ $me->initials() }}</span> Reply as {{ $me->name }}
                 </label>
+                <div class="reply-tools">
+                    @if ($savedReplies->isNotEmpty())
+                        <label class="field-inline">
+                            <span>Insert saved reply</span>
+                            <select data-insert-reply="reply-body">
+                                <option value="">Choose…</option>
+                                @foreach ($savedReplies as $savedReply)
+                                    <option value="{{ $savedReply->id }}" data-body="{{ $savedReply->bodyFor($ticket, $me) }}">{{ $savedReply->name }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endif
+                    <a href="{{ route('tickets.replies.index') }}" class="link-btn">{{ $savedReplies->isEmpty() ? 'Save replies you use often' : 'Manage saved replies' }}</a>
+                </div>
                 <textarea id="reply-body" name="body" rows="4" required placeholder="Write a reply…" @error('body') aria-invalid="true" @enderror>{{ old('body') }}</textarea>
                 @error('body') <p class="field-error">{{ $message }}</p> @enderror
                 <label class="file-picker">
@@ -185,6 +221,20 @@
                     @endif
                 </form>
                 @endcan
+                @if ($me->can('tickets.edit') && $ticket->duplicate_of_id === null && $duplicates->isEmpty())
+                    <details class="mark-duplicate" @if ($errors->has('original')) open @endif>
+                        <summary class="link-btn">Close as a duplicate…</summary>
+                        <form method="POST" action="{{ route('tickets.duplicate', $ticket) }}" class="mark-duplicate-form">
+                            @csrf
+                            <label class="field">
+                                <span>Duplicate of ticket</span>
+                                <input type="text" name="original" inputmode="numeric" maxlength="20" required placeholder="#37941" value="{{ old('original') }}" @error('original') aria-invalid="true" @enderror>
+                                @error('original') <p class="field-error">{{ $message }}</p> @enderror
+                            </label>
+                            <button type="submit" class="btn btn-block">Close as duplicate</button>
+                        </form>
+                    </details>
+                @endif
             </div>
             @endcanany
 
@@ -217,6 +267,16 @@
                     <div><dt>Due</dt><dd>{{ $ticket->due_on->format('j M Y') }}</dd></div>
                 @endif
                 <div><dt>Last update</dt><dd>{{ $ticket->updated_at->diffForHumans() }}</dd></div>
+                @if ($duplicates->isNotEmpty())
+                    <div>
+                        <dt>Duplicates</dt>
+                        <dd class="duplicate-list">
+                            @foreach ($duplicates as $duplicate)
+                                <a href="{{ route('tickets.show', $duplicate) }}" title="{{ $duplicate->subject }}">#{{ $duplicate->id }}</a>
+                            @endforeach
+                        </dd>
+                    </div>
+                @endif
                 @if ($ticket->resolved_at)
                     <div><dt>{{ $ticket->status->label() }}</dt><dd>{{ $ticket->resolved_at->format('j M Y, H:i') }}</dd></div>
                 @endif

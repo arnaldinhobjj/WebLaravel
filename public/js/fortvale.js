@@ -163,6 +163,22 @@
         refresh();
     });
 
+    // Ticket page: a saved reply goes into the reply box where the cursor is.
+    document.querySelectorAll('select[data-insert-reply]').forEach((select) => {
+        const field = document.getElementById(select.dataset.insertReply);
+        if (!field) return;
+        select.addEventListener('change', () => {
+            const text = select.selectedOptions[0]?.dataset.body;
+            select.value = '';
+            if (!text) return;
+            const start = field.selectionStart ?? field.value.length;
+            const end = field.selectionEnd ?? field.value.length;
+            field.setRangeText(text, start, end, 'end');
+            field.focus();
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    });
+
     // A select's chosen option can explain itself in a hint below it.
     document.querySelectorAll('select[data-describe]').forEach((select) => {
         const hint = document.getElementById(select.dataset.describe);

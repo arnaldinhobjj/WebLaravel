@@ -53,6 +53,9 @@ class TicketActivity extends Model
                 default => "reassigned this from {$this->from_label} to {$this->to_label}",
             },
             'category' => "moved this to {$this->to_label}",
+            'duplicate' => "closed this as a duplicate of {$this->to_label}",
+            'duplicate_removed' => "marked this as not a duplicate of {$this->from_label}",
+            'duplicate_added' => "closed {$this->to_label} as a duplicate of this ticket",
             'due' => match (true) {
                 $this->to_label === null => "removed the due date ({$this->from_label})",
                 $this->from_label === null => "set the due date to {$this->to_label}",

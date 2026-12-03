@@ -16,6 +16,8 @@ A Laravel 13 app that recreates the Fort Vale home screen sketch (a window with 
   - **Change several tickets at once**: tick tickets in the list (or every ticket on the page) and set their status, priority or assignee together. Each ticket is changed as on its own page, so the timeline, emails and ticket actions all follow.
   - **Follow** a ticket (on its page) to get an email when someone replies or changes its status, like the requester and assignee do. *Following* above the list shows the tickets you follow.
   - **Saved views**: *Save this view* keeps the list's current tab, filters and sort under a name; it then opens with one click above the list. Each person has their own (up to 20).
+  - **Saved replies** (`/ticket/replies`): text you use often, inserted from *Insert saved reply* in the reply box. `{requester}`, `{assignee}`, `{ticket}`, `{subject}` and `{me}` are filled in for the ticket. Each person has their own (up to 50).
+  - **Close as a duplicate** (needs ticket editing): closes the ticket and links it to the original, with a note on both timelines and the duplicates listed on the original. *Not a duplicate* (or reopening it) removes the link.
   - **Export CSV** downloads the list as a spreadsheet, with the same tab, filters and order and only the tickets you may see.
   - Mention ticket numbers on the home screen link to their tickets, and **Request printer support** opens a prefilled new ticket.
 - **Favorites and Actions carousels** – page back and forth with the arrow buttons (or the arrow keys when the row has focus).
