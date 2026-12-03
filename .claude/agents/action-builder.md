@@ -57,8 +57,8 @@ An action can have any combination of the three triggers, and needs at least one
 
 | Step | Does | `with:` |
 | --- | --- | --- |
-| `ticket/create` | Opens a ticket; output `ticket` (its number) | `subject` (required), `description`, `category`, `priority`, `assignee` (username), `as` |
-| `ticket/update` | Changes a ticket | `ticket` (defaults to the triggering ticket), `status`, `priority`, `category`, `assignee` (username or `none`), `as` |
+| `ticket/create` | Opens a ticket; output `ticket` (its number) | `subject` (required), `description`, `category`, `priority`, `assignee` (username), `due` (`YYYY-MM-DD`, or days from today such as `+3`), `as` |
+| `ticket/update` | Changes a ticket | `ticket` (defaults to the triggering ticket), `status`, `priority`, `category`, `assignee` (username or `none`), `due` (`YYYY-MM-DD`, `+3` days from today, or `none`), `as` |
 | `ticket/reply` | Adds a reply | `ticket`, `body` (required), `as` |
 
 `as` (act as another person) is for **shared** actions only. Personal actions always act as their owner and can only do what the owner may: touch tickets the owner can see, and change, assign or reply with the owner's ticket permissions (by default only the Helpdesk tag and administrators may change status, priority, category or assignee).

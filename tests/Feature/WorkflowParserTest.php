@@ -84,6 +84,7 @@ class WorkflowParserTest extends TestCase
             'ticket value without ticket trigger' => ["name: x\non: { run: }\nsteps:\n  - uses: message/show\n    with: { text: '\${{ ticket.id }}' }\n", 'only available in actions with `on: ticket`'],
             'later step reference' => ["name: x\non: { run: }\nsteps:\n  - uses: message/show\n    with: { text: '\${{ steps.later.ticket }}' }\n  - id: later\n    uses: message/show\n    with: { text: hi }\n", 'no earlier step with id "later"'],
             'personal secret' => ["name: x\non: { run: }\nsteps:\n  - uses: message/show\n    with: { text: '\${{ secrets.TOKEN }}' }\n", 'secrets can only be used in shared actions.'],
+            'bad due date' => ["name: x\non: { run: }\nsteps:\n  - uses: ticket/create\n    with: { subject: hi, due: tomorrow }\n", 'steps[0].with.due: must be a date (YYYY-MM-DD) or a number of days from today (+3).'],
             'duplicate step id' => ["name: x\non: { run: }\nsteps:\n  - id: a\n    uses: message/show\n    with: { text: hi }\n  - id: a\n    uses: message/show\n    with: { text: hi }\n", 'steps[1].id: "a" is already used'],
         ];
     }

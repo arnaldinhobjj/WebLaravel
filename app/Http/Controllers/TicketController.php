@@ -9,6 +9,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Files\FileStore;
 use App\Support\CurrentUser;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -179,6 +180,55 @@ class TicketController extends Controller
         return back()->with('status', $changed ? 'Ticket updated.' : 'Nothing changed.');
     }
 
+    /**
+     * Changes the status, priority or assignee of several tickets at once,
+     * from the ticket list. Each ticket is changed as on its own page (logged,
+     * with emails and ticket actions); tickets you may not see are skipped.
+     */
+    public function bulkUpdate(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'tickets' => ['required', 'array', 'min:1', 'max:'.self::MAX_BULK],
+            'tickets.*' => ['integer'],
+            'status' => ['nullable', Rule::enum(TicketStatus::class)],
+            'priority' => ['nullable', Rule::enum(TicketPriority::class)],
+            'assignee' => ['nullable', 'string', 'max:20', function (string $attribute, string $value, Closure $fail): void {
+                if ($value !== 'none' && ! (ctype_digit($value) && User::whereKey((int) $value)->exists())) {
+                    $fail('Choose someone to assign the tickets to.');
+                }
+            }],
+        ], [
+            'tickets.required' => 'Select at least one ticket.',
+            'tickets.max' => 'Select at most '.self::MAX_BULK.' tickets at a time.',
+        ]);
+
+        $changes = array_filter([
+            'status' => $data['status'] ?? null,
+            'priority' => $data['priority'] ?? null,
+        ]);
+        if ($changes !== []) {
+            Gate::authorize('tickets.edit');
+        }
+        if (! empty($data['assignee'])) {
+            Gate::authorize('tickets.assign');
+            $changes['assignee_id'] = $data['assignee'] === 'none' ? null : (int) $data['assignee'];
+        }
+        if ($changes === []) {
+            return back()->withErrors(['bulk' => 'Choose what to change for the selected tickets.']);
+        }
+
+        $actor = CurrentUser::get();
+        $tickets = Ticket::query()->visibleTo($actor)->whereIn('id', array_map('intval', $data['tickets']))->get();
+
+        $changed = $tickets->filter(fn (Ticket $ticket): bool => $ticket->applyChanges($changes, $actor) > 0)->count();
+
+        return back()->with('status', match ($changed) {
+            0 => 'Nothing changed.',
+            1 => '1 ticket updated.',
+            default => "{$changed} tickets updated.",
+        });
+    }
+
     public function comment(Request $request, Ticket $ticket): RedirectResponse
     {
         $this->ensureVisible($ticket);
@@ -205,6 +255,9 @@ class TicketController extends Controller
 
         return redirect()->to(route('tickets.show', $ticket).'#latest')->with('status', 'Reply posted.');
     }
+
+    /** The most tickets changed at once from the list (a page has 15; this leaves room for larger pages). */
+    private const MAX_BULK = 100;
 
     /** The query string of the ticket list, also used by its CSV export. */
     private const FILTERS = ['q', 'status', 'priority', 'category', 'assignee', 'requester', 'due', 'resolved_within', 'sort'];

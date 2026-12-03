@@ -60,6 +60,7 @@ Route::middleware('auth')->group(function () {
     Route::prefix('ticket')->name('tickets.')->controller(TicketController::class)->group(function () {
         Route::get('/', 'index')->middleware('can:tickets.view')->name('index');
         Route::get('/export', 'export')->middleware('can:tickets.view')->name('export');
+        Route::patch('/bulk', 'bulkUpdate')->middleware('can:tickets.view')->name('bulk');
         Route::get('/create', 'create')->middleware('can:tickets.create')->name('create');
         Route::post('/', 'store')->middleware('can:tickets.create')->name('store');
         Route::get('/{ticket}', 'show')->whereNumber('ticket')->middleware('can:tickets.view')->name('show');

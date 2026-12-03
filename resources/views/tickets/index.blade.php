@@ -14,6 +14,9 @@
     $tabs['all'] = ['All', $counts->sum()];
     $query = fn (array $changes) => array_filter(array_merge($filters, $changes), fn ($v) => $v !== null && $v !== '');
     $hasFilters = collect($filters)->except(['status', 'sort'])->filter()->isNotEmpty();
+    $canEdit = $me->can('tickets.edit');
+    $canAssign = $me->can('tickets.assign');
+    $canBulk = $canEdit || $canAssign;
 @endphp
 
 @section('content')
@@ -124,8 +127,55 @@
             <p>{{ $hasFilters ? 'Try changing or clearing the filters.' : 'Nothing in this list right now.' }}</p>
         </div>
     @else
-        <div class="ticket-table" role="table" aria-label="Tickets">
+        @if ($canBulk)
+            <form method="POST" action="{{ route('tickets.bulk') }}" id="bulk-tickets" class="bulk-bar" data-bulk>
+                @csrf
+                @method('PATCH')
+                <span class="bulk-count" data-bulk-count aria-live="polite">Select tickets to change several at once</span>
+                @if ($canEdit)
+                    <label class="field-inline">
+                        <span>Status</span>
+                        <select name="status">
+                            <option value="">Keep</option>
+                            @foreach (\App\Enums\TicketStatus::cases() as $case)
+                                <option value="{{ $case->value }}">{{ $case->label() }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="field-inline">
+                        <span>Priority</span>
+                        <select name="priority">
+                            <option value="">Keep</option>
+                            @foreach (\App\Enums\TicketPriority::cases() as $case)
+                                <option value="{{ $case->value }}">{{ $case->label() }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                @endif
+                @if ($canAssign)
+                    <label class="field-inline">
+                        <span>Assignee</span>
+                        <select name="assignee">
+                            <option value="">Keep</option>
+                            <option value="none">Unassigned</option>
+                            @foreach ($users as $user)
+                                <option value="{{ $user->id }}">{{ $user->name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                @endif
+                <button type="submit" class="btn" data-bulk-submit>Apply to selected</button>
+            </form>
+            @if ($errors->hasAny(['bulk', 'tickets', 'status', 'priority', 'assignee']))
+                <p class="field-error">{{ $errors->first('bulk') ?: $errors->first('tickets') ?: $errors->first('status') ?: $errors->first('priority') ?: $errors->first('assignee') }}</p>
+            @endif
+        @endif
+
+        <div @class(['ticket-table', 'is-selectable' => $canBulk]) role="table" aria-label="Tickets">
             <div class="ticket-row ticket-row-head" role="row">
+                @if ($canBulk)
+                    <span role="columnheader" class="cell-select"><input type="checkbox" data-bulk-all aria-label="Select every ticket on this page"></span>
+                @endif
                 <span role="columnheader">Ticket</span>
                 <span role="columnheader">Requester</span>
                 <span role="columnheader">Assignee</span>
@@ -134,10 +184,13 @@
                 <span role="columnheader">Updated</span>
             </div>
             @foreach ($tickets as $ticket)
-                <a href="{{ route('tickets.show', $ticket) }}" class="ticket-row" role="row">
+                <div class="ticket-row" role="row">
+                    @if ($canBulk)
+                        <span role="cell" class="cell-select"><input type="checkbox" name="tickets[]" value="{{ $ticket->id }}" form="bulk-tickets" data-bulk-item aria-label="Select #{{ $ticket->id }}"></span>
+                    @endif
                     <span class="ticket-main" role="cell">
                         <span class="ticket-id">#{{ $ticket->id }}</span>
-                        <span class="ticket-subject">{{ $ticket->subject }}</span>
+                        <a href="{{ route('tickets.show', $ticket) }}" class="ticket-subject ticket-link">{{ $ticket->subject }}</a>
                         <span class="ticket-meta">
                             {{ $ticket->categoryLabel() }}
                             @if ($ticket->comments_count)
@@ -159,7 +212,7 @@
                     <span role="cell"><x-priority-pill :priority="$ticket->priority" /></span>
                     <span role="cell"><x-status-pill :status="$ticket->status" /></span>
                     <span role="cell" class="muted cell-time"><time datetime="{{ $ticket->updated_at->toIso8601String() }}" title="{{ $ticket->updated_at->format('j M Y, H:i') }}">{{ $ticket->updated_at->diffForHumans(short: true) }}</time></span>
-                </a>
+                </div>
             @endforeach
         </div>
 

@@ -141,6 +141,28 @@
         select.addEventListener('change', () => select.form.requestSubmit());
     });
 
+    // Ticket list: tick tickets, then change their status, priority or assignee together.
+    document.querySelectorAll('form[data-bulk]').forEach((form) => {
+        const items = () => [...document.querySelectorAll(`input[data-bulk-item][form="${form.id}"]`)];
+        const all = document.querySelector('input[data-bulk-all]');
+        const count = form.querySelector('[data-bulk-count]');
+        const submit = form.querySelector('[data-bulk-submit]');
+        const idleText = count.textContent;
+        const refresh = () => {
+            const checked = items().filter((item) => item.checked).length;
+            form.classList.toggle('has-selection', checked > 0);
+            count.textContent = checked ? `${checked} selected` : idleText;
+            submit.disabled = checked === 0;
+            if (all) {
+                all.checked = checked > 0 && checked === items().length;
+                all.indeterminate = checked > 0 && checked < items().length;
+            }
+        };
+        items().forEach((item) => item.addEventListener('change', refresh));
+        all?.addEventListener('change', () => { items().forEach((item) => { item.checked = all.checked; }); refresh(); });
+        refresh();
+    });
+
     // A select's chosen option can explain itself in a hint below it.
     document.querySelectorAll('select[data-describe]').forEach((select) => {
         const hint = document.getElementById(select.dataset.describe);

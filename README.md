@@ -13,6 +13,7 @@ A Laravel 13 app that recreates the Fort Vale home screen sketch (a window with 
   - create tickets with a subject, category, priority, assignee and description;
   - a ticket page with a timeline of replies and changes, a reply box that can also change the status, and controls for status, priority, assignee, category and due date, plus *Assign to me* and *Mark resolved / Reopen*.
   - due dates: set one when opening a ticket (*Needed by*) or on the ticket page; open tickets past it show **Overdue** in red. The list filters by *Overdue*, *Due today*, *Due in 7 days* or *No due date*, and sorts by due date. The AI's `tickets.update` skill can set or remove it too.
+  - **Change several tickets at once**: tick tickets in the list (or every ticket on the page) and set their status, priority or assignee together. Each ticket is changed as on its own page, so the timeline, emails and ticket actions all follow.
   - **Export CSV** downloads the list as a spreadsheet, with the same tab, filters and order and only the tickets you may see.
   - Mention ticket numbers on the home screen link to their tickets, and **Request printer support** opens a prefilled new ticket.
 - **Favorites and Actions carousels** – page back and forth with the arrow buttons (or the arrow keys when the row has focus).
@@ -220,7 +221,7 @@ How it works:
 
 - **Which one opens:** `/dashboard` opens the dashboard you chose with *Open this at /dashboard*. Without a choice, it opens your first own dashboard, then the first shared one. Tabs at the top switch between every dashboard you can see.
 - **Widgets:**
-  - *Ticket summary*: open, unassigned, urgent and recently resolved counts.
+  - *Ticket summary*: open, unassigned, urgent, overdue and recently resolved counts.
   - *Ticket queue*: the most pressing open tickets.
   - *Tickets by status*, *Open tickets by priority* and *Open tickets by category*: breakdowns.
   - *Resolved per day*: the last 14 days.
@@ -509,8 +510,8 @@ steps:
 
 | Step | Does | `with:` |
 | --- | --- | --- |
-| `ticket/create` | Opens a ticket. Output: `ticket` (its number) | `subject` (required), `description`, `category`, `priority`, `assignee` (username), `as` (username to open it as) |
-| `ticket/update` | Changes a ticket | `ticket` (number; defaults to the triggering ticket), `status`, `priority`, `category`, `assignee` (username or `none`), `as` |
+| `ticket/create` | Opens a ticket. Output: `ticket` (its number) | `subject` (required), `description`, `category`, `priority`, `assignee` (username), `due` (`YYYY-MM-DD`, or days from today such as `+3`), `as` (username to open it as) |
+| `ticket/update` | Changes a ticket | `ticket` (number; defaults to the triggering ticket), `status`, `priority`, `category`, `assignee` (username or `none`), `due` (`YYYY-MM-DD`, `+3` days from today, or `none`), `as` |
 | `ticket/reply` | Adds a reply | `ticket`, `body` (required), `as` |
 | `email/send` | Sends an email, one copy per recipient. Outputs: `sent`, `to` | `to` (required: usernames and/or addresses, up to 20), and either `template` (an email template's name) or `subject` + `body`. `${{ recipient.name }}` is filled in per person. `attachments`: up to 10 file paths (`Library/…` or `My files/…`), 10 MB in total. Personal actions need their owner to have *Email: Send emails* |
 | `file/save` | Saves text as a file; the same name gets a new version. Outputs: `file` (its path), `version` | `folder` (required, `Library/…` or `My files/…`), `name` (required), `content` (required, up to 1 MB), `as` |
