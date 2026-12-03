@@ -90,6 +90,12 @@ class Ticket extends Model
         return $this->hasMany(TicketFollower::class);
     }
 
+    /** Time logged on this ticket. Unordered, so it also works inside withSum on Oracle. */
+    public function timeEntries(): HasMany
+    {
+        return $this->hasMany(TicketTimeEntry::class);
+    }
+
     public function isFollowedBy(User $person): bool
     {
         return $this->followers()->where('user_id', $person->id)->exists();
@@ -356,6 +362,11 @@ class Ticket extends Model
     {
         $comment = $this->activities()->create(['type' => 'comment', 'user_id' => $author->id, 'body' => $body]);
         $this->touch();
+
+        // People @mentioned follow the ticket from now on.
+        foreach (TicketActivity::mentionedPeople($body, $this, $author) as $person) {
+            TicketFollower::firstOrCreate(['ticket_id' => $this->id, 'user_id' => $person->id]);
+        }
 
         TicketChanged::dispatch($this, 'replied', $author);
 

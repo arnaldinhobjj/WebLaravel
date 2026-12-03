@@ -7,6 +7,7 @@ use App\Models\AppSetting;
 use App\Models\EmailTemplate;
 use App\Models\StoredFile;
 use App\Models\Ticket;
+use App\Models\TicketActivity;
 use App\Models\User;
 use App\Services\Email\Mailer;
 
@@ -57,6 +58,18 @@ class SendTicketEmails
             $recipients[strtolower($person->email)] = $person->name;
         }
 
+        // People @mentioned get the mention email instead of the reply email.
+        $mentioned = [];
+        if ($type === 'replied' && ($latest = $ticket->comments()->latest('id')->first()) !== null) {
+            foreach (TicketActivity::mentionedPeople((string) $latest->body, $ticket, $actor) as $person) {
+                $address = strtolower($person->email);
+                unset($recipients[$address]);
+                if ($person->wantsEmail('mentioned')) {
+                    $mentioned[$address] = $person->name;
+                }
+            }
+        }
+
         if ($type === 'created') {
             foreach (AppSetting::get('mail.category_recipients', [])[$ticket->category] ?? [] as $address) {
                 $recipients[strtolower($address)] ??= $address;
@@ -79,6 +92,11 @@ class SendTicketEmails
         $body = $template->body.($attachments > 0 ? "\n\n{$attachments} attached ".str('file')->plural($attachments).'. Open the ticket to see '.($attachments === 1 ? 'it' : 'them').'.' : '');
 
         $this->mailer->send($recipients, $template->subject, $body, $values, 'ticket', $actor, route('tickets.show', $ticket), Mailer::templateAttachments($template));
+
+        $mentionTemplate = $mentioned === [] ? null : EmailTemplate::where('key', EmailTemplate::TICKET_EVENTS['mentioned'])->first();
+        if ($mentionTemplate !== null) {
+            $this->mailer->send($mentioned, $mentionTemplate->subject, $mentionTemplate->body, $values, 'ticket', $actor, route('tickets.show', $ticket), Mailer::templateAttachments($mentionTemplate));
+        }
     }
 
     /**

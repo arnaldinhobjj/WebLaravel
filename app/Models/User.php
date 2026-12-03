@@ -87,6 +87,7 @@ class User extends Authenticatable
         'assigned' => 'A ticket is assigned to me',
         'replied' => 'Someone replies on my ticket',
         'status_changed' => 'The status of my ticket changes',
+        'mentioned' => 'Someone mentions me (@username) on a ticket',
     ];
 
     /**

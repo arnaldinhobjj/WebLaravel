@@ -18,6 +18,7 @@ class EmailTemplate extends Model
         'assigned' => 'ticket.assigned',
         'replied' => 'ticket.replied',
         'status_changed' => 'ticket.status_changed',
+        'mentioned' => 'ticket.mentioned',
     ];
 
     public function getConnectionName(): ?string

@@ -1918,3 +1918,18 @@ a.ai-task-main:hover .ai-task-title { text-decoration: underline; }
 .mark-duplicate summary { cursor: pointer; list-style: none; font-size: 13.5px; text-align: center; }
 .mark-duplicate summary::-webkit-details-marker { display: none; }
 .mark-duplicate-form { display: grid; gap: 10px; margin-top: 10px; }
+
+/* ---------- @mentions in replies ---------- */
+
+.user-mention { padding: 0 3px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.reply-hint { margin: 4px 0 0; font-size: 12.5px; }
+
+/* ---------- Time spent on a ticket ---------- */
+
+.time-card .sub-title { display: flex; justify-content: space-between; align-items: baseline; }
+.time-total { font-variant-numeric: tabular-nums; color: var(--accent); }
+.time-form { display: grid; gap: 8px; }
+.time-entries { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; font-size: 13.5px; }
+.time-entries li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; }
+.time-entries .time-note { grid-column: 1 / -1; color: var(--text-muted); overflow-wrap: anywhere; }
+.time-entries form { grid-column: 3; grid-row: 1; }

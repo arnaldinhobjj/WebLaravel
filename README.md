@@ -18,6 +18,8 @@ A Laravel 13 app that recreates the Fort Vale home screen sketch (a window with 
   - **Saved views**: *Save this view* keeps the list's current tab, filters and sort under a name; it then opens with one click above the list. Each person has their own (up to 20).
   - **Saved replies** (`/ticket/replies`): text you use often, inserted from *Insert saved reply* in the reply box. `{requester}`, `{assignee}`, `{ticket}`, `{subject}` and `{me}` are filled in for the ticket. Each person has their own (up to 50).
   - **Close as a duplicate** (needs ticket editing): closes the ticket and links it to the original, with a note on both timelines and the duplicates listed on the original. *Not a duplicate* (or reopening it) removes the link.
+  - **@mentions**: write `@username` in a reply to bring someone in. If they can see the ticket, they start following it and get a *You were mentioned* email instead of the reply email (switch it off under *Settings*). Mentions are highlighted in the timeline.
+  - **Time spent** (needs ticket editing): log time on a ticket as `45m`, `1h 30m`, `1.5h` or `1:30`, with an optional note. The ticket shows the total and each entry; you can remove your own. The CSV export adds a *Time spent (min)* column for the same people.
   - **Export CSV** downloads the list as a spreadsheet, with the same tab, filters and order and only the tickets you may see.
   - Mention ticket numbers on the home screen link to their tickets, and **Request printer support** opens a prefilled new ticket.
 - **Favorites and Actions carousels** – page back and forth with the arrow buttons (or the arrow keys when the row has focus).
@@ -39,7 +41,7 @@ Fort Vale uses two databases at once, both through Laravel's PDO-based connectio
 | Data | Tables | Connection | Setting |
 | --- | --- | --- | --- |
 | People and app | `users`, `actions`, `sessions`, `cache`, `jobs`, … | MySQL | `DB_CONNECTION` |
-| Tickets | `tickets`, `ticket_activities`, `ticket_followers` | Oracle | `TICKETS_DB_CONNECTION` |
+| Tickets | `tickets`, `ticket_activities`, `ticket_followers`, `ticket_time_entries` | Oracle | `TICKETS_DB_CONNECTION` |
 
 - Each group can point at any connection in `config/database.php` (`mysql`, `oracle`, `sqlite`, `pgsql`, …). The mapping lives in `config/fortvale.php`.
 - Pages combine both: a ticket comes from Oracle and its requester, assignee and reply authors from MySQL.

@@ -29,6 +29,7 @@ use App\Http\Controllers\TagController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketDuplicateController;
 use App\Http\Controllers\TicketFollowController;
+use App\Http\Controllers\TicketTimeEntryController;
 use App\Http\Middleware\EnsureCurrentUser;
 use App\Models\Folder;
 use App\Models\Material;
@@ -67,6 +68,8 @@ Route::middleware('auth')->group(function () {
         Route::patch('/bulk', 'bulkUpdate')->middleware('can:tickets.view')->name('bulk');
         Route::post('/{ticket}/duplicate', [TicketDuplicateController::class, 'store'])->whereNumber('ticket')->middleware('can:tickets.edit')->name('duplicate');
         Route::delete('/{ticket}/duplicate', [TicketDuplicateController::class, 'destroy'])->whereNumber('ticket')->middleware('can:tickets.edit')->name('duplicate.destroy');
+        Route::post('/{ticket}/time', [TicketTimeEntryController::class, 'store'])->whereNumber('ticket')->middleware('can:tickets.edit')->name('time.store');
+        Route::delete('/{ticket}/time/{entry}', [TicketTimeEntryController::class, 'destroy'])->whereNumber(['ticket', 'entry'])->middleware('can:tickets.edit')->name('time.destroy');
         Route::post('/{ticket}/follow', [TicketFollowController::class, 'store'])->whereNumber('ticket')->middleware('can:tickets.view')->name('follow');
         Route::delete('/{ticket}/follow', [TicketFollowController::class, 'destroy'])->whereNumber('ticket')->middleware('can:tickets.view')->name('unfollow');
         Route::prefix('replies')->name('replies.')->middleware('can:tickets.reply')->controller(SavedReplyController::class)->group(function () {

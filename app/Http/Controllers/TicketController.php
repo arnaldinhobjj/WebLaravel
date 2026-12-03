@@ -6,6 +6,7 @@ use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Models\StoredFile;
 use App\Models\Ticket;
+use App\Models\TicketActivity;
 use App\Models\User;
 use App\Services\Files\FileStore;
 use App\Support\CurrentUser;
@@ -68,12 +69,14 @@ class TicketController extends Controller
             ->inStatusTab((string) ($filters['status'] ?? 'active'))
             ->sortedBy((string) ($filters['sort'] ?? 'updated'))
             ->orderBy('id') // a stable order, so no ticket is skipped or repeated between chunks
-            ->with(['requester', 'assignee']);
+            ->with(['requester', 'assignee'])
+            ->when($withTime = $me->can('tickets.edit'), fn ($query) => $query->withSum('timeEntries as minutes_spent', 'minutes'));
 
-        return response()->streamDownload(function () use ($tickets) {
+        return response()->streamDownload(function () use ($tickets, $withTime) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Ticket', 'Subject', 'Status', 'Priority', 'Category', 'Requester', 'Assignee', 'Due', 'Created', 'Updated', 'Resolved', 'Link'], escape: '');
-            $tickets->chunk(500, function ($chunk) use ($out) {
+            // Time spent is for the people working on tickets, who see it on the ticket page.
+            fputcsv($out, ['Ticket', 'Subject', 'Status', 'Priority', 'Category', 'Requester', 'Assignee', 'Due', 'Created', 'Updated', 'Resolved', ...($withTime ? ['Time spent (min)'] : []), 'Link'], escape: '');
+            $tickets->chunk(500, function ($chunk) use ($out, $withTime) {
                 foreach ($chunk as $ticket) {
                     fputcsv($out, array_map(self::csvSafe(...), [
                         $ticket->id,
@@ -87,6 +90,7 @@ class TicketController extends Controller
                         $ticket->created_at?->format('Y-m-d H:i'),
                         $ticket->updated_at?->format('Y-m-d H:i'),
                         $ticket->resolved_at?->format('Y-m-d H:i'),
+                        ...($withTime ? [(int) $ticket->minutes_spent] : []),
                         route('tickets.show', $ticket),
                     ]), escape: '');
                 }
@@ -147,7 +151,9 @@ class TicketController extends Controller
     {
         $this->ensureVisible($ticket);
         $ticket->load(['requester', 'assignee', 'activities.user', 'duplicateOf']);
-        $replyIds = $ticket->activities->where('type', 'comment')->map(fn ($activity) => (string) $activity->id)->values()->all();
+        $replies = $ticket->activities->where('type', 'comment');
+        $replyIds = $replies->map(fn ($activity) => (string) $activity->id)->values()->all();
+        $mentioned = $replies->flatMap(fn ($reply) => TicketActivity::mentionedUsernames((string) $reply->body))->unique()->values()->all();
 
         return view('tickets.show', [
             'ticket' => $ticket,
@@ -156,6 +162,8 @@ class TicketController extends Controller
             'me' => CurrentUser::get(),
             'following' => $ticket->isFollowedBy(CurrentUser::get()),
             'savedReplies' => CurrentUser::get()->savedReplies,
+            'timeEntries' => CurrentUser::get()->can('tickets.edit') ? $ticket->timeEntries()->with('user')->latest()->latest('id')->get() : collect(),
+            'mentionNames' => $mentioned === [] ? [] : User::whereIn('username', $mentioned)->pluck('name', 'username')->all(),
             'duplicates' => $ticket->duplicates()->visibleTo(CurrentUser::get())->orderBy('id')->get(['id', 'subject']),
             'followerCount' => $ticket->followers()->count(),
         ]);

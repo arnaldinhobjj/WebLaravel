@@ -73,7 +73,7 @@
                                     <strong>{{ $activity->user?->name ?? 'Someone' }}</strong>
                                     <time class="muted" datetime="{{ $activity->created_at->toIso8601String() }}" title="{{ $activity->created_at->format('j M Y, H:i') }}">{{ $activity->created_at->diffForHumans() }}</time>
                                 </div>
-                                <div class="prose">{!! nl2br(e($activity->body)) !!}</div>
+                                <div class="prose">{!! $activity->bodyHtml($mentionNames) !!}</div>
                                 @if ($replyFiles->has((string) $activity->id))
                                     <p class="reply-files">
                                         @foreach ($replyFiles[(string) $activity->id] as $file)
@@ -115,6 +115,7 @@
                 </div>
                 <textarea id="reply-body" name="body" rows="4" required placeholder="Write a reply…" @error('body') aria-invalid="true" @enderror>{{ old('body') }}</textarea>
                 @error('body') <p class="field-error">{{ $message }}</p> @enderror
+                <p class="muted reply-hint">Type <code>@username</code> to bring someone in: they follow the ticket and get an email.</p>
                 <label class="file-picker">
                     <span class="muted">Attach files</span>
                     <input type="file" name="files[]" multiple>
@@ -237,6 +238,39 @@
                 @endif
             </div>
             @endcanany
+
+            @can('tickets.edit')
+                <div class="card time-card" id="time">
+                    <h3 class="sub-title">Time spent <span class="time-total">{{ \App\Models\TicketTimeEntry::format((int) $timeEntries->sum('minutes')) }}</span></h3>
+                    <form method="POST" action="{{ route('tickets.time.store', $ticket) }}" class="time-form">
+                        @csrf
+                        <label class="sr-only" for="time-spent">Time</label>
+                        <input id="time-spent" type="text" name="time" maxlength="20" required placeholder="1h 30m" value="{{ old('time') }}" @error('time') aria-invalid="true" @enderror>
+                        <label class="sr-only" for="time-note">Note</label>
+                        <input id="time-note" type="text" name="note" maxlength="200" placeholder="What you did (optional)" value="{{ old('note') }}">
+                        <button type="submit" class="btn">Log time</button>
+                    </form>
+                    @error('time') <p class="field-error">{{ $message }}</p> @enderror
+                    @if ($timeEntries->isNotEmpty())
+                        <ul class="time-entries">
+                            @foreach ($timeEntries as $entry)
+                                <li>
+                                    <strong>{{ \App\Models\TicketTimeEntry::format($entry->minutes) }}</strong>
+                                    <span class="muted">{{ $entry->user?->name ?? 'Someone' }} · <time datetime="{{ $entry->created_at->toIso8601String() }}">{{ $entry->created_at->format('j M') }}</time></span>
+                                    @if ($entry->note) <span class="time-note">{{ $entry->note }}</span> @endif
+                                    @if ($entry->user_id === $me->id)
+                                        <form method="POST" action="{{ route('tickets.time.destroy', [$ticket, $entry]) }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="view-chip-delete" aria-label="Remove {{ \App\Models\TicketTimeEntry::format($entry->minutes) }} logged {{ $entry->created_at->format('j M') }}" title="Remove"><x-icon name="x" :size="13" /></button>
+                                        </form>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </div>
+            @endcan
 
             <div class="card follow-card">
                 <form method="POST" action="{{ route($following ? 'tickets.unfollow' : 'tickets.follow', $ticket) }}">
