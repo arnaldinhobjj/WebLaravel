@@ -25,7 +25,7 @@
                 </div>
                 <dl class="profile-facts">
                     <dt>When</dt><dd>{{ $incident->occurred_at->format('l j F Y, H:i') }}</dd>
-                    <dt>Where</dt><dd>{{ $incident->location ?? '—' }}</dd>
+                    <dt>Where</dt><dd>{{ collect([$incident->building?->label(), $incident->location])->filter()->implode(' · ') ?: '—' }}</dd>
                 </dl>
                 <div class="prose">{!! nl2br(e($incident->description)) !!}</div>
             </div>
@@ -128,6 +128,11 @@
                         @endif
                     </dl>
                 </div>
+            @endif
+            @if ($canInvestigate)
+                @can('work_orders.create')
+                    <p><a href="{{ route('work-orders.create', ['incident' => $incident->id]) }}" class="btn"><x-icon name="wrench" :size="16" /> Raise a work order</a></p>
+                @endcan
             @endif
         </aside>
     </div>

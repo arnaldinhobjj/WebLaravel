@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Building;
 use App\Models\MaintenanceTask;
 use App\Models\User;
 use App\Support\CurrentUser;
@@ -51,7 +52,7 @@ class MaintenanceController extends Controller
 
     public function create(): View
     {
-        return view('maintenance.form', ['task' => new MaintenanceTask(['every_days' => 30, 'next_due_on' => today()]), 'people' => $this->people()]);
+        return view('maintenance.form', ['task' => new MaintenanceTask(['every_days' => 30, 'next_due_on' => today()]), 'people' => $this->people(), 'buildings' => Building::orderBy('name')->get(['id', 'name', 'code'])]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -66,14 +67,14 @@ class MaintenanceController extends Controller
         $me = CurrentUser::get();
 
         return view('maintenance.show', [
-            'task' => $task->load(['assignee', 'logs.user']),
+            'task' => $task->load(['assignee', 'building', 'logs.user']),
             'canMarkDone' => $task->canBeDoneBy($me),
         ]);
     }
 
     public function edit(MaintenanceTask $task): View
     {
-        return view('maintenance.form', ['task' => $task, 'people' => $this->people()]);
+        return view('maintenance.form', ['task' => $task, 'people' => $this->people(), 'buildings' => Building::orderBy('name')->get(['id', 'name', 'code'])]);
     }
 
     public function update(Request $request, MaintenanceTask $task): RedirectResponse
@@ -120,6 +121,7 @@ class MaintenanceController extends Controller
             'next_due_on' => ['required', 'date_format:Y-m-d'],
             'assignee_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')],
             'instructions' => ['nullable', 'string', 'max:5000'],
+            'building_id' => ['nullable', 'integer', Rule::exists(Building::class, 'id')],
         ];
     }
 

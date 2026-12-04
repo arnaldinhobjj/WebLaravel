@@ -22,6 +22,18 @@
                     @error('name') <p class="field-error">{{ $message }}</p> @enderror
                 </label>
                 <label class="field">
+                    <span>Building <small>(optional)</small></span>
+                    <select name="building_id">
+                        <option value="">None</option>
+                        @foreach ($buildings as $choice)
+                            <option value="{{ $choice->id }}" @selected((string) old('building_id', $task->building_id ?? request('building')) === (string) $choice->id)>{{ $choice->label() }}</option>
+                        @endforeach
+                    </select>
+                    @error('building_id') <p class="field-error">{{ $message }}</p> @enderror
+                </label>
+            </div>
+            <div class="field-row field-row-2">
+                <label class="field">
                     <span>Asset or place <small>(optional)</small></span>
                     <input type="text" name="asset" maxlength="120" value="{{ old('asset', $task->asset) }}" placeholder="e.g. Building C, generator 2" @error('asset') aria-invalid="true" @enderror>
                     @error('asset') <p class="field-error">{{ $message }}</p> @enderror

@@ -11,6 +11,9 @@
             <p class="page-sub">{{ $task->asset ? $task->asset.' · ' : '' }}{{ $task->intervalLabel() }} · @include('maintenance._due')</p>
         </div>
         <div class="page-head-actions">
+            @can('work_orders.create')
+                <a href="{{ route('work-orders.create', ['maintenance_task' => $task->id]) }}" class="btn"><x-icon name="wrench" :size="16" /> Raise a work order</a>
+            @endcan
             @can('maintenance.edit')
                 <a href="{{ route('maintenance.edit', $task) }}" class="btn">Edit</a>
             @endcan
@@ -21,6 +24,9 @@
         <div>
             <div class="card ticket-description">
                 <dl class="profile-facts">
+                    @if ($task->building)
+                        <dt>Building</dt><dd>@can('buildings.view')<a href="{{ route('buildings.show', $task->building) }}">{{ $task->building->label() }}</a>@else{{ $task->building->label() }}@endcan</dd>
+                    @endif
                     <dt>Assigned to</dt><dd>{{ $task->assignee?->name ?? 'Nobody' }}</dd>
                     <dt>Last done</dt><dd>{{ $task->last_done_on?->format('j M Y') ?? 'Never' }}</dd>
                     <dt>Next due</dt><dd>{{ $task->next_due_on->format('l j F Y') }}</dd>

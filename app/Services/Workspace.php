@@ -32,10 +32,10 @@ class Workspace
 
     public const NAVIGATION = [
         ['label' => 'Overview', 'items' => [['label' => 'Dashboard', 'route' => 'dashboards.index', 'active' => 'dashboards.*', 'can' => 'dashboards.view'], ['label' => 'Activity', 'route' => 'activity.index'], ['label' => 'Calendar', 'route' => 'calendar.index']]],
-        ['label' => 'Operations', 'items' => [['label' => 'Shifts', 'route' => 'shifts.index', 'active' => 'shifts.*', 'can' => 'shifts.view'], 'Work orders', ['label' => 'Incidents', 'route' => 'incidents.index', 'active' => 'incidents.*', 'can' => 'incidents.view'], ['label' => 'Materials', 'route' => 'materials.index', 'active' => 'materials.*', 'can' => 'materials.view']]],
+        ['label' => 'Operations', 'items' => [['label' => 'Shifts', 'route' => 'shifts.index', 'active' => 'shifts.*', 'can' => 'shifts.view'], ['label' => 'Work orders', 'route' => 'work-orders.index', 'active' => 'work-orders.*', 'can' => 'work_orders.view'], ['label' => 'Incidents', 'route' => 'incidents.index', 'active' => 'incidents.*', 'can' => 'incidents.view'], ['label' => 'Materials', 'route' => 'materials.index', 'active' => 'materials.*', 'can' => 'materials.view']]],
         ['label' => 'Logistics', 'items' => ['Shipments', 'Warehouses', 'Suppliers']],
         ['label' => 'Security', 'items' => ['Access control', ['label' => 'Visitors', 'route' => 'visitors.index', 'active' => 'visitors.*', 'can' => 'visitors.view'], 'Patrols']],
-        ['label' => 'Facilities', 'items' => ['Buildings', ['label' => 'Maintenance', 'route' => 'maintenance.index', 'active' => 'maintenance.*', 'can' => 'maintenance.view'], 'Utilities']],
+        ['label' => 'Facilities', 'items' => [['label' => 'Buildings', 'route' => 'buildings.index', 'active' => 'buildings.*', 'can' => 'buildings.view'], ['label' => 'Maintenance', 'route' => 'maintenance.index', 'active' => 'maintenance.*', 'can' => 'maintenance.view'], 'Utilities']],
         ['label' => 'People', 'items' => [['label' => 'Directory', 'route' => 'directory.index', 'active' => 'directory.*', 'can' => 'directory.view'], 'Teams', ['label' => 'Training', 'route' => 'training.index', 'active' => 'training.*', 'can' => 'training.view']]],
         ['label' => 'Finance', 'items' => ['Budgets', 'Purchase orders', 'Invoices']],
         ['label' => 'Reports', 'items' => ['Sales', 'Compliance', 'Exports']],

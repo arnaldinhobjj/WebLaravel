@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * A safety, security or environmental incident (or near miss): reported
  * by anyone, investigated and closed by people who may edit incidents.
  */
-#[Fillable(['title', 'type', 'severity', 'status', 'location', 'occurred_at', 'description', 'outcome', 'reported_by_id', 'owner_id', 'closed_at'])]
+#[Fillable(['title', 'type', 'severity', 'status', 'location', 'occurred_at', 'description', 'outcome', 'reported_by_id', 'owner_id', 'closed_at', 'building_id'])]
 class Incident extends Model
 {
     /** @use HasFactory<IncidentFactory> */
@@ -50,9 +50,18 @@ class Incident extends Model
         return [
             'reported_by_id' => 'integer',
             'owner_id' => 'integer',
+            'building_id' => 'integer',
             'occurred_at' => 'datetime',
             'closed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<Building, $this>
+     */
+    public function building(): BelongsTo
+    {
+        return $this->belongsTo(Building::class);
     }
 
     /**

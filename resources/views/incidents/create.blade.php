@@ -17,7 +17,7 @@
         <div class="card">
             <label class="field">
                 <span>What happened, in a few words</span>
-                <input type="text" name="title" maxlength="160" required autofocus value="{{ old('title') }}" placeholder="e.g. Pallet fell from rack in aisle 4" @error('title') aria-invalid="true" @enderror>
+                <input type="text" name="title" maxlength="160" required autofocus value="{{ old('title', request('title')) }}" placeholder="e.g. Pallet fell from rack in aisle 4" @error('title') aria-invalid="true" @enderror>
                 @error('title') <p class="field-error">{{ $message }}</p> @enderror
             </label>
             <div class="field-row">
@@ -45,14 +45,26 @@
                     @error('occurred_at') <p class="field-error">{{ $message }}</p> @enderror
                 </label>
             </div>
-            <label class="field">
-                <span>Where <small>(optional)</small></span>
-                <input type="text" name="location" maxlength="120" value="{{ old('location') }}" placeholder="Building, area, gate…" @error('location') aria-invalid="true" @enderror>
-                @error('location') <p class="field-error">{{ $message }}</p> @enderror
-            </label>
+            <div class="field-row field-row-2">
+                <label class="field">
+                    <span>Building <small>(optional)</small></span>
+                    <select name="building_id">
+                        <option value="">None or outside</option>
+                        @foreach ($buildings as $choice)
+                            <option value="{{ $choice->id }}" @selected((string) old('building_id', request('building')) === (string) $choice->id)>{{ $choice->label() }}</option>
+                        @endforeach
+                    </select>
+                    @error('building_id') <p class="field-error">{{ $message }}</p> @enderror
+                </label>
+                <label class="field">
+                    <span>Where exactly <small>(optional)</small></span>
+                    <input type="text" name="location" maxlength="120" value="{{ old('location', request('location')) }}" placeholder="Area, room, gate…" @error('location') aria-invalid="true" @enderror>
+                    @error('location') <p class="field-error">{{ $message }}</p> @enderror
+                </label>
+            </div>
             <label class="field">
                 <span>Description</span>
-                <textarea name="description" rows="7" required placeholder="What happened, who was involved, anyone hurt, what was done straight away." @error('description') aria-invalid="true" @enderror>{{ old('description') }}</textarea>
+                <textarea name="description" rows="7" required placeholder="What happened, who was involved, anyone hurt, what was done straight away." @error('description') aria-invalid="true" @enderror>{{ old('description', request('description')) }}</textarea>
                 @error('description') <p class="field-error">{{ $message }}</p> @enderror
             </label>
         </div>

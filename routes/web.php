@@ -7,6 +7,7 @@ use App\Http\Controllers\AiController;
 use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
 use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
@@ -38,6 +39,7 @@ use App\Http\Controllers\TicketFollowController;
 use App\Http\Controllers\TicketTimeEntryController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\VisitorController;
+use App\Http\Controllers\WorkOrderController;
 use App\Http\Middleware\EnsureCurrentUser;
 use App\Models\Folder;
 use App\Models\Material;
@@ -221,6 +223,36 @@ Route::middleware('auth')->group(function () {
             Route::put('/', 'update')->middleware('can:maintenance.edit')->name('update');
             Route::delete('/', 'destroy')->middleware('can:maintenance.delete')->name('destroy');
             Route::post('/done', 'markDone')->name('done');
+        });
+    });
+
+    // Buildings: the sites, who looks after them and what is going on in each.
+    Route::prefix('buildings')->name('buildings.')->middleware('can:buildings.view')->controller(BuildingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:buildings.create')->name('create');
+        Route::post('/', 'store')->middleware('can:buildings.create')->name('store');
+        Route::prefix('{building}')->whereNumber('building')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:buildings.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:buildings.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:buildings.delete')->name('destroy');
+        });
+    });
+
+    // Work orders: one-off jobs with a checklist; assignees work through them.
+    Route::prefix('work-orders')->name('work-orders.')->middleware('can:work_orders.view')->controller(WorkOrderController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:work_orders.create')->name('create');
+        Route::post('/', 'store')->middleware('can:work_orders.create')->name('store');
+        Route::prefix('{order}')->whereNumber('order')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:work_orders.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:work_orders.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:work_orders.delete')->name('destroy');
+            Route::patch('/status', 'updateStatus')->name('status');
+            Route::post('/items', 'storeItem')->name('items.store');
+            Route::patch('/items/{item}', 'toggleItem')->whereNumber('item')->name('items.toggle');
+            Route::post('/notes', 'storeNote')->name('notes.store');
         });
     });
 

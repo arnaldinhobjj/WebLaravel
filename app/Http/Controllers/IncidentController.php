@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Building;
 use App\Models\Incident;
 use App\Models\User;
 use App\Support\CurrentUser;
@@ -53,7 +54,7 @@ class IncidentController extends Controller
 
     public function create(): View
     {
-        return view('incidents.create');
+        return view('incidents.create', ['buildings' => Building::orderBy('name')->get(['id', 'name', 'code'])]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -63,6 +64,7 @@ class IncidentController extends Controller
             'type' => ['required', Rule::in(array_keys(Incident::TYPES))],
             'severity' => ['required', Rule::in(array_keys(Incident::SEVERITIES))],
             'location' => ['nullable', 'string', 'max:120'],
+            'building_id' => ['nullable', 'integer', Rule::exists(Building::class, 'id')],
             'occurred_at' => ['required', 'date', 'before_or_equal:now', 'after:'.now()->subYears(5)->toDateString()],
             'description' => ['required', 'string', 'max:10000'],
         ]);
@@ -78,7 +80,7 @@ class IncidentController extends Controller
         abort_unless($incident->isVisibleTo($me), 404);
 
         return view('incidents.show', [
-            'incident' => $incident->load(['reporter', 'owner', 'notes.user']),
+            'incident' => $incident->load(['reporter', 'owner', 'building', 'notes.user']),
             'me' => $me,
             'canInvestigate' => $me->hasPermission('incidents.edit'),
             'investigators' => User::orderBy('name')->get(['id', 'name']),

@@ -7,6 +7,7 @@ use App\Models\Shift;
 use App\Models\Ticket;
 use App\Models\TrainingRecord;
 use App\Models\Visitor;
+use App\Models\WorkOrder;
 use App\Support\CurrentUser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -79,6 +80,16 @@ class CalendarController extends Controller
                 ]));
         }
 
+        if ($me->can('work_orders.view')) {
+            WorkOrder::active()->where('assignee_id', $me->id)
+                ->whereNotNull('due_on')->whereBetween('due_on', [$gridStart, $gridEnd])
+                ->get(['id', 'title', 'due_on'])
+                ->each(fn (WorkOrder $order) => $add($order->due_on, [
+                    'kind' => 'workorder', 'label' => "#{$order->id} {$order->title}", 'detail' => null,
+                    'url' => route('work-orders.show', $order), 'sort' => '2',
+                ]));
+        }
+
         if ($me->can('training.view')) {
             TrainingController::latestRecords([$me->id])
                 ->filter(fn (TrainingRecord $record): bool => $record->expires_on !== null && $record->expires_on->between($gridStart, $gridEnd))
@@ -107,6 +118,7 @@ class CalendarController extends Controller
                 'visitor' => $me->can('visitors.view') ? 'Visitors' : null,
                 'ticket' => $me->can('tickets.view') ? 'Tickets due' : null,
                 'maintenance' => $me->can('maintenance.view') ? 'My maintenance' : null,
+                'workorder' => $me->can('work_orders.view') ? 'My work orders' : null,
                 'training' => $me->can('training.view') ? 'My training running out' : null,
             ]),
         ]);

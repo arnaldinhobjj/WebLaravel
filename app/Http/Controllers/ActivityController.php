@@ -9,11 +9,14 @@ use App\Models\TicketActivity;
 use App\Models\TrainingRecord;
 use App\Models\User;
 use App\Models\Visitor;
+use App\Models\WorkOrder;
+use App\Models\WorkOrderNote;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 /**
@@ -38,6 +41,7 @@ class ActivityController extends Controller
         'visitors' => ['label' => 'Visitors', 'permission' => 'visitors.view'],
         'training' => ['label' => 'Training', 'permission' => 'training.view'],
         'maintenance' => ['label' => 'Maintenance', 'permission' => 'maintenance.view'],
+        'work_orders' => ['label' => 'Work orders', 'permission' => 'work_orders.view'],
     ];
 
     public function index(Request $request): View
@@ -50,7 +54,7 @@ class ActivityController extends Controller
         $events = collect();
         foreach (array_keys($kinds) as $kind) {
             if ($only === null || $only === $kind) {
-                $events = $events->concat($this->{$kind}($me, $since));
+                $events = $events->concat($this->{Str::camel($kind)}($me, $since));
             }
         }
 
@@ -167,5 +171,34 @@ class ActivityController extends Controller
                 'target' => $log->task->asset ?? '',
                 'url' => route('maintenance.show', $log->task),
             ]);
+    }
+
+    /**
+     * New work orders and their timeline entries.
+     *
+     * @return Collection<int, array{at: Carbon, kind: string, actor: string, text: string, target: string, url: string}>
+     */
+    private function workOrders(User $me, Carbon $since): Collection
+    {
+        $raised = WorkOrder::with('requester')->where('created_at', '>=', $since)->latest('id')->limit(self::PER_KIND)->get()
+            ->map(fn (WorkOrder $order): array => [
+                'at' => $order->created_at,
+                'kind' => 'work_orders',
+                'actor' => $order->requester?->name ?? 'Someone',
+                'text' => 'raised a work order',
+                'target' => "#{$order->id} {$order->title}",
+                'url' => route('work-orders.show', $order),
+            ]);
+
+        $notes = WorkOrderNote::with(['user', 'workOrder:id,title'])->where('created_at', '>=', $since)->latest('id')->limit(self::PER_KIND)->get();
+
+        return $raised->concat($notes->map(fn (WorkOrderNote $note): array => [
+            'at' => $note->created_at,
+            'kind' => 'work_orders',
+            'actor' => $note->user?->name ?? 'Someone',
+            'text' => $note->change ?? 'added a note',
+            'target' => "#{$note->work_order_id} ".($note->workOrder?->title ?? ''),
+            'url' => route('work-orders.show', $note->work_order_id).'#timeline',
+        ]));
     }
 }

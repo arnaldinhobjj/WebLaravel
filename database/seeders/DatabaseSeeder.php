@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Enums\DashboardVisibility;
 use App\Enums\DashboardWidgetType;
 use App\Enums\WidgetScope;
+use App\Models\Building;
 use App\Models\Dashboard;
 use App\Models\Department;
 use App\Models\Incident;
@@ -17,6 +18,7 @@ use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
 use App\Models\User;
 use App\Models\Visitor;
+use App\Models\WorkOrder;
 use App\Services\Workflows\Workflow;
 use App\Services\Workflows\WorkflowParser;
 use App\Support\PagePermissions;
@@ -99,8 +101,10 @@ class DatabaseSeeder extends Seeder
         $this->seedVisitors($people);
         $this->seedShifts($people);
         $this->seedTraining($people);
+        $this->seedBuildings($people);
         $this->seedIncidents($people);
         $this->seedMaintenance($people);
+        $this->seedWorkOrders($people);
 
         $parser = app(WorkflowParser::class);
         foreach ([self::URGENT_ACTION, self::CAMERA_ACTION, self::WAITING_ACTION] as $yaml) {
@@ -233,6 +237,62 @@ class DatabaseSeeder extends Seeder
     /**
      * A handful of recurring tasks: one overdue, one due today, the rest later.
      */
+    /**
+     * The sites that maintenance and incidents happen in.
+     */
+    private function seedBuildings($people): void
+    {
+        $buildings = [
+            ['Building C', 'BC', '3 Foundry Lane', 3, 'Alex Morgan'],
+            ['Warehouse B', 'WB', '12 Dock Road', 1, 'Priya Natarajan'],
+            ['Power house', 'PH', 'East yard', 1, 'Sam Okafor'],
+            ['Radiation lab', 'RL', '1 Foundry Lane', 2, 'Helena Brandt'],
+            ['Workshop', 'WS', 'North yard', 1, 'Derek Lamar'],
+            ['Gatehouse', 'GH', 'North gate', 1, 'Tom Achebe'],
+        ];
+
+        foreach ($buildings as [$name, $code, $address, $floors, $contact]) {
+            Building::create(['name' => $name, 'code' => $code, 'address' => $address, 'floors' => $floors, 'contact_id' => $people[$contact]->id]);
+        }
+    }
+
+    /**
+     * A few jobs at different stages, one late, one from an incident and one finished.
+     */
+    private function seedWorkOrders($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+
+        $door = WorkOrder::create([
+            'title' => 'Replace the door closer on the north entrance', 'building_id' => $building('Building C'), 'location' => 'North entrance',
+            'priority' => 'normal', 'status' => 'scheduled', 'assignee_id' => $people['Tom Achebe']->id, 'requested_by_id' => $people['Derek Lamar']->id,
+            'due_on' => today()->addDays(2), 'description' => 'The door slams shut and no longer latches.',
+        ]);
+        foreach (['Order the closer', 'Fit the closer', 'Adjust closing speed'] as $position => $label) {
+            $door->items()->create(['label' => $label, 'position' => $position, 'done_at' => $position === 0 ? now()->subDay() : null, 'done_by_id' => $position === 0 ? $people['Tom Achebe']->id : null]);
+        }
+
+        $rack = WorkOrder::create([
+            'title' => 'Re-anchor the top rack in aisle 4', 'building_id' => $building('Warehouse B'), 'location' => 'Aisle 4', 'priority' => 'urgent',
+            'status' => 'in_progress', 'assignee_id' => $people['Alex Morgan']->id, 'requested_by_id' => $people['Priya Natarajan']->id,
+            'due_on' => today()->subDay(), 'incident_id' => Incident::where('title', 'like', 'Pallet slipped%')->value('id'),
+        ]);
+        $rack->items()->create(['label' => 'Unload the top shelf', 'position' => 0]);
+        $rack->items()->create(['label' => 'Fit new anchor bolts', 'position' => 1]);
+        $rack->notes()->create(['user_id' => $people['Alex Morgan']->id, 'body' => 'Bolts arrive this afternoon. Aisle stays taped off until then.']);
+
+        WorkOrder::create([
+            'title' => 'Mount a second monitor at the gatehouse desk', 'building_id' => $building('Gatehouse'), 'priority' => 'low', 'status' => 'open',
+            'requested_by_id' => $people['Tom Achebe']->id,
+        ]);
+
+        $light = WorkOrder::create([
+            'title' => 'Swap the flickering lights in the workshop', 'building_id' => $building('Workshop'), 'priority' => 'normal', 'status' => 'open',
+            'assignee_id' => $people['Sam Okafor']->id, 'requested_by_id' => $people['Derek Lamar']->id, 'due_on' => today()->subDays(5),
+        ]);
+        $light->applyChanges(['status' => 'done'], $people['Sam Okafor']);
+    }
+
     private function seedMaintenance($people): void
     {
         $tasks = [
@@ -247,6 +307,7 @@ class DatabaseSeeder extends Seeder
             $task = MaintenanceTask::create([
                 'name' => $name, 'asset' => $asset, 'every_days' => $every, 'next_due_on' => today()->addDays($dueInDays - $every),
                 'assignee_id' => $people[$assignee]->id, 'instructions' => $instructions,
+                'building_id' => Building::where('name', $asset)->value('id'),
             ]);
             $task->markDone(today()->addDays($dueInDays - $every), $people[$assignee], null);
         }
@@ -258,13 +319,13 @@ class DatabaseSeeder extends Seeder
     private function seedIncidents($people): void
     {
         Incident::create([
-            'title' => 'Pallet slipped off the top rack in aisle 4', 'type' => 'near_miss', 'severity' => 'medium', 'location' => 'Warehouse B, aisle 4',
+            'title' => 'Pallet slipped off the top rack in aisle 4', 'type' => 'near_miss', 'severity' => 'medium', 'location' => 'Aisle 4', 'building_id' => Building::where('name', 'Warehouse B')->value('id'),
             'occurred_at' => now()->subHours(3), 'description' => "A pallet of filters slid off the top rack while the forklift was reversing. Nobody was in the aisle.\nThe area is taped off.",
             'reported_by_id' => $people['Priya Natarajan']->id,
         ]);
 
         $gate = Incident::create([
-            'title' => 'North gate found unlocked overnight', 'type' => 'security', 'severity' => 'high', 'location' => 'North gate',
+            'title' => 'North gate found unlocked overnight', 'type' => 'security', 'severity' => 'high', 'location' => 'North gate', 'building_id' => Building::where('name', 'Gatehouse')->value('id'),
             'occurred_at' => now()->subDays(2)->setTime(5, 40), 'description' => 'Found the north gate unlocked on the morning patrol. Camera 14 was offline, so no footage.',
             'reported_by_id' => $people['Tom Achebe']->id,
         ]);
@@ -272,7 +333,7 @@ class DatabaseSeeder extends Seeder
         $gate->notes()->create(['user_id' => $people['Derek Lamar']->id, 'body' => 'Spoke to the night shift. The lock was checked at 22:00. Waiting for IT about the camera.']);
 
         $cut = Incident::create([
-            'title' => 'Cut hand on a sheet metal edge', 'type' => 'injury', 'severity' => 'low', 'location' => 'Workshop',
+            'title' => 'Cut hand on a sheet metal edge', 'type' => 'injury', 'severity' => 'low', 'location' => 'Bench 3', 'building_id' => Building::where('name', 'Workshop')->value('id'),
             'occurred_at' => now()->subDays(23)->setTime(14, 10), 'description' => 'Minor cut while handling sheet metal without gloves. First aid given on site.',
             'reported_by_id' => $people['Helena Brandt']->id,
         ]);

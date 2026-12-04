@@ -2080,3 +2080,23 @@ a.pill { text-decoration: none; }
 .activity-visitors { background: #1f8a5b; }
 .activity-training { background: #8a4fd8; }
 .activity-maintenance { background: var(--accent); }
+
+/* ---------- Buildings ---------- */
+
+.building-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; }
+.building-counts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.activity-work_orders { background: #b4501b; }
+.cal-workorder { border-left-color: #b4501b; }
+.cal-legend.cal-workorder::before { background: #b4501b; }
+
+/* ---------- Work orders ---------- */
+
+.checklist { list-style: none; margin: 0 0 16px; padding: 4px 0; }
+.checklist-item, .checklist-add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.checklist-add { border-bottom: 0; }
+.checklist-add .inline-form { flex: 1; padding: 0; }
+.checklist-item form { margin: 0; }
+.checklist-box { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex: none; padding: 0; border: 1.5px solid var(--border-strong); border-radius: 5px; background: var(--surface); color: #fff; cursor: pointer; }
+.checklist-item.is-done .checklist-box { background: var(--accent); border-color: var(--accent); }
+.checklist-label { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.checklist-item.is-done .checklist-label { color: var(--text-muted); text-decoration: line-through; }
