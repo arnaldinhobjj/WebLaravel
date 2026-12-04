@@ -4,8 +4,10 @@ namespace App\Providers;
 
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\Approvals;
 use App\Services\Workspace;
 use App\Support\CurrentUser;
+use App\Support\Exports;
 use App\Support\PagePermissions;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -34,6 +36,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::before(fn (User $user, string $ability): ?bool => PagePermissions::exists($ability) ? $user->hasPermission($ability) : null);
         Gate::define('workspace', fn (User $user): bool => $user->hasPermission('files.view') || $user->hasPermission('my_files.view'));
         Gate::define('actions-page', fn (User $user): bool => $user->hasPermission('actions.view') || $user->hasPermission('shared_actions.view'));
+        Gate::define('approvals', fn (User $user): bool => Approvals::appliesTo($user));
+        Gate::define('exports-page', fn (User $user): bool => Exports::for($user) !== []);
         Gate::define('tags-page', fn (User $user): bool => $user->hasPermission('tags.view') || $user->hasPermission('departments.view') || $user->hasPermission('people.view'));
 
         // Data every page's sidebar and title bar needs.
@@ -42,6 +46,7 @@ class AppServiceProvider extends ServiceProvider
             $badges = [
                 'active_tickets' => Ticket::active()->visibleTo($me)->count(),
                 'my_tickets' => Ticket::active()->where('assignee_id', $me->id)->count(),
+                'approvals' => Approvals::count($me),
             ];
 
             $view->with([

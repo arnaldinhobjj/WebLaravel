@@ -7,6 +7,7 @@ use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\AiController;
 use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
+use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BuildingController;
@@ -21,6 +22,7 @@ use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailSettingsController;
 use App\Http\Controllers\EmailTemplateController;
+use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\HomeController;
@@ -39,6 +41,7 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SharedActionController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\ShipmentController;
+use App\Http\Controllers\StockController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TeamController;
@@ -49,6 +52,7 @@ use App\Http\Controllers\TicketTimeEntryController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\UtilityController;
 use App\Http\Controllers\VisitorController;
+use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Middleware\EnsureCurrentUser;
 use App\Models\Folder;
@@ -340,6 +344,12 @@ Route::middleware('auth')->group(function () {
         });
     });
 
+    // Approvals: purchase orders and invoices waiting for my decision.
+    Route::get('/approvals', [ApprovalController::class, 'index'])->middleware('can:approvals')->name('approvals.index');
+
+    // Exports: every CSV export I may download.
+    Route::get('/reports/exports', [ExportController::class, 'index'])->middleware('can:exports-page')->name('reports.exports');
+
     // Reports: compliance figures across training, maintenance, incidents, patrols, meters and access.
     Route::prefix('reports')->name('reports.')->middleware('can:reports.compliance')->controller(ComplianceReportController::class)->group(function () {
         Route::get('/compliance', 'index')->name('compliance');
@@ -371,6 +381,29 @@ Route::middleware('auth')->group(function () {
             Route::put('/', 'update')->middleware('can:invoices.edit')->name('update');
             Route::delete('/', 'destroy')->middleware('can:invoices.delete')->name('destroy');
             Route::post('/move/{move}', 'move')->whereIn('move', array_keys(Invoice::MOVES))->name('move');
+        });
+    });
+
+    // Stock: items, how many are in each warehouse, and every movement.
+    Route::prefix('stock')->name('stock.')->middleware('can:stock.view')->group(function () {
+        Route::prefix('warehouses')->name('warehouses.')->controller(WarehouseController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->middleware('can:stock.edit')->name('store');
+            Route::put('/{warehouse}', 'update')->whereNumber('warehouse')->middleware('can:stock.edit')->name('update');
+            Route::delete('/{warehouse}', 'destroy')->whereNumber('warehouse')->middleware('can:stock.delete')->name('destroy');
+        });
+        Route::controller(StockController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/export', 'export')->name('export');
+            Route::get('/create', 'create')->middleware('can:stock.create')->name('create');
+            Route::post('/', 'store')->middleware('can:stock.create')->name('store');
+            Route::prefix('{item}')->whereNumber('item')->group(function () {
+                Route::get('/', 'show')->name('show');
+                Route::get('/edit', 'edit')->middleware('can:stock.edit')->name('edit');
+                Route::put('/', 'update')->middleware('can:stock.edit')->name('update');
+                Route::delete('/', 'destroy')->middleware('can:stock.delete')->name('destroy');
+                Route::post('/movements', 'move')->middleware('can:stock.adjust')->name('move');
+            });
         });
     });
 

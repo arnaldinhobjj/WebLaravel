@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Budget;
+use App\Models\PurchaseOrder;
+use App\Services\Approvals;
+use App\Support\CurrentUser;
+use Illuminate\View\View;
+
+/**
+ * One inbox for everything waiting for my decision, oldest first.
+ */
+class ApprovalController extends Controller
+{
+    public const LIMIT = 100;
+
+    public function index(): View
+    {
+        $me = CurrentUser::get();
+        $orders = Approvals::purchaseOrders($me)?->with(['supplier', 'requester'])->orderBy('submitted_at')->orderBy('id')->limit(self::LIMIT)->get();
+        $invoices = Approvals::invoices($me)?->with(['supplier', 'purchaseOrder', 'loggedBy'])->orderBy('due_on')->orderBy('id')->limit(self::LIMIT)->get();
+
+        return view('approvals.index', [
+            'orders' => $orders,
+            'budgetChecks' => $orders?->mapWithKeys(fn (PurchaseOrder $order): array => [$order->id => Budget::checkFor($order)]),
+            'invoices' => $invoices,
+        ]);
+    }
+}

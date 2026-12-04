@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Invoice;
+use App\Models\PurchaseOrder;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * What is waiting for someone's decision: purchase orders they may approve
+ * and invoices they may approve for payment. Never their own.
+ */
+class Approvals
+{
+    /**
+     * Whether the person approves anything at all.
+     */
+    public static function appliesTo(User $person): bool
+    {
+        return $person->hasPermission('purchase_orders.approve') || $person->hasPermission('invoices.approve');
+    }
+
+    /**
+     * Submitted purchase orders the person may approve, or null when they can't approve any.
+     *
+     * @return Builder<PurchaseOrder>|null
+     */
+    public static function purchaseOrders(User $person): ?Builder
+    {
+        if (! $person->hasPermission('purchase_orders.approve')) {
+            return null;
+        }
+
+        return PurchaseOrder::where('status', 'submitted')
+            ->where(fn (Builder $query) => $query->whereNull('requested_by_id')->orWhere('requested_by_id', '!=', $person->id));
+    }
+
+    /**
+     * Invoices waiting for approval that the person didn't log, or null when they can't approve any.
+     *
+     * @return Builder<Invoice>|null
+     */
+    public static function invoices(User $person): ?Builder
+    {
+        if (! $person->hasPermission('invoices.approve')) {
+            return null;
+        }
+
+        return Invoice::where('status', 'received')
+            ->where(fn (Builder $query) => $query->whereNull('logged_by_id')->orWhere('logged_by_id', '!=', $person->id));
+    }
+
+    /**
+     * How many things wait for the person, for the sidebar badge.
+     */
+    public static function count(User $person): int
+    {
+        return (int) self::purchaseOrders($person)?->count() + (int) self::invoices($person)?->count();
+    }
+}

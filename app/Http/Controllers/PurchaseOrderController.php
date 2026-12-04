@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Budget;
 use App\Models\EmailTemplate;
 use App\Models\PurchaseOrder;
+use App\Models\StockItem;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\WorkOrder;
@@ -60,7 +61,17 @@ class PurchaseOrderController extends Controller
             $order->fill(['work_order_id' => $workOrder->id, 'title' => "Parts for: {$workOrder->title}"]);
         }
 
-        return view('purchase-orders.form', $this->formData($order));
+        $prefillLines = [];
+        if (CurrentUser::get()->can('stock.view') && ctype_digit($id = (string) $request->string('stock_item')) && ($item = StockItem::with('supplier')->find((int) $id)) !== null) {
+            $order->fill(['title' => "Restock: {$item->name}", 'supplier_id' => $item->supplier?->canBeOrderedFrom() ? $item->supplier_id : $order->supplier_id]);
+            $prefillLines[] = [
+                'description' => "{$item->name} ({$item->sku})",
+                'quantity' => $item->suggestedOrderQuantity(),
+                'unit_price' => $item->unit_price_cents === null ? '' : number_format($item->unit_price_cents / 100, 2, '.', ''),
+            ];
+        }
+
+        return view('purchase-orders.form', $this->formData($order) + ['prefillLines' => $prefillLines]);
     }
 
     public function store(Request $request): RedirectResponse

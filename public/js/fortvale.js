@@ -424,3 +424,19 @@ document.querySelectorAll('[data-file-picker]').forEach((picker) => {
 document.querySelectorAll('[data-confirm-click]').forEach((button) => {
     button.addEventListener('click', (event) => { if (!window.confirm(button.dataset.confirmClick)) event.preventDefault(); });
 });
+
+// Fields that only apply to some choices: data-show-for="kind:move,count"
+// shows the element (and sends its fields) only for those values of the
+// form's "kind" field.
+document.querySelectorAll('[data-show-for]').forEach((element) => {
+    const [name, values] = element.dataset.showFor.split(':');
+    const field = element.closest('form')?.elements[name];
+    if (!field) return;
+    const sync = () => {
+        const shown = values.split(',').includes(field.value);
+        element.hidden = !shown;
+        element.querySelectorAll('input, select, textarea').forEach((input) => { input.disabled = !shown; });
+    };
+    field.addEventListener('change', sync);
+    sync();
+});

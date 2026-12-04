@@ -5,7 +5,7 @@
 @php
     $lines = old('lines', $order->exists
         ? $order->lines->map(fn ($line) => ['description' => $line->description, 'quantity' => $line->quantity, 'unit_price' => number_format($line->unit_price_cents / 100, 2, '.', '')])->all()
-        : []);
+        : ($prefillLines ?? []));
     $lines = array_values($lines);
     $rows = min(\App\Models\PurchaseOrder::MAX_LINES, max(5, count($lines) + 2));
 @endphp

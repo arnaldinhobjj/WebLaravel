@@ -53,6 +53,11 @@ class PagePermissions
         ],
         'budgets' => ['label' => 'Budgets', 'abilities' => ['view', 'edit']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'stock' => [
+            'label' => 'Warehouses and stock',
+            'abilities' => ['view', 'create', 'edit', 'delete'],
+            'extras' => ['adjust' => 'Record goods in, out, moves and counts'],
+        ],
         'suppliers' => ['label' => 'Suppliers', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'purchase_orders' => [
             'label' => 'Purchase orders',
@@ -105,7 +110,7 @@ class PagePermissions
         'buildings.view',
         'teams.view',
         'patrols.view',
-        'utilities.view', 'suppliers.view', 'shipments.view',
+        'utilities.view', 'suppliers.view', 'shipments.view', 'stock.view',
         'work_orders.view', 'work_orders.create',
         'my_files.view', 'my_files.create', 'my_files.edit', 'my_files.delete',
         'ai.chat', 'ai.web',

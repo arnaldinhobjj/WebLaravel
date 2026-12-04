@@ -20,6 +20,7 @@ use App\Models\PatrolRoute;
 use App\Models\PurchaseOrder;
 use App\Models\Shift;
 use App\Models\Shipment;
+use App\Models\StockItem;
 use App\Models\Supplier;
 use App\Models\Tag;
 use App\Models\Team;
@@ -28,6 +29,7 @@ use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
 use App\Models\User;
 use App\Models\Visitor;
+use App\Models\Warehouse;
 use App\Models\WorkOrder;
 use App\Services\Workflows\Workflow;
 use App\Services\Workflows\WorkflowParser;
@@ -123,6 +125,7 @@ class DatabaseSeeder extends Seeder
         $this->seedPurchaseOrders($people);
         $this->seedShipments($people);
         $this->seedInvoicesAndBudgets($people);
+        $this->seedStock($people);
 
         $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
@@ -466,7 +469,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -557,6 +560,37 @@ class DatabaseSeeder extends Seeder
             'due_on' => today()->subDays(10), 'amount_cents' => 89_00, 'status' => 'approved', 'logged_by_id' => $people['Priya Natarajan']->id,
             'approved_by_id' => $people['Alex Morgan']->id, 'approved_at' => now()->subDays(30), 'notes' => 'Printer toner, ordered by phone.',
         ]);
+    }
+
+    /**
+     * Two warehouses and a van, a few items with history, and cable ties
+     * below their minimum so the low-stock tab and reorder have something.
+     */
+    private function seedStock($people): void
+    {
+        $main = Warehouse::create(['name' => 'Main store', 'code' => 'MAIN', 'location' => 'Warehouse B, ground floor']);
+        $plant = Warehouse::create(['name' => 'Plant room store', 'code' => 'PLANT', 'location' => 'Building C, basement']);
+        Warehouse::create(['name' => 'Maintenance van', 'code' => 'VAN1']);
+
+        $supplier = fn (string $name): ?int => Supplier::where('name', $name)->value('id');
+        $items = [
+            ['BOLT-M12', 'M12 anchor bolt', 'each', 100, 200, 'Nordic Fixings', 45, [[$main, 160]]],
+            ['TIE-300', 'Cable ties, 300 mm', 'pack', 10, 20, 'Nordic Fixings', 350, [[$main, 3], [$plant, 1]]],
+            ['GLOVE-L', 'Nitrile gloves, large', 'box', 6, 12, 'SafeGuard Supplies', 899, [[$main, 9]]],
+            ['FILTER-F7', 'Air handling filter F7', 'each', 4, 8, null, null, [[$plant, 6]]],
+            ['TONER-HP', 'Printer toner', 'each', 0, 0, 'Brightline IT', 7900, []],
+        ];
+
+        foreach ($items as [$sku, $name, $unit, $min, $reorder, $from, $price, $levels]) {
+            $item = StockItem::create([
+                'sku' => $sku, 'name' => $name, 'unit' => $unit, 'min_level' => $min, 'reorder_quantity' => $reorder,
+                'supplier_id' => $from === null ? null : $supplier($from), 'unit_price_cents' => $price,
+            ]);
+            foreach ($levels as [$warehouse, $quantity]) {
+                $item->record('in', $warehouse->id, $quantity + 5, null, 'Opening stock', $people['Priya Natarajan']);
+                $item->record('out', $warehouse->id, 5, null, 'Work order: Replace the door closer on the north entrance', $people['Tom Achebe']);
+            }
+        }
     }
 
     private function seedMaintenance($people): void
