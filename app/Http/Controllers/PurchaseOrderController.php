@@ -92,7 +92,7 @@ class PurchaseOrderController extends Controller
     {
         $me = CurrentUser::get();
 
-        $order->load(['supplier', 'requester', 'decider', 'workOrder', 'lines.stockItem', 'notes.user', 'shipments', 'invoices']);
+        $order->load(['supplier', 'requester', 'decider', 'workOrder', 'lines.stockItem', 'notes.user', 'shipments', 'invoices', 'rating']);
         $canReceive = $order->allows('receive', $me);
 
         return view('purchase-orders.show', [

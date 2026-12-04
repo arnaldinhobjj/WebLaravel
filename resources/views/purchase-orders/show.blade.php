@@ -32,6 +32,11 @@
                     <a href="{{ route('shipments.create', ['purchase_order' => $order->id]) }}" class="btn"><x-icon name="truck" :size="16" /> Expected delivery</a>
                 @endcan
             @endif
+            @if ($order->status === 'received' && $order->rating === null)
+                @can('suppliers.rate')
+                    <a href="{{ route('suppliers.show', ['supplier' => $order->supplier, 'order' => $order->id]) }}#rate" class="btn"><x-icon name="check" :size="16" /> Rate {{ $order->supplier->name }}</a>
+                @endcan
+            @endif
             @if ($canChange)
                 <a href="{{ route('purchase-orders.edit', $order) }}" class="btn">Edit</a>
             @endif

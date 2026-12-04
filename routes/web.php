@@ -33,6 +33,7 @@ use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LoginController;
+use App\Http\Controllers\LostItemController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
@@ -316,6 +317,15 @@ Route::middleware('auth')->group(function () {
         });
     });
 
+    Route::prefix('lost-property')->name('lost-property.')->middleware('can:lost_property.view')->controller(LostItemController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:lost_property.create')->name('create');
+        Route::post('/', 'store')->middleware('can:lost_property.create')->name('store');
+        Route::get('/{item}', 'show')->whereNumber('item')->name('show');
+        Route::post('/{item}/close', 'close')->whereNumber('item')->middleware('can:lost_property.edit')->name('close');
+        Route::delete('/{item}', 'destroy')->whereNumber('item')->middleware('can:lost_property.delete')->name('destroy');
+    });
+
     Route::prefix('rooms')->name('rooms.')->middleware('can:rooms.view')->controller(RoomController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/book', 'book')->middleware('can:rooms.book')->name('book');
@@ -411,6 +421,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/edit', 'edit')->middleware('can:suppliers.edit')->name('edit');
             Route::put('/', 'update')->middleware('can:suppliers.edit')->name('update');
             Route::delete('/', 'destroy')->middleware('can:suppliers.delete')->name('destroy');
+            Route::post('/ratings', 'rate')->middleware('can:suppliers.rate')->name('rate');
+            Route::delete('/ratings/{rating}', 'destroyRating')->whereNumber('rating')->middleware('can:suppliers.rate')->name('ratings.destroy');
         });
     });
 

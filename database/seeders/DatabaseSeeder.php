@@ -16,6 +16,7 @@ use App\Models\Equipment;
 use App\Models\Incident;
 use App\Models\Invoice;
 use App\Models\LeaveRequest;
+use App\Models\LostItem;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Meter;
@@ -28,6 +29,7 @@ use App\Models\Shift;
 use App\Models\Shipment;
 use App\Models\StockItem;
 use App\Models\Supplier;
+use App\Models\SupplierRating;
 use App\Models\Tag;
 use App\Models\Team;
 use App\Models\Ticket;
@@ -138,6 +140,7 @@ class DatabaseSeeder extends Seeder
         $this->seedRooms($people);
         $this->seedAnnouncements($people);
         $this->seedRisks($people);
+        $this->seedLostProperty($people);
 
         $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
@@ -487,7 +490,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -511,6 +514,22 @@ class DatabaseSeeder extends Seeder
             foreach ($moves as [$move, $by, $note]) {
                 $order->move($move, $people[$by], $note);
             }
+        }
+
+        // Scorecards: [supplier, by, quality, delivery, price, comment, days ago, order title]
+        $ratings = [
+            ['CleanCo Facilities', 'Helena Brandt', 5, 4, 4, 'All there, one box a day late.', 6, 'Cleaning supplies for Q4'],
+            ['Nordic Fixings', 'Priya Natarajan', 4, 5, 3, 'Next-day delivery as promised.', 70, null],
+            ['Nordic Fixings', 'Alex Morgan', 5, 4, 3, null, 30, null],
+            ['Brightline IT', 'Sam Okafor', 3, 2, 4, 'Toner keeps arriving late.', 20, null],
+            ['Cheapo Electrical', 'Priya Natarajan', 1, 3, 5, 'Faulty RCD batch. Cheap, but not worth it.', 400, null],
+        ];
+        foreach ($ratings as [$name, $by, $quality, $delivery, $price, $comment, $daysAgo, $orderTitle]) {
+            SupplierRating::create([
+                'supplier_id' => $supplier($name), 'user_id' => $people[$by]->id, 'quality' => $quality, 'delivery' => $delivery, 'price' => $price, 'comment' => $comment,
+                'purchase_order_id' => $orderTitle === null ? null : PurchaseOrder::where('title', $orderTitle)->value('id'),
+                'created_at' => now()->subDays($daysAgo),
+            ]);
         }
     }
 
@@ -801,6 +820,30 @@ class DatabaseSeeder extends Seeder
                 $risk->reviews()->create(['user_id' => $people['Priya Natarajan']->id, 'likelihood' => 4, 'impact' => 5, 'note' => 'Near miss in aisle 4; raised likelihood.', 'created_at' => now()->subMonths(2)]);
                 $risk->reviews()->create(['user_id' => $people['Priya Natarajan']->id, 'likelihood' => 3, 'impact' => 5, 'note' => 'Walkways repainted and speed limit signs up.', 'created_at' => now()->subWeeks(3)]);
             }
+        }
+    }
+
+    /**
+     * Things found around the site: held, one past its hold, one returned.
+     */
+    private function seedLostProperty($people): void
+    {
+        // [description, category, building, where, found days ago, status, returned to]
+        $items = [
+            ['Black rucksack with a red keyring', 'bag', 'Warehouse B', 'Loading bay 2', 1, 'held', null],
+            ['Set of keys on a Fort Vale lanyard', 'keys', 'Building C', 'Canteen, by the till', 3, 'held', null],
+            ['Grey hi-vis jacket, size L', 'clothing', null, 'Car park, row F', 12, 'held', null],
+            ['Silver phone in a blue case', 'electronics', 'Building C', 'Meeting room 1.04', 6, 'returned', 'Sam Okafor'],
+            ['Umbrella, black', 'other', null, 'Gatehouse', 120, 'held', null],
+        ];
+
+        foreach ($items as [$description, $category, $building, $where, $daysAgo, $status, $returnedTo]) {
+            LostItem::create([
+                'description' => $description, 'category' => $category, 'building_id' => $building === null ? null : Building::where('name', $building)->value('id'),
+                'found_where' => $where, 'found_at' => now()->subDays($daysAgo)->setTime(9, 30), 'logged_by_id' => $people['Derek Lamar']->id,
+                'kept_in' => 'Gatehouse cabinet', 'status' => $status, 'returned_to' => $returnedTo,
+                'closed_by_id' => $status === 'held' ? null : $people['Derek Lamar']->id, 'closed_at' => $status === 'held' ? null : now()->subDays($daysAgo - 1),
+            ]);
         }
     }
 
