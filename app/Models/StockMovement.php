@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * warehouses or a count. `change` is what it did to the stock in
  * `warehouse_id` (a move also adds `quantity` to `to_warehouse_id`).
  */
-#[Fillable(['stock_item_id', 'kind', 'warehouse_id', 'to_warehouse_id', 'work_order_id', 'quantity', 'change', 'reason', 'user_id'])]
+#[Fillable(['stock_item_id', 'kind', 'warehouse_id', 'to_warehouse_id', 'work_order_id', 'purchase_order_id', 'quantity', 'change', 'reason', 'user_id'])]
 class StockMovement extends Model
 {
     public function getConnectionName(): ?string
@@ -24,7 +24,7 @@ class StockMovement extends Model
      */
     protected function casts(): array
     {
-        return ['stock_item_id' => 'integer', 'warehouse_id' => 'integer', 'to_warehouse_id' => 'integer', 'work_order_id' => 'integer', 'quantity' => 'integer', 'change' => 'integer', 'user_id' => 'integer'];
+        return ['stock_item_id' => 'integer', 'warehouse_id' => 'integer', 'to_warehouse_id' => 'integer', 'work_order_id' => 'integer', 'purchase_order_id' => 'integer', 'quantity' => 'integer', 'change' => 'integer', 'user_id' => 'integer'];
     }
 
     /**
@@ -51,6 +51,16 @@ class StockMovement extends Model
     public function workOrder(): BelongsTo
     {
         return $this->belongsTo(WorkOrder::class);
+    }
+
+    /**
+     * The order the stock arrived with.
+     *
+     * @return BelongsTo<PurchaseOrder, $this>
+     */
+    public function purchaseOrder(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseOrder::class);
     }
 
     /**

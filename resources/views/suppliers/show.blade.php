@@ -88,6 +88,44 @@
                     </table>
                 </div>
             @endif
+            @if ($ratings->isNotEmpty())
+                <h3 class="sub-title">Ratings</h3>
+                <div class="card table-scroll">
+                    <table class="access-table">
+                        <thead><tr><th>When</th><th>Who</th><th>For</th>@foreach (\App\Models\SupplierRating::CRITERIA as $label)<th class="num">{{ $label }}</th>@endforeach<th>Comment</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach ($ratings as $rating)
+                                <tr>
+                                    <td class="nowrap">{{ $rating->created_at->format('j M Y') }}</td>
+                                    <td>{{ $rating->user?->name ?? '—' }}</td>
+                                    <td>
+                                        @if ($rating->purchaseOrder)
+                                            @can('purchase_orders.view')<a href="{{ route('purchase-orders.show', $rating->purchaseOrder) }}">#{{ $rating->purchaseOrder->id }}</a>@else#{{ $rating->purchaseOrder->id }}@endcan
+                                        @else
+                                            <span class="muted">General</span>
+                                        @endif
+                                    </td>
+                                    @foreach (array_keys(\App\Models\SupplierRating::CRITERIA) as $criterion)
+                                        <td class="num">{{ $rating->{$criterion} }}</td>
+                                    @endforeach
+                                    <td>{{ $rating->comment ?? '' }}</td>
+                                    <td class="nowrap">
+                                        @if ($rating->user_id === auth()->id() || auth()->user()->can('suppliers.edit'))
+                                            @can('suppliers.rate')
+                                                <form method="POST" action="{{ route('suppliers.ratings.destroy', [$supplier, $rating]) }}" data-confirm="Remove this rating?">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="link-btn danger small">Remove</button>
+                                                </form>
+                                            @endcan
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
             @if ($supplier->notes)
                 <h3 class="sub-title">Notes</h3>
                 <div class="card prose">{!! nl2br(e($supplier->notes)) !!}</div>
@@ -95,6 +133,50 @@
         </div>
 
         <aside class="ticket-sidebar">
+            <div class="card">
+                <h3 class="sub-title">Scorecard</h3>
+                @if ($scorecard === null)
+                    <p class="muted">Nobody has rated {{ $supplier->name }} yet.</p>
+                @else
+                    <p>@include('suppliers._score', ['score' => $scorecard['overall']]) <span class="muted small">from {{ $scorecard['count'] }} {{ str('rating')->plural($scorecard['count']) }}</span></p>
+                    <dl class="profile-facts">
+                        @foreach (\App\Models\SupplierRating::CRITERIA as $criterion => $label)
+                            <dt>{{ $label }}</dt><dd>{{ number_format($scorecard[$criterion], 1) }}</dd>
+                        @endforeach
+                    </dl>
+                @endif
+            </div>
+            @if ($ordersToRate !== null)
+                <form method="POST" action="{{ route('suppliers.rate', $supplier) }}" class="card" id="rate">
+                    @csrf
+                    <h3 class="sub-title">Rate them</h3>
+                    <label class="field">
+                        <span>For</span>
+                        <select name="purchase_order_id" @error('purchase_order_id') aria-invalid="true" @enderror>
+                            <option value="">Not for one order</option>
+                            @foreach ($ordersToRate as $order)
+                                <option value="{{ $order->id }}" @selected((string) old('purchase_order_id', $chosenOrder) === (string) $order->id)>#{{ $order->id }} {{ $order->title }}</option>
+                            @endforeach
+                        </select>
+                        @error('purchase_order_id') <p class="field-error">{{ $message }}</p> @enderror
+                    </label>
+                    @foreach (\App\Models\SupplierRating::CRITERIA as $criterion => $label)
+                        <label class="field">
+                            <span>{{ $label }}</span>
+                            <select name="{{ $criterion }}" required>
+                                @foreach (\App\Models\SupplierRating::SCORES as $value => $word)
+                                    <option value="{{ $value }}" @selected((int) old($criterion, 4) === $value)>{{ $value }} – {{ $word }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endforeach
+                    <label class="field">
+                        <span>Comment <small>(optional)</small></span>
+                        <input type="text" name="comment" maxlength="300" value="{{ old('comment') }}" placeholder="e.g. Two days late, but well packed">
+                    </label>
+                    <button type="submit" class="btn btn-primary">Save rating</button>
+                </form>
+            @endif
             <div class="card">
                 <dl class="profile-facts">
                     <dt>Contact</dt><dd>{{ $supplier->contact_name ?? '—' }}</dd>

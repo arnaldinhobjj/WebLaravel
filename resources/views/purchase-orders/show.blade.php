@@ -32,6 +32,11 @@
                     <a href="{{ route('shipments.create', ['purchase_order' => $order->id]) }}" class="btn"><x-icon name="truck" :size="16" /> Expected delivery</a>
                 @endcan
             @endif
+            @if ($order->status === 'received' && $order->rating === null)
+                @can('suppliers.rate')
+                    <a href="{{ route('suppliers.show', ['supplier' => $order->supplier, 'order' => $order->id]) }}#rate" class="btn"><x-icon name="check" :size="16" /> Rate {{ $order->supplier->name }}</a>
+                @endcan
+            @endif
             @if ($canChange)
                 <a href="{{ route('purchase-orders.edit', $order) }}" class="btn">Edit</a>
             @endif
@@ -57,20 +62,71 @@
         <div>
             <div class="card table-scroll">
                 <table class="access-table">
-                    <thead><tr><th>Item</th><th class="num">Quantity</th><th class="num">Price each</th><th class="num">Total</th></tr></thead>
+                    @php($tracksArrival = in_array($order->status, ['approved', 'received'], true))
+                    <thead><tr><th>Item</th><th class="num">Quantity</th>@if ($tracksArrival)<th class="num">Arrived</th>@endif<th class="num">Price each</th><th class="num">Total</th></tr></thead>
                     <tbody>
                         @foreach ($order->lines as $line)
                             <tr>
-                                <td>{{ $line->description }}</td>
+                                <td>
+                                    {{ $line->description }}
+                                    @if ($line->stockItem)
+                                        <br><small class="muted">Stock: @can('stock.view')<a href="{{ route('stock.show', $line->stockItem) }}">{{ $line->stockItem->sku }}</a>@else{{ $line->stockItem->sku }}@endcan</small>
+                                    @endif
+                                </td>
                                 <td class="num">{{ number_format($line->quantity) }}</td>
+                                @if ($tracksArrival)
+                                    <td @class(['num', 'nowrap', 'muted' => $line->received_quantity === 0])>{{ number_format($line->received_quantity) }}{{ $line->outstanding() === 0 ? ' ✓' : '' }}</td>
+                                @endif
                                 <td class="num nowrap">{{ \App\Models\PurchaseOrder::money($line->unit_price_cents) }}</td>
                                 <td class="num nowrap">{{ \App\Models\PurchaseOrder::money($line->totalCents()) }}</td>
                             </tr>
                         @endforeach
                     </tbody>
-                    <tfoot><tr><td colspan="3">Total</td><td class="num nowrap">{{ \App\Models\PurchaseOrder::money($order->total_cents) }}</td></tr></tfoot>
+                    <tfoot><tr><td colspan="{{ $tracksArrival ? 4 : 3 }}">Total</td><td class="num nowrap">{{ \App\Models\PurchaseOrder::money($order->total_cents) }}</td></tr></tfoot>
                 </table>
             </div>
+
+            @if ($canReceive)
+                <form method="POST" action="{{ route('purchase-orders.receive', $order) }}" class="card po-receive" id="receive">
+                    @csrf
+                    <h3 class="sub-title">Book in what arrived</h3>
+                    <p class="muted small">Fill in how many came for each line. The order is received once everything has arrived{{ $warehouses !== null ? ', and stock items go into the warehouse you choose' : '' }}.</p>
+                    @error('received') <p class="field-error">{{ $message }}</p> @enderror
+                    <div class="table-scroll">
+                        <table class="access-table">
+                            <thead><tr><th>Item</th><th class="num">Still to come</th><th class="po-qty">Arrived now</th></tr></thead>
+                            <tbody>
+                                @foreach ($order->lines as $line)
+                                    @continue($line->outstanding() === 0)
+                                    <tr>
+                                        <td>{{ $line->description }}</td>
+                                        <td class="num">{{ number_format($line->outstanding()) }}</td>
+                                        <td>
+                                            <input type="number" name="received[{{ $line->id }}]" min="0" max="{{ $line->outstanding() }}" value="{{ old("received.{$line->id}", $line->outstanding()) }}" aria-label="Arrived now: {{ $line->description }}">
+                                            @error("received.{$line->id}") <p class="field-error">{{ $message }}</p> @enderror
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="reply-actions">
+                        @if ($warehouses !== null)
+                            <label class="field">
+                                <span>Into warehouse</span>
+                                <select name="warehouse_id" @error('warehouse_id') aria-invalid="true" @enderror>
+                                    <option value="">Choose…</option>
+                                    @foreach ($warehouses as $warehouse)
+                                        <option value="{{ $warehouse->id }}" @selected((string) old('warehouse_id', $warehouses->count() === 1 ? $warehouse->id : '') === (string) $warehouse->id)>{{ $warehouse->name }} ({{ $warehouse->code }})</option>
+                                    @endforeach
+                                </select>
+                                @error('warehouse_id') <p class="field-error">{{ $message }}</p> @enderror
+                            </label>
+                        @endif
+                        <button type="submit" class="btn btn-primary"><x-icon name="package" :size="16" /> Book in</button>
+                    </div>
+                </form>
+            @endif
 
             @if ($order->description)
                 <div class="card ticket-description">

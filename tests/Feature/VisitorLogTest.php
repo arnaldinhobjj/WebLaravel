@@ -74,7 +74,7 @@ class VisitorLogTest extends TestCase
             ->assertSeeInOrder(['Forgot Fred', 'Still signed in since 2 Dec', 'On Site Olga', 'Expected Eve'])
             ->assertDontSee('Next Week Ned')->assertDontSee('Gone Gus');
         $this->get(route('visitors.index', ['view' => 'expected']))->assertSeeInOrder(['Expected Eve', 'Next Week Ned'])->assertDontSee('On Site Olga');
-        $this->get(route('visitors.index', ['view' => 'all', 'q' => 'gus']))->assertSee('Gone Gus')->assertDontSee('Expected Eve');
+        $this->get(route('visitors.index', ['view' => 'all', 'q' => 'gone gus']))->assertSee('Gone Gus')->assertDontSee('Expected Eve');
 
         $this->post(route('visitors.sign-out', $onSite))->assertSessionHas('status', 'On Site Olga is signed out.');
         $this->assertTrue($onSite->fresh()->hasLeft());

@@ -7,7 +7,9 @@ use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\AiController;
 use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
+use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\AssetReportController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BuildingController;
@@ -30,13 +32,18 @@ use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LoginController;
+use App\Http\Controllers\LostItemController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\RiskController;
+use App\Http\Controllers\RoomController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\SavedTicketViewController;
 use App\Http\Controllers\SettingsController;
@@ -277,6 +284,62 @@ Route::middleware('auth')->group(function () {
     });
 
     // Equipment: the register of what Fort Vale owns, with its repairs and maintenance.
+    Route::prefix('leave')->name('leave.')->middleware('can:leave.view')->controller(LeaveController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::post('/{leave}/decide', 'decide')->whereNumber('leave')->name('decide');
+        Route::post('/{leave}/cancel', 'cancel')->whereNumber('leave')->name('cancel');
+    });
+
+    Route::prefix('announcements')->name('announcements.')->middleware('can:announcements.view')->controller(AnnouncementController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:announcements.create')->name('create');
+        Route::post('/', 'store')->middleware('can:announcements.create')->name('store');
+        Route::prefix('{announcement}')->whereNumber('announcement')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/read', 'read')->name('read');
+            Route::get('/edit', 'edit')->name('edit');
+            Route::put('/', 'update')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:announcements.delete')->name('destroy');
+        });
+    });
+
+    Route::prefix('risks')->name('risks.')->middleware('can:risks.view')->controller(RiskController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:risks.create')->name('create');
+        Route::post('/', 'store')->middleware('can:risks.create')->name('store');
+        Route::prefix('{risk}')->whereNumber('risk')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:risks.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:risks.edit')->name('update');
+            Route::post('/review', 'review')->middleware('can:risks.edit')->name('review');
+            Route::post('/close', 'close')->middleware('can:risks.edit')->name('close');
+            Route::delete('/', 'destroy')->middleware('can:risks.delete')->name('destroy');
+        });
+    });
+
+    Route::prefix('lost-property')->name('lost-property.')->middleware('can:lost_property.view')->controller(LostItemController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:lost_property.create')->name('create');
+        Route::post('/', 'store')->middleware('can:lost_property.create')->name('store');
+        Route::get('/{item}', 'show')->whereNumber('item')->name('show');
+        Route::post('/{item}/close', 'close')->whereNumber('item')->middleware('can:lost_property.edit')->name('close');
+        Route::delete('/{item}', 'destroy')->whereNumber('item')->middleware('can:lost_property.delete')->name('destroy');
+    });
+
+    Route::prefix('rooms')->name('rooms.')->middleware('can:rooms.view')->controller(RoomController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/book', 'book')->middleware('can:rooms.book')->name('book');
+        Route::post('/bookings', 'storeBooking')->middleware('can:rooms.book')->name('bookings.store');
+        Route::delete('/bookings/{booking}', 'destroyBooking')->whereNumber('booking')->name('bookings.destroy');
+        Route::get('/create', 'create')->middleware('can:rooms.create')->name('create');
+        Route::post('/', 'store')->middleware('can:rooms.create')->name('store');
+        Route::get('/{room}/edit', 'edit')->whereNumber('room')->middleware('can:rooms.edit')->name('edit');
+        Route::put('/{room}', 'update')->whereNumber('room')->middleware('can:rooms.edit')->name('update');
+        Route::delete('/{room}', 'destroy')->whereNumber('room')->middleware('can:rooms.delete')->name('destroy');
+    });
+
     Route::prefix('equipment')->name('equipment.')->middleware('can:equipment.view')->controller(EquipmentController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/create', 'create')->middleware('can:equipment.create')->name('create');
@@ -286,6 +349,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/edit', 'edit')->middleware('can:equipment.edit')->name('edit');
             Route::put('/', 'update')->middleware('can:equipment.edit')->name('update');
             Route::delete('/', 'destroy')->middleware('can:equipment.delete')->name('destroy');
+            Route::post('/lend', 'lend')->middleware('can:equipment.lend')->name('lend');
+            Route::post('/take-back', 'takeBack')->middleware('can:equipment.lend')->name('take-back');
         });
     });
 
@@ -358,6 +423,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/edit', 'edit')->middleware('can:suppliers.edit')->name('edit');
             Route::put('/', 'update')->middleware('can:suppliers.edit')->name('update');
             Route::delete('/', 'destroy')->middleware('can:suppliers.delete')->name('destroy');
+            Route::post('/ratings', 'rate')->middleware('can:suppliers.rate')->name('rate');
+            Route::delete('/ratings/{rating}', 'destroyRating')->whereNumber('rating')->middleware('can:suppliers.rate')->name('ratings.destroy');
         });
     });
 
@@ -371,6 +438,12 @@ Route::middleware('auth')->group(function () {
     Route::prefix('reports')->name('reports.')->middleware('can:reports.compliance')->controller(ComplianceReportController::class)->group(function () {
         Route::get('/compliance', 'index')->name('compliance');
         Route::get('/compliance/export', 'export')->name('compliance.export');
+    });
+
+    // Reports: equipment by category and building, at cost and at book value.
+    Route::prefix('reports')->name('reports.')->middleware('can:reports.assets')->controller(AssetReportController::class)->group(function () {
+        Route::get('/assets', 'index')->name('assets');
+        Route::get('/assets/export', 'export')->name('assets.export');
     });
 
     // Shipments: deliveries coming in and consignments going out.
@@ -456,6 +529,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('/', 'destroy')->middleware('can:purchase_orders.delete')->name('destroy');
             Route::post('/move/{move}', 'move')->whereIn('move', array_keys(PurchaseOrder::MOVES))->name('move');
             Route::post('/notes', 'storeNote')->name('notes.store');
+            Route::post('/receive', 'receive')->name('receive');
         });
     });
 
@@ -484,6 +558,13 @@ Route::middleware('auth')->group(function () {
 
     // Calendar: due tickets, expected visitors and your shifts, a month at a time.
     Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
+
+    // The bell: reminders sent to you.
+    Route::prefix('notifications')->name('notifications.')->controller(NotificationController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/read', 'readAll')->name('read-all');
+        Route::get('/{notification}', 'open')->whereUuid('notification')->name('open');
+    });
 
     // Visitor log: expected visitors, who is on site, signing in and out.
     Route::prefix('visitors')->name('visitors.')->middleware('can:visitors.view')->group(function () {

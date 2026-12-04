@@ -10,7 +10,7 @@
         </div>
     </div>
 
-    @if (($orders === null || $orders->isEmpty()) && ($invoices === null || $invoices->isEmpty()))
+    @if (($orders === null || $orders->isEmpty()) && ($invoices === null || $invoices->isEmpty()) && ($leave === null || $leave->isEmpty()))
         <div class="empty-state">
             <x-icon name="check" :size="28" />
             <p><strong>Nothing is waiting for you.</strong></p>
@@ -64,6 +64,26 @@
                             <td>{{ $invoice->loggedBy?->name ?? '—' }}</td>
                             <td class="nowrap"><span @class(['due-badge', 'is-overdue' => $invoice->isOverdue()])>{{ $invoice->due_on->format('j M Y') }}</span></td>
                             <td class="num nowrap">{{ \App\Models\PurchaseOrder::money($invoice->amount_cents) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    @if ($leave !== null && $leave->isNotEmpty())
+        <h3 class="sub-title">Leave <span class="tab-count">{{ $leave->count() }}</span></h3>
+        <div class="card table-scroll">
+            <table class="access-table">
+                <thead><tr><th>Who</th><th>When</th><th>Type</th><th class="num">Days</th><th>Asked</th></tr></thead>
+                <tbody>
+                    @foreach ($leave as $request)
+                        <tr>
+                            <td><a href="{{ route('leave.index', ['tab' => 'approve']) }}#leave-{{ $request->id }}"><strong>{{ $request->user->name }}</strong></a></td>
+                            <td class="nowrap">{{ $request->period() }}</td>
+                            <td>{{ $request->typeLabel() }}</td>
+                            <td class="num">{{ $request->days }}</td>
+                            <td class="nowrap">{{ $request->created_at->diffForHumans() }}</td>
                         </tr>
                     @endforeach
                 </tbody>

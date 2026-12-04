@@ -42,7 +42,7 @@ class EquipmentController extends Controller
             ->when($filters['building'] !== '', fn (Builder $query) => $query->where('building_id', (int) $filters['building']));
 
         return view('equipment.index', [
-            'equipment' => $filtered()->inTab($tab, $me)->with(['building', 'assignedTo'])
+            'equipment' => $filtered()->inTab($tab, $me)->with(['building', 'assignedTo', 'currentLoan'])
                 ->orderBy($tab === 'warranty' ? 'warranty_ends_on' : 'name')->orderBy('id')
                 ->paginate(self::PER_PAGE)->withQueryString(),
             'counts' => collect(Equipment::TABS)->map(fn (string $label, string $key): int => $filtered()->inTab($key, $me)->count()),
@@ -69,10 +69,45 @@ class EquipmentController extends Controller
         $me = CurrentUser::get();
 
         return view('equipment.show', [
-            'equipment' => $equipment->load(['building', 'assignedTo', 'supplier']),
+            'equipment' => $equipment->load(['building', 'assignedTo', 'supplier', 'currentLoan.borrower']),
+            'loans' => $equipment->loans()->with(['borrower', 'lender', 'receiver'])->limit(20)->get(),
+            'people' => $me->can('equipment.lend') && $equipment->canBeLent() ? User::orderBy('name')->get(['id', 'name']) : null,
             'workOrders' => $me->can('work_orders.view') ? $equipment->workOrders()->with('assignee')->limit(50)->get() : null,
             'tasks' => $me->can('maintenance.view') ? $equipment->maintenanceTasks()->with('assignee')->get() : null,
         ]);
+    }
+
+    /**
+     * Lends it to someone until a date.
+     */
+    public function lend(Request $request, Equipment $equipment): RedirectResponse
+    {
+        $data = $request->validate([
+            'user_id' => ['required', 'integer', Rule::exists(User::class, 'id')],
+            'due_back_on' => ['nullable', 'date', 'after_or_equal:today'],
+            'purpose' => ['nullable', 'string', 'max:200'],
+        ], ['due_back_on.after_or_equal' => 'The date it comes back can’t be in the past.']);
+
+        $borrower = User::findOrFail($data['user_id']);
+        $equipment->lendTo($borrower, CurrentUser::get(), $data['due_back_on'] ?? null, $data['purpose'] ?? null);
+
+        return redirect()->route('equipment.show', $equipment)->with('status', "Lent {$equipment->label()} to {$borrower->name}.");
+    }
+
+    /**
+     * Takes it back from whoever has it, into store or into repair.
+     */
+    public function takeBack(Request $request, Equipment $equipment): RedirectResponse
+    {
+        $data = $request->validate([
+            'needs_repair' => ['boolean'],
+            'return_note' => ['nullable', 'required_if_accepted:needs_repair', 'string', 'max:200'],
+        ], ['return_note.required_if_accepted' => 'Say what is wrong with it.']);
+
+        abort_if($equipment->currentLoan === null, 404);
+        $loan = $equipment->takeBack(CurrentUser::get(), (bool) ($data['needs_repair'] ?? false), $data['return_note'] ?? null);
+
+        return redirect()->route('equipment.show', $equipment)->with('status', "{$equipment->label()} is back from {$loan->borrower->name}".($equipment->status === 'in_repair' ? ' and needs repair.' : '.'));
     }
 
     public function edit(Equipment $equipment): View

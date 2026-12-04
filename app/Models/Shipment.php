@@ -178,7 +178,11 @@ class Shipment extends Model
 
         $order = $this->purchaseOrder;
         if ($this->isInbound() && $order !== null && $order->status === 'approved') {
-            $order->move('receive', $actor, "Arrived with shipment #{$this->id}.");
+            if ($order->hasStockToBookIn()) {
+                $order->notes()->create(['user_id' => $actor->id, 'change' => "noted shipment #{$this->id} arrived; book the stock in"]);
+            } else {
+                $order->move('receive', $actor, "Arrived with shipment #{$this->id}.");
+            }
         }
     }
 }
