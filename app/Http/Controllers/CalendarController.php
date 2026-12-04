@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Shift;
 use App\Models\Ticket;
+use App\Models\TrainingRecord;
 use App\Models\Visitor;
 use App\Support\CurrentUser;
 use Illuminate\Http\Request;
@@ -67,6 +68,15 @@ class CalendarController extends Controller
                 ]));
         }
 
+        if ($me->can('training.view')) {
+            TrainingController::latestRecords([$me->id])
+                ->filter(fn (TrainingRecord $record): bool => $record->expires_on !== null && $record->expires_on->between($gridStart, $gridEnd))
+                ->each(fn (TrainingRecord $record) => $add($record->expires_on, [
+                    'kind' => 'training', 'label' => "{$record->course->name} runs out", 'detail' => null,
+                    'url' => route('directory.show', $me).'#training', 'sort' => '3',
+                ]));
+        }
+
         foreach ($entries as $date => $list) {
             usort($list, fn (array $a, array $b): int => strcmp($a['sort'].' '.$a['label'], $b['sort'].' '.$b['label']));
             $entries[$date] = $list;
@@ -85,6 +95,7 @@ class CalendarController extends Controller
                 'shift' => $me->can('shifts.view') ? 'My shifts' : null,
                 'visitor' => $me->can('visitors.view') ? 'Visitors' : null,
                 'ticket' => $me->can('tickets.view') ? 'Tickets due' : null,
+                'training' => $me->can('training.view') ? 'My training running out' : null,
             ]),
         ]);
     }

@@ -53,13 +53,17 @@ class DirectoryController extends Controller
     {
         $person->load('department');
 
-        $shifts = CurrentUser::get()->can('shifts.view')
+        $me = CurrentUser::get();
+        $shifts = $me->can('shifts.view')
             ? Shift::where('user_id', $person->id)->where('ends_at', '>', now())->orderBy('starts_at')->limit(1)->get()
             : collect();
 
         return view('directory.show', [
+            'me' => $me,
             'person' => $person,
             'shift' => $shifts->first(),
+            'training' => $me->can('training.view') ? TrainingController::latestRecords([$person->id])->sortBy(fn ($record) => mb_strtolower($record->course->name))->values() : null,
+            'trainingHistory' => $me->can('training.view') ? $person->trainingRecords()->with('course')->orderByDesc('completed_on')->orderByDesc('id')->get() : collect(),
             'colleagues' => $person->department_id === null
                 ? collect()
                 : User::where('department_id', $person->department_id)->whereKeyNot($person->id)->orderBy('name')->limit(24)->get(),

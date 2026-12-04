@@ -2011,6 +2011,7 @@ a.ai-task-main:hover .ai-task-title { text-decoration: underline; }
 .cal-shift { border-left-color: var(--accent); }
 .cal-visitor { border-left-color: #1f8a5b; }
 .cal-ticket { border-left-color: var(--warning); }
+.cal-training { border-left-color: #8a4fd8; }
 .cal-more summary { cursor: pointer; font-size: 12px; color: var(--accent); padding: 0 4px; }
 .cal-more .cal-entry { margin-top: 3px; }
 .cal-legend { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; font-size: 13px; }
@@ -2018,6 +2019,7 @@ a.ai-task-main:hover .ai-task-title { text-decoration: underline; }
 .cal-legend.cal-shift::before { background: var(--accent); }
 .cal-legend.cal-visitor::before { background: #1f8a5b; }
 .cal-legend.cal-ticket::before { background: var(--warning); }
+.cal-legend.cal-training::before { background: #8a4fd8; }
 @media (max-width: 700px) {
     .cal-head { display: none; }
     .cal-row { grid-template-columns: 1fr; }
@@ -2027,3 +2029,36 @@ a.ai-task-main:hover .ai-task-title { text-decoration: underline; }
 }
 .shift-times { font-weight: 600; }
 .shift-times sup { margin-left: 2px; font-size: 10px; color: var(--text-muted); }
+
+/* ---------- Training ---------- */
+
+.training-pill { white-space: nowrap; }
+.training-matrix th[scope="row"] { min-width: 150px; }
+.course-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.course-row input[name="name"] { flex: 1 1 220px; padding: 6px 8px; }
+.course-row input[name="valid_for_months"] { width: 120px; padding: 6px 8px; }
+.course-new { padding-top: 10px; border-top: 1px solid var(--border); }
+.training-list { width: 100%; }
+a.pill { text-decoration: none; }
+.training-history { margin-top: 10px; }
+
+/* ---------- Incidents ---------- */
+
+.severity-pill { white-space: nowrap; }
+.severity-low { background: var(--surface-2); color: var(--text-muted); }
+.severity-medium { background: #e6edfc; color: #2456d6; }
+.severity-high { background: #fdf0d9; color: #a2600a; }
+.severity-critical { background: #fbe4e4; color: #b42f2f; }
+:root[data-theme="dark"] .severity-medium { background: #1e2a47; color: #9db8ff; }
+:root[data-theme="dark"] .severity-high { background: #3d2d12; color: #f0b44c; }
+:root[data-theme="dark"] .severity-critical { background: #44201f; color: #ff9c9c; }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .severity-medium { background: #1e2a47; color: #9db8ff; }
+    :root:not([data-theme="light"]) .severity-high { background: #3d2d12; color: #f0b44c; }
+    :root:not([data-theme="light"]) .severity-critical { background: #44201f; color: #ff9c9c; }
+}
+.days-since { padding: 6px 12px; border: 1px solid var(--border-strong); border-radius: 8px; font-size: 14px; color: var(--text-muted); }
+.days-since strong { color: var(--text); font-size: 16px; }
+.incident-outcome { margin-top: 14px; }
+.incident-outcome .sub-title { margin-top: 0; }
+.nowrap { white-space: nowrap; }

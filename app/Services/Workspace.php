@@ -32,11 +32,11 @@ class Workspace
 
     public const NAVIGATION = [
         ['label' => 'Overview', 'items' => [['label' => 'Dashboard', 'route' => 'dashboards.index', 'active' => 'dashboards.*', 'can' => 'dashboards.view'], 'Activity', ['label' => 'Calendar', 'route' => 'calendar.index']]],
-        ['label' => 'Operations', 'items' => [['label' => 'Shifts', 'route' => 'shifts.index', 'active' => 'shifts.*', 'can' => 'shifts.view'], 'Work orders', 'Incidents', ['label' => 'Materials', 'route' => 'materials.index', 'active' => 'materials.*', 'can' => 'materials.view']]],
+        ['label' => 'Operations', 'items' => [['label' => 'Shifts', 'route' => 'shifts.index', 'active' => 'shifts.*', 'can' => 'shifts.view'], 'Work orders', ['label' => 'Incidents', 'route' => 'incidents.index', 'active' => 'incidents.*', 'can' => 'incidents.view'], ['label' => 'Materials', 'route' => 'materials.index', 'active' => 'materials.*', 'can' => 'materials.view']]],
         ['label' => 'Logistics', 'items' => ['Shipments', 'Warehouses', 'Suppliers']],
         ['label' => 'Security', 'items' => ['Access control', ['label' => 'Visitors', 'route' => 'visitors.index', 'active' => 'visitors.*', 'can' => 'visitors.view'], 'Patrols']],
         ['label' => 'Facilities', 'items' => ['Buildings', 'Maintenance', 'Utilities']],
-        ['label' => 'People', 'items' => [['label' => 'Directory', 'route' => 'directory.index', 'active' => 'directory.*', 'can' => 'directory.view'], 'Teams', 'Training']],
+        ['label' => 'People', 'items' => [['label' => 'Directory', 'route' => 'directory.index', 'active' => 'directory.*', 'can' => 'directory.view'], 'Teams', ['label' => 'Training', 'route' => 'training.index', 'active' => 'training.*', 'can' => 'training.view']]],
         ['label' => 'Finance', 'items' => ['Budgets', 'Purchase orders', 'Invoices']],
         ['label' => 'Reports', 'items' => ['Sales', 'Compliance', 'Exports']],
         ['label' => 'Workspace', 'open' => true, 'items' => [

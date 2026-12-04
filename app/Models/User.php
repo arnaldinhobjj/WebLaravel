@@ -27,7 +27,7 @@ class User extends Authenticatable
     /**
      * Usernames that would clash with top-level routes such as /ticket.
      */
-    public const RESERVED_USERNAMES = ['ticket', 'favorites', 'actions', 'mentions', 'profile', 'settings', 'up', 'storage', 'css', 'js', 'login', 'logout', 'tags', 'email', 'files', 'my-files', 'workspace', 'workspace-files', 'ai', 'mcp', 'dashboard', 'materials', 'directory', 'visitors', 'shifts', 'calendar'];
+    public const RESERVED_USERNAMES = ['ticket', 'favorites', 'actions', 'mentions', 'profile', 'settings', 'up', 'storage', 'css', 'js', 'login', 'logout', 'tags', 'email', 'files', 'my-files', 'workspace', 'workspace-files', 'ai', 'mcp', 'dashboard', 'materials', 'directory', 'visitors', 'shifts', 'calendar', 'training', 'incidents'];
 
     /**
      * Always the people connection (MySQL by default), even when loaded through
@@ -97,6 +97,16 @@ class User extends Authenticatable
     public function wantsEmail(string $event): bool
     {
         return (bool) ($this->email_preferences[$event] ?? true);
+    }
+
+    /**
+     * Each time this person completed a course.
+     *
+     * @return HasMany<TrainingRecord, $this>
+     */
+    public function trainingRecords(): HasMany
+    {
+        return $this->hasMany(TrainingRecord::class);
     }
 
     /**

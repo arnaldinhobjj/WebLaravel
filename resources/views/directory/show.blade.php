@@ -49,6 +49,48 @@
         </div>
     </div>
 
+    @if ($training !== null)
+        <h3 class="sub-title" id="training">Training</h3>
+        @if ($training->isEmpty())
+            <p class="muted">No training recorded.</p>
+        @else
+            <div class="card table-scroll">
+                <table class="access-table">
+                    <thead><tr><th>Course</th><th>Completed</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach ($training as $record)
+                            <tr>
+                                <td>{{ $record->course->name }}</td>
+                                <td>{{ $record->completed_on->format('j M Y') }}</td>
+                                <td>@include('training._cell')</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            @if ($trainingHistory->count() > $training->count() || $me->can('training.delete'))
+                <details class="training-history">
+                    <summary class="link-btn">All records ({{ $trainingHistory->count() }})</summary>
+                    <ul class="time-entries">
+                        @foreach ($trainingHistory as $record)
+                            <li>
+                                <strong>{{ $record->course->name }}</strong>
+                                <span>{{ $record->completed_on->format('j M Y') }}{{ $record->note ? ' · '.$record->note : '' }}</span>
+                                @can('training.delete')
+                                    <form method="POST" action="{{ route('training.records.destroy', $record) }}" data-confirm="Remove this training record?">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="link-btn danger small">Remove</button>
+                                    </form>
+                                @endcan
+                            </li>
+                        @endforeach
+                    </ul>
+                </details>
+            @endif
+        @endif
+    @endif
+
     @if ($colleagues->isNotEmpty())
         <h3 class="sub-title">Also in {{ $person->department->name }}</h3>
         <ul class="directory-grid">

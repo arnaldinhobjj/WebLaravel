@@ -19,6 +19,7 @@ use App\Http\Controllers\EmailTemplateController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
@@ -33,6 +34,7 @@ use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketDuplicateController;
 use App\Http\Controllers\TicketFollowController;
 use App\Http\Controllers\TicketTimeEntryController;
+use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\VisitorController;
 use App\Http\Middleware\EnsureCurrentUser;
 use App\Models\Folder;
@@ -204,6 +206,26 @@ Route::middleware('auth')->group(function () {
         Route::get('/{shift}/edit', [ShiftController::class, 'edit'])->whereNumber('shift')->middleware('can:shifts.edit')->name('edit');
         Route::put('/{shift}', [ShiftController::class, 'update'])->whereNumber('shift')->middleware('can:shifts.edit')->name('update');
         Route::delete('/{shift}', [ShiftController::class, 'destroy'])->whereNumber('shift')->middleware('can:shifts.delete')->name('destroy');
+    });
+
+    // Incidents: report one, follow your reports; investigators see and close them all.
+    Route::prefix('incidents')->name('incidents.')->middleware('can:incidents.view')->controller(IncidentController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/report', 'create')->middleware('can:incidents.create')->name('create');
+        Route::post('/', 'store')->middleware('can:incidents.create')->name('store');
+        Route::get('/{incident}', 'show')->whereNumber('incident')->name('show');
+        Route::patch('/{incident}', 'update')->whereNumber('incident')->middleware('can:incidents.edit')->name('update');
+        Route::post('/{incident}/notes', 'storeNote')->whereNumber('incident')->name('notes.store');
+    });
+
+    // Training: courses, who completed them and which certificates run out.
+    Route::prefix('training')->name('training.')->middleware('can:training.view')->controller(TrainingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/courses', 'storeCourse')->middleware('can:training.edit')->name('courses.store');
+        Route::put('/courses/{course}', 'updateCourse')->whereNumber('course')->middleware('can:training.edit')->name('courses.update');
+        Route::delete('/courses/{course}', 'destroyCourse')->whereNumber('course')->middleware('can:training.delete')->name('courses.destroy');
+        Route::post('/records', 'storeRecord')->middleware('can:training.create')->name('records.store');
+        Route::delete('/records/{record}', 'destroyRecord')->whereNumber('record')->middleware('can:training.delete')->name('records.destroy');
     });
 
     // Calendar: due tickets, expected visitors and your shifts, a month at a time.

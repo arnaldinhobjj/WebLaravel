@@ -7,10 +7,13 @@ use App\Enums\DashboardWidgetType;
 use App\Enums\WidgetScope;
 use App\Models\Dashboard;
 use App\Models\Department;
+use App\Models\Incident;
 use App\Models\Material;
 use App\Models\Shift;
 use App\Models\Tag;
 use App\Models\Ticket;
+use App\Models\TrainingCourse;
+use App\Models\TrainingRecord;
 use App\Models\User;
 use App\Models\Visitor;
 use App\Services\Workflows\Workflow;
@@ -94,6 +97,8 @@ class DatabaseSeeder extends Seeder
         $this->seedMaterials();
         $this->seedVisitors($people);
         $this->seedShifts($people);
+        $this->seedTraining($people);
+        $this->seedIncidents($people);
 
         $parser = app(WorkflowParser::class);
         foreach ([self::URGENT_ACTION, self::CAMERA_ACTION, self::WAITING_ACTION] as $yaml) {
@@ -221,6 +226,62 @@ class DatabaseSeeder extends Seeder
         }
 
         $people['Alex Morgan']->tags()->syncWithoutDetaching([$administrator->id]);
+    }
+
+    /**
+     * An open near miss, one being investigated and a closed injury.
+     */
+    private function seedIncidents($people): void
+    {
+        Incident::create([
+            'title' => 'Pallet slipped off the top rack in aisle 4', 'type' => 'near_miss', 'severity' => 'medium', 'location' => 'Warehouse B, aisle 4',
+            'occurred_at' => now()->subHours(3), 'description' => "A pallet of filters slid off the top rack while the forklift was reversing. Nobody was in the aisle.\nThe area is taped off.",
+            'reported_by_id' => $people['Priya Natarajan']->id,
+        ]);
+
+        $gate = Incident::create([
+            'title' => 'North gate found unlocked overnight', 'type' => 'security', 'severity' => 'high', 'location' => 'North gate',
+            'occurred_at' => now()->subDays(2)->setTime(5, 40), 'description' => 'Found the north gate unlocked on the morning patrol. Camera 14 was offline, so no footage.',
+            'reported_by_id' => $people['Tom Achebe']->id,
+        ]);
+        $gate->applyChanges(['status' => 'investigating', 'owner_id' => $people['Derek Lamar']->id], $people['Derek Lamar']);
+        $gate->notes()->create(['user_id' => $people['Derek Lamar']->id, 'body' => 'Spoke to the night shift. The lock was checked at 22:00. Waiting for IT about the camera.']);
+
+        $cut = Incident::create([
+            'title' => 'Cut hand on a sheet metal edge', 'type' => 'injury', 'severity' => 'low', 'location' => 'Workshop',
+            'occurred_at' => now()->subDays(23)->setTime(14, 10), 'description' => 'Minor cut while handling sheet metal without gloves. First aid given on site.',
+            'reported_by_id' => $people['Helena Brandt']->id,
+        ]);
+        $cut->applyChanges(['owner_id' => $people['Alex Morgan']->id], $people['Alex Morgan']);
+        $cut->update(['outcome' => 'Cut-resistant gloves are now kept at the bench, and the toolbox talk covered handling sheet metal.']);
+        $cut->applyChanges(['status' => 'closed'], $people['Alex Morgan']);
+    }
+
+    /**
+     * Five courses with a mix of valid, running-out and expired certificates.
+     */
+    private function seedTraining($people): void
+    {
+        $courses = collect([
+            ['Site induction', null], ['First aid', 36], ['Fire warden', 12], ['Forklift', 60], ['Radiation safety', 12],
+        ])->mapWithKeys(fn (array $course): array => [$course[0] => TrainingCourse::create(['name' => $course[0], 'valid_for_months' => $course[1]])]);
+
+        $completed = [
+            ['Alex Morgan', 'Site induction', 400], ['Alex Morgan', 'First aid', 300], ['Alex Morgan', 'Fire warden', 350],
+            ['Derek Lamar', 'Site induction', 900], ['Derek Lamar', 'First aid', 1100],
+            ['Priya Natarajan', 'Site induction', 200], ['Priya Natarajan', 'Forklift', 500],
+            ['Tom Achebe', 'Site induction', 700], ['Tom Achebe', 'First aid', 100], ['Tom Achebe', 'Fire warden', 340],
+            ['Helena Brandt', 'Site induction', 600], ['Helena Brandt', 'Radiation safety', 380], ['Helena Brandt', 'First aid', 50],
+            ['Sam Okafor', 'Site induction', 150],
+        ];
+
+        foreach ($completed as [$person, $course, $daysAgo]) {
+            $completedOn = today()->subDays($daysAgo);
+            TrainingRecord::create([
+                'user_id' => $people[$person]->id, 'training_course_id' => $courses[$course]->id,
+                'completed_on' => $completedOn, 'expires_on' => $courses[$course]->expiryFor($completedOn),
+            ]);
+        }
     }
 
     /**
