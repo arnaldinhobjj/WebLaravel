@@ -12,9 +12,9 @@ class TableSources
     /** @var array<string, TableSource> */
     private array $sources = [];
 
-    public function __construct(TicketsTable $tickets, PeopleTable $people, FilesTable $files, ActionRunsTable $actionRuns)
+    public function __construct(TicketsTable $tickets, PeopleTable $people, FilesTable $files, ActionRunsTable $actionRuns, StockTable $stock, PurchaseOrdersTable $purchaseOrders, InvoicesTable $invoices)
     {
-        foreach ([$tickets, $people, $files, $actionRuns] as $source) {
+        foreach ([$tickets, $people, $files, $actionRuns, $stock, $purchaseOrders, $invoices] as $source) {
             $this->sources[$source->key()] = $source;
         }
     }

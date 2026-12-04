@@ -7,6 +7,7 @@ use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Models\WorkOrder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -77,5 +78,32 @@ class StockTest extends TestCase
         $this->assertModelMissing($bolt);
         $this->delete(route('stock.warehouses.destroy', $main))->assertRedirect(route('stock.warehouses.index'));
         $this->assertModelMissing($main);
+    }
+
+    public function test_parts_taken_for_a_work_order_come_out_of_stock_and_can_be_returned(): void
+    {
+        $technician = User::factory()->withPermissions('work_orders.view', 'stock.view')->create();
+        $order = WorkOrder::factory()->create(['title' => 'Fix the dock door', 'status' => 'in_progress', 'assignee_id' => $technician->id]);
+        $main = Warehouse::factory()->create(['name' => 'Main store', 'code' => 'MAIN']);
+        $bolt = StockItem::factory()->create(['name' => 'Anchor bolt', 'unit' => 'each', 'unit_price_cents' => 45]);
+        $bolt->record('in', $main->id, 10, null, null, null);
+
+        $this->actingAs($technician)->post(route('work-orders.parts.take', $order), ['stock_item_id' => $bolt->id, 'warehouse_id' => $main->id, 'quantity' => 11])
+            ->assertSessionHasErrors(['quantity' => 'There are only 10 each in Main store.']);
+        $this->post(route('work-orders.parts.take', $order), ['stock_item_id' => $bolt->id, 'warehouse_id' => $main->id, 'quantity' => 6])
+            ->assertSessionHas('status', 'Took 6 each of Anchor bolt.');
+        $this->post(route('work-orders.parts.return', $order), ['stock_item_id' => $bolt->id, 'warehouse_id' => $main->id, 'quantity' => 7])
+            ->assertSessionHasErrors(['return' => 'Only 6 each of Anchor bolt were taken for this job.']);
+        $this->post(route('work-orders.parts.return', $order), ['stock_item_id' => $bolt->id, 'warehouse_id' => $main->id, 'quantity' => 2]);
+
+        $this->assertSame(6, $bolt->onHand());
+        $this->assertSame([['item' => $bolt->id, 'quantity' => 4, 'cost_cents' => 180]], array_map(fn (array $part): array => ['item' => $part['item']->id, 'quantity' => $part['quantity'], 'cost_cents' => $part['cost_cents']], $order->partsUsed()));
+        $this->get(route('work-orders.show', $order))->assertSee('Parts used')->assertSee('£1.80')->assertSee('took 6 each of Anchor bolt from Main store');
+        $this->get(route('stock.show', $bolt))->assertSee('Work order #'.$order->id.': Fix the dock door')->assertSee(route('work-orders.show', $order));
+
+        $bystander = User::factory()->withPermissions('work_orders.view', 'stock.view')->create();
+        $this->actingAs($bystander)->post(route('work-orders.parts.take', $order), ['stock_item_id' => $bolt->id, 'warehouse_id' => $main->id, 'quantity' => 1])->assertForbidden();
+        $order->update(['status' => 'done']);
+        $this->actingAs($technician)->post(route('work-orders.parts.take', $order), ['stock_item_id' => $bolt->id, 'warehouse_id' => $main->id, 'quantity' => 1])->assertForbidden();
     }
 }

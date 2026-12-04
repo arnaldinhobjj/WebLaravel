@@ -222,6 +222,12 @@ class DatabaseSeeder extends Seeder
         $mine->user_id = $alex->id;
         $mine->save();
         $mine->addRecommendedWidgets();
+        $mine->addWidget(DashboardWidgetType::Table, WidgetScope::Everyone, null, [
+            'source' => 'purchase_orders', 'columns' => ['number', 'title', 'requester', 'total'], 'filters' => ['tab' => 'approve'], 'limit' => 5,
+        ])->update(['title' => 'Orders to approve']);
+        $mine->addWidget(DashboardWidgetType::Table, WidgetScope::Everyone, null, [
+            'source' => 'stock', 'columns' => ['name', 'on_hand', 'min_level'], 'filters' => ['level' => 'low'], 'limit' => 5,
+        ])->update(['title' => 'Low stock']);
 
         $alex->forceFill(['default_dashboard_id' => $mine->id])->save();
     }
@@ -573,6 +579,7 @@ class DatabaseSeeder extends Seeder
         Warehouse::create(['name' => 'Maintenance van', 'code' => 'VAN1']);
 
         $supplier = fn (string $name): ?int => Supplier::where('name', $name)->value('id');
+        $doorCloser = WorkOrder::where('title', 'Replace the door closer on the north entrance')->firstOrFail();
         $items = [
             ['BOLT-M12', 'M12 anchor bolt', 'each', 100, 200, 'Nordic Fixings', 45, [[$main, 160]]],
             ['TIE-300', 'Cable ties, 300 mm', 'pack', 10, 20, 'Nordic Fixings', 350, [[$main, 3], [$plant, 1]]],
@@ -588,7 +595,7 @@ class DatabaseSeeder extends Seeder
             ]);
             foreach ($levels as [$warehouse, $quantity]) {
                 $item->record('in', $warehouse->id, $quantity + 5, null, 'Opening stock', $people['Priya Natarajan']);
-                $item->record('out', $warehouse->id, 5, null, 'Work order: Replace the door closer on the north entrance', $people['Tom Achebe']);
+                $item->record('out', $warehouse->id, 5, null, "Work order #{$doorCloser->id}: {$doorCloser->title}", $people['Tom Achebe'], $doorCloser->id);
             }
         }
     }

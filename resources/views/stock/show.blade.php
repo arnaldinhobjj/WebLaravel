@@ -58,7 +58,13 @@
                                     <td class="nowrap">{{ $movement->created_at->format('j M Y, H:i') }}</td>
                                     <td>{{ $movement->summary() }}</td>
                                     <td class="num nowrap">{{ $movement->kind === 'move' ? '↔' : ($movement->change > 0 ? '+'.$movement->change : ($movement->change < 0 ? '−'.abs($movement->change) : '0')) }}</td>
-                                    <td>{{ $movement->reason ?? '—' }}</td>
+                                    <td>
+                                        @if ($movement->workOrder && $canSeeWorkOrders)
+                                            <a href="{{ route('work-orders.show', $movement->workOrder) }}">{{ $movement->reason }}</a>
+                                        @else
+                                            {{ $movement->reason ?? '—' }}
+                                        @endif
+                                    </td>
                                     <td class="nowrap">{{ $movement->user?->name ?? '—' }}</td>
                                 </tr>
                             @endforeach

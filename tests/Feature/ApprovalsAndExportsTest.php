@@ -2,10 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Enums\DashboardWidgetType;
+use App\Enums\WidgetScope;
+use App\Models\Dashboard;
 use App\Models\Invoice;
 use App\Models\PurchaseOrder;
+use App\Models\StockItem;
 use App\Models\Tag;
 use App\Models\User;
+use App\Models\Warehouse;
+use App\Services\DashboardTables\TableSources;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -46,5 +52,35 @@ class ApprovalsAndExportsTest extends TestCase
 
         Tag::everyone()->update(['permissions' => []]);
         $this->actingAs(User::factory()->create())->get(route('reports.exports'))->assertForbidden();
+    }
+
+    public function test_dashboard_tables_show_stock_orders_and_invoices_waiting_for_me(): void
+    {
+        $this->travelTo('2026-12-04 10:00:00');
+        $me = User::factory()->withPermissions('dashboards.view', 'stock.view', 'purchase_orders.view', 'purchase_orders.approve', 'invoices.view', 'invoices.approve')->create();
+        $dashboard = Dashboard::factory()->for($me, 'owner')->create();
+        $tables = app(TableSources::class);
+        foreach (['stock', 'purchase_orders', 'invoices'] as $source) {
+            $dashboard->addWidget(DashboardWidgetType::Table, WidgetScope::Everyone, null, $tables->find($source)->defaultSettings($me));
+        }
+
+        $main = Warehouse::factory()->create();
+        StockItem::factory()->create(['name' => 'Cable ties', 'min_level' => 10])->record('in', $main->id, 3, null, null, null);
+        StockItem::factory()->create(['name' => 'Plenty of bolts', 'min_level' => 1])->record('in', $main->id, 30, null, null, null);
+        PurchaseOrder::factory()->submitted()->create(['title' => 'Radio batteries']);
+        PurchaseOrder::factory()->submitted()->create(['title' => 'My own order', 'requested_by_id' => $me->id]);
+        Invoice::factory()->create(['number' => 'NF-7741']);
+        Invoice::factory()->create(['number' => 'MINE-1', 'logged_by_id' => $me->id]);
+
+        $this->actingAs($me)->get(route('dashboards.show', $dashboard))->assertOk()
+            ->assertSee('Cable ties')->assertDontSee('Plenty of bolts')
+            ->assertSee('Radio batteries')->assertDontSee('My own order')
+            ->assertSee('NF-7741')->assertDontSee('MINE-1');
+
+        // Shared with someone who can't approve, the approval filters aren't theirs to use.
+        $viewer = User::factory()->withPermissions('stock.view', 'invoices.view')->create();
+        $this->assertSame(['denied' => 'This table uses a filter that isn’t available to you.'], $tables->find('invoices')->table($viewer, $tables->find('invoices')->defaultSettings($me)));
+        $this->assertArrayNotHasKey('for_me', $tables->find('invoices')->filters($viewer)['tab']['options']);
+        $this->assertFalse($tables->find('purchase_orders')->isAvailableTo($viewer));
     }
 }

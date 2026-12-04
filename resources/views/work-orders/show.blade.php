@@ -74,6 +74,84 @@
                 </ul>
             @endif
 
+            @if ($parts !== null && ($parts !== [] || $canTakeParts))
+                @php $partsCost = array_sum(array_map(fn ($part) => $part['cost_cents'] ?? 0, $parts)); @endphp
+                <h3 class="sub-title" id="parts">Parts used @if ($partsCost > 0) <span class="muted small">{{ \App\Models\PurchaseOrder::money($partsCost) }}</span> @endif</h3>
+                <div class="card">
+                    @if ($parts === [])
+                        <p class="muted">No parts taken from stock yet.</p>
+                    @else
+                        <div class="table-scroll">
+                            <table class="access-table">
+                                <thead><tr><th>Part</th><th class="num">Used</th><th class="num">Cost</th>@if ($canWork)<th></th>@endif</tr></thead>
+                                <tbody>
+                                    @foreach ($parts as $part)
+                                        <tr>
+                                            <td><a href="{{ route('stock.show', $part['item']) }}">{{ $part['item']->name }}</a> <span class="muted small">{{ $part['item']->sku }}</span></td>
+                                            <td class="num nowrap">{{ $part['quantity'] }} <span class="muted small">{{ $part['item']->unit }}</span></td>
+                                            <td class="num nowrap">{{ $part['cost_cents'] === null ? '—' : \App\Models\PurchaseOrder::money($part['cost_cents']) }}</td>
+                                            @if ($canWork)
+                                                <td>
+                                                    <details class="inline-edit">
+                                                        <summary class="link-btn">Return</summary>
+                                                        <form method="POST" action="{{ route('work-orders.parts.return', $order) }}">
+                                                            @csrf
+                                                            <input type="hidden" name="stock_item_id" value="{{ $part['item']->id }}">
+                                                            <label class="field"><span>How many</span><input type="number" name="quantity" min="1" max="{{ $part['quantity'] }}" value="{{ $part['quantity'] }}" required></label>
+                                                            <label class="field">
+                                                                <span>To</span>
+                                                                <select name="warehouse_id">
+                                                                    @foreach ($warehouses as $warehouse)
+                                                                        <option value="{{ $warehouse->id }}" @selected($warehouse->id === $part['warehouse_id'])>{{ $warehouse->name }}</option>
+                                                                    @endforeach
+                                                                </select>
+                                                            </label>
+                                                            <button type="submit" class="btn">Return to stock</button>
+                                                        </form>
+                                                    </details>
+                                                </td>
+                                            @endif
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                    @error('return') <p class="field-error">{{ $message }}</p> @enderror
+                    @if ($canTakeParts)
+                        @if ($stockItems->isEmpty())
+                            <p class="muted small">Nothing is in stock to take.</p>
+                        @else
+                            <form method="POST" action="{{ route('work-orders.parts.take', $order) }}" class="parts-form">
+                                @csrf
+                                <label class="field">
+                                    <span>Part</span>
+                                    <select name="stock_item_id" required>
+                                        @foreach ($stockItems as $stockItem)
+                                            <option value="{{ $stockItem->id }}" @selected((string) old('stock_item_id') === (string) $stockItem->id)>{{ $stockItem->name }} ({{ (int) $stockItem->on_hand }} {{ $stockItem->unit }})</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+                                <label class="field">
+                                    <span>From</span>
+                                    <select name="warehouse_id">
+                                        @foreach ($warehouses as $warehouse)
+                                            <option value="{{ $warehouse->id }}" @selected((string) old('warehouse_id') === (string) $warehouse->id)>{{ $warehouse->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+                                <label class="field parts-quantity">
+                                    <span>How many</span>
+                                    <input type="number" name="quantity" min="1" max="1000000" required value="{{ old('quantity', 1) }}">
+                                </label>
+                                <button type="submit" class="btn"><x-icon name="minus" :size="14" /> Take from stock</button>
+                            </form>
+                            @error('quantity') <p class="field-error">{{ $message }}</p> @enderror
+                        @endif
+                    @endif
+                </div>
+            @endif
+
             <h3 class="sub-title" id="timeline">Timeline</h3>
             @if ($order->notes->isEmpty())
                 <p class="muted">Nothing yet.</p>

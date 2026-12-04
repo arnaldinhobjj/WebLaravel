@@ -110,6 +110,44 @@ class WorkOrder extends Model
     }
 
     /**
+     * Parts taken out of stock for this job, and any returned.
+     *
+     * @return HasMany<StockMovement, $this>
+     */
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class)->orderBy('id');
+    }
+
+    /**
+     * The parts used, net of returns, one row per item: how many, what they
+     * cost at the item's price, and the warehouse they last came from.
+     *
+     * @return list<array{item: StockItem, quantity: int, cost_cents: int|null, warehouse_id: int}>
+     */
+    public function partsUsed(): array
+    {
+        $rows = [];
+        foreach ($this->stockMovements()->with('item')->get() as $movement) {
+            if ($movement->item === null) {
+                continue;
+            }
+            $row = $rows[$movement->stock_item_id] ?? ['item' => $movement->item, 'quantity' => 0, 'cost_cents' => null, 'warehouse_id' => $movement->warehouse_id];
+            $row['quantity'] -= $movement->change;
+            if ($movement->kind === 'out') {
+                $row['warehouse_id'] = $movement->warehouse_id;
+            }
+            $rows[$movement->stock_item_id] = $row;
+        }
+
+        return array_values(array_map(function (array $row): array {
+            $row['cost_cents'] = $row['item']->unit_price_cents === null ? null : $row['item']->unit_price_cents * $row['quantity'];
+
+            return $row;
+        }, array_filter($rows, fn (array $row): bool => $row['quantity'] > 0)));
+    }
+
+    /**
      * @return HasMany<WorkOrderNote, $this>
      */
     public function notes(): HasMany

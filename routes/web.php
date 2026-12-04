@@ -269,6 +269,8 @@ Route::middleware('auth')->group(function () {
             Route::post('/items', 'storeItem')->name('items.store');
             Route::patch('/items/{item}', 'toggleItem')->whereNumber('item')->name('items.toggle');
             Route::post('/notes', 'storeNote')->name('notes.store');
+            Route::post('/parts', 'takeParts')->name('parts.take');
+            Route::post('/parts/return', 'returnParts')->name('parts.return');
         });
     });
 

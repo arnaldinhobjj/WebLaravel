@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Building;
 use App\Models\Incident;
 use App\Models\MaintenanceTask;
+use App\Models\StockItem;
 use App\Models\User;
+use App\Models\Warehouse;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderItem;
 use App\Support\CurrentUser;
@@ -120,6 +122,10 @@ class WorkOrderController extends Controller
             'canWork' => $canWork,
             'canNote' => $canWork || $order->requested_by_id === $me->id,
             'incidentVisible' => $order->incident !== null && $me->can('incidents.view') && $order->incident->isVisibleTo($me),
+            'parts' => $me->can('stock.view') ? $order->partsUsed() : null,
+            'canTakeParts' => $canWork && $me->can('stock.view') && $order->isActive(),
+            'stockItems' => $canWork && $me->can('stock.view') && $order->isActive() ? StockItem::withOnHand()->orderBy('name')->get(['id', 'name', 'sku', 'unit'])->filter(fn (StockItem $item): bool => (int) $item->on_hand > 0)->values() : collect(),
+            'warehouses' => $me->can('stock.view') ? Warehouse::orderBy('name')->get(['id', 'name', 'code']) : collect(),
         ]);
     }
 
@@ -199,6 +205,53 @@ class WorkOrderController extends Controller
         $order->touch();
 
         return redirect()->to(route('work-orders.show', $order).'#timeline')->with('status', 'Note added.');
+    }
+
+    /**
+     * Takes parts out of a warehouse for this job, noted on its timeline.
+     */
+    public function takeParts(Request $request, WorkOrder $order): RedirectResponse
+    {
+        $me = CurrentUser::get();
+        abort_unless($order->canBeWorkedBy($me) && $me->can('stock.view') && $order->isActive(), 403);
+
+        $data = $request->validate([
+            'stock_item_id' => ['required', 'integer', Rule::exists(StockItem::class, 'id')],
+            'warehouse_id' => ['required', 'integer', Rule::exists(Warehouse::class, 'id')],
+            'quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
+        ]);
+
+        $item = StockItem::findOrFail($data['stock_item_id']);
+        $movement = $item->record('out', (int) $data['warehouse_id'], (int) $data['quantity'], null, "Work order #{$order->id}: {$order->title}", $me, $order->id);
+        $order->notes()->create(['user_id' => $me->id, 'change' => str("took {$movement->quantity} {$item->unit} of {$item->name} from {$movement->warehouse->name}")->limit(250)->value()]);
+
+        return redirect()->to(route('work-orders.show', $order).'#parts')->with('status', "Took {$movement->quantity} {$item->unit} of {$item->name}.");
+    }
+
+    /**
+     * Puts unused parts back into a warehouse.
+     */
+    public function returnParts(Request $request, WorkOrder $order): RedirectResponse
+    {
+        $me = CurrentUser::get();
+        abort_unless($order->canBeWorkedBy($me) && $me->can('stock.view'), 403);
+
+        $data = $request->validate([
+            'stock_item_id' => ['required', 'integer'],
+            'warehouse_id' => ['required', 'integer', Rule::exists(Warehouse::class, 'id')],
+            'quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
+        ]);
+
+        $used = collect($order->partsUsed())->firstWhere('item.id', (int) $data['stock_item_id']);
+        abort_if($used === null, 404);
+        if ($data['quantity'] > $used['quantity']) {
+            return back()->withErrors(['return' => "Only {$used['quantity']} {$used['item']->unit} of {$used['item']->name} were taken for this job."]);
+        }
+
+        $movement = $used['item']->record('in', (int) $data['warehouse_id'], (int) $data['quantity'], null, "Returned from work order #{$order->id}", $me, $order->id);
+        $order->notes()->create(['user_id' => $me->id, 'change' => str("returned {$movement->quantity} {$used['item']->unit} of {$used['item']->name} to {$movement->warehouse->name}")->limit(250)->value()]);
+
+        return redirect()->to(route('work-orders.show', $order).'#parts')->with('status', "Returned {$movement->quantity} {$used['item']->unit} of {$used['item']->name}.");
     }
 
     public function destroy(WorkOrder $order): RedirectResponse
