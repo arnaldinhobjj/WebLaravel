@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\ActionRunController;
+use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\AiController;
 use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
@@ -21,6 +22,7 @@ use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\LoginController;
+use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
 use App\Http\Controllers\PersonController;
@@ -207,6 +209,23 @@ Route::middleware('auth')->group(function () {
         Route::put('/{shift}', [ShiftController::class, 'update'])->whereNumber('shift')->middleware('can:shifts.edit')->name('update');
         Route::delete('/{shift}', [ShiftController::class, 'destroy'])->whereNumber('shift')->middleware('can:shifts.delete')->name('destroy');
     });
+
+    // Maintenance: recurring tasks, marking them done, planning them.
+    Route::prefix('maintenance')->name('maintenance.')->middleware('can:maintenance.view')->controller(MaintenanceController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:maintenance.create')->name('create');
+        Route::post('/', 'store')->middleware('can:maintenance.create')->name('store');
+        Route::prefix('{task}')->whereNumber('task')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:maintenance.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:maintenance.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:maintenance.delete')->name('destroy');
+            Route::post('/done', 'markDone')->name('done');
+        });
+    });
+
+    // Activity: what happened recently across Fort Vale, as far as you may see it.
+    Route::get('/activity', [ActivityController::class, 'index'])->name('activity.index');
 
     // Incidents: report one, follow your reports; investigators see and close them all.
     Route::prefix('incidents')->name('incidents.')->middleware('can:incidents.view')->controller(IncidentController::class)->group(function () {

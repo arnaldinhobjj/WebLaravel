@@ -42,6 +42,7 @@ class PagePermissions
         'directory' => ['label' => 'People directory', 'abilities' => ['view']],
         'shifts' => ['label' => 'Shifts', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'training' => ['label' => 'Training', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'maintenance' => ['label' => 'Maintenance', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'incidents' => [
             'label' => 'Incidents',
             'abilities' => ['view', 'create', 'edit'],
@@ -80,6 +81,7 @@ class PagePermissions
         'shifts.view',
         'training.view',
         'incidents.view', 'incidents.create',
+        'maintenance.view',
         'my_files.view', 'my_files.create', 'my_files.edit', 'my_files.delete',
         'ai.chat', 'ai.web',
     ];

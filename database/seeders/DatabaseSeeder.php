@@ -8,6 +8,7 @@ use App\Enums\WidgetScope;
 use App\Models\Dashboard;
 use App\Models\Department;
 use App\Models\Incident;
+use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Shift;
 use App\Models\Tag;
@@ -99,6 +100,7 @@ class DatabaseSeeder extends Seeder
         $this->seedShifts($people);
         $this->seedTraining($people);
         $this->seedIncidents($people);
+        $this->seedMaintenance($people);
 
         $parser = app(WorkflowParser::class);
         foreach ([self::URGENT_ACTION, self::CAMERA_ACTION, self::WAITING_ACTION] as $yaml) {
@@ -226,6 +228,28 @@ class DatabaseSeeder extends Seeder
         }
 
         $people['Alex Morgan']->tags()->syncWithoutDetaching([$administrator->id]);
+    }
+
+    /**
+     * A handful of recurring tasks: one overdue, one due today, the rest later.
+     */
+    private function seedMaintenance($people): void
+    {
+        $tasks = [
+            ['Test the fire alarm', 'Building C', 7, -1, 'Tom Achebe', 'Press the test button at panel C1 and check every sounder on floors 1–3.'],
+            ['Check emergency lighting', 'All buildings', 30, 0, 'Tom Achebe', null],
+            ['Service generator 2', 'Power house', 182, 40, 'Sam Okafor', 'Oil and filter change; log the run hours.'],
+            ['Inspect forklift chains', 'Warehouse B', 30, 5, 'Priya Natarajan', null],
+            ['Calibrate dosimeters', 'Radiation lab', 365, 120, 'Helena Brandt', null],
+        ];
+
+        foreach ($tasks as [$name, $asset, $every, $dueInDays, $assignee, $instructions]) {
+            $task = MaintenanceTask::create([
+                'name' => $name, 'asset' => $asset, 'every_days' => $every, 'next_due_on' => today()->addDays($dueInDays - $every),
+                'assignee_id' => $people[$assignee]->id, 'instructions' => $instructions,
+            ]);
+            $task->markDone(today()->addDays($dueInDays - $every), $people[$assignee], null);
+        }
     }
 
     /**

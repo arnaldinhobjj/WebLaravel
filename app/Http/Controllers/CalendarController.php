@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MaintenanceTask;
 use App\Models\Shift;
 use App\Models\Ticket;
 use App\Models\TrainingRecord;
@@ -68,6 +69,16 @@ class CalendarController extends Controller
                 ]));
         }
 
+        if ($me->can('maintenance.view')) {
+            MaintenanceTask::where('assignee_id', $me->id)
+                ->whereBetween('next_due_on', [$gridStart, $gridEnd])
+                ->get()
+                ->each(fn (MaintenanceTask $task) => $add($task->next_due_on, [
+                    'kind' => 'maintenance', 'label' => $task->name, 'detail' => null,
+                    'url' => route('maintenance.show', $task), 'sort' => '2',
+                ]));
+        }
+
         if ($me->can('training.view')) {
             TrainingController::latestRecords([$me->id])
                 ->filter(fn (TrainingRecord $record): bool => $record->expires_on !== null && $record->expires_on->between($gridStart, $gridEnd))
@@ -95,6 +106,7 @@ class CalendarController extends Controller
                 'shift' => $me->can('shifts.view') ? 'My shifts' : null,
                 'visitor' => $me->can('visitors.view') ? 'Visitors' : null,
                 'ticket' => $me->can('tickets.view') ? 'Tickets due' : null,
+                'maintenance' => $me->can('maintenance.view') ? 'My maintenance' : null,
                 'training' => $me->can('training.view') ? 'My training running out' : null,
             ]),
         ]);

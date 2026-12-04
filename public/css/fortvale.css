@@ -2012,6 +2012,7 @@ a.ai-task-main:hover .ai-task-title { text-decoration: underline; }
 .cal-visitor { border-left-color: #1f8a5b; }
 .cal-ticket { border-left-color: var(--warning); }
 .cal-training { border-left-color: #8a4fd8; }
+.cal-maintenance { border-left-color: var(--danger); }
 .cal-more summary { cursor: pointer; font-size: 12px; color: var(--accent); padding: 0 4px; }
 .cal-more .cal-entry { margin-top: 3px; }
 .cal-legend { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; font-size: 13px; }
@@ -2020,6 +2021,7 @@ a.ai-task-main:hover .ai-task-title { text-decoration: underline; }
 .cal-legend.cal-visitor::before { background: #1f8a5b; }
 .cal-legend.cal-ticket::before { background: var(--warning); }
 .cal-legend.cal-training::before { background: #8a4fd8; }
+.cal-legend.cal-maintenance::before { background: var(--danger); }
 @media (max-width: 700px) {
     .cal-head { display: none; }
     .cal-row { grid-template-columns: 1fr; }
@@ -2062,3 +2064,19 @@ a.pill { text-decoration: none; }
 .incident-outcome { margin-top: 14px; }
 .incident-outcome .sub-title { margin-top: 0; }
 .nowrap { white-space: nowrap; }
+.text-danger { color: var(--danger); }
+
+/* ---------- Activity feed ---------- */
+
+.activity-feed { list-style: none; margin: 0; padding: 4px 16px; }
+.activity-feed li { display: grid; grid-template-columns: 10px 44px minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.activity-feed li:last-child { border-bottom: 0; }
+.activity-feed time { font-variant-numeric: tabular-nums; font-size: 13px; }
+.activity-text { overflow-wrap: anywhere; }
+.activity-text a { color: var(--accent); }
+.activity-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
+.activity-tickets { background: var(--warning); }
+.activity-incidents { background: var(--danger); }
+.activity-visitors { background: #1f8a5b; }
+.activity-training { background: #8a4fd8; }
+.activity-maintenance { background: var(--accent); }
