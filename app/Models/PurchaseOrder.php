@@ -225,6 +225,15 @@ class PurchaseOrder extends Model
     }
 
     /**
+     * Whether stock lines still have units to book into a warehouse. Such an
+     * order is received through goods receiving, not by marking it received.
+     */
+    public function hasStockToBookIn(): bool
+    {
+        return $this->lines()->whereNotNull('stock_item_id')->whereColumn('received_quantity', '<', 'quantity')->exists();
+    }
+
+    /**
      * Makes the move, stamps when it happened and logs it on the timeline,
      * with the note (such as why it was rejected) when there is one.
      */

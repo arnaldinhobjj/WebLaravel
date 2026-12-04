@@ -24,6 +24,7 @@ class LeaveTest extends TestCase
         $this->assertSame([5, 'pending'], [LeaveRequest::latest('id')->first()->days, LeaveRequest::latest('id')->first()->status]);
 
         $this->post(route('leave.store'), ['type' => 'annual', 'starts_on' => '2026-12-17', 'ends_on' => '2026-12-17'])->assertSessionHasErrors(['starts_on' => 'You already asked for Mon 14 – Fri 18 Dec 2026.']);
+        $this->post(route('leave.store'), ['type' => 'annual', 'starts_on' => '2026-12-11', 'ends_on' => '2026-12-14'])->assertSessionHasErrors(['starts_on' => 'You already asked for Mon 14 – Fri 18 Dec 2026.']);
         $this->post(route('leave.store'), ['type' => 'annual', 'starts_on' => '2026-12-19', 'ends_on' => '2026-12-20'])->assertSessionHasErrors(['starts_on' => 'Those days are a weekend.']);
         $this->post(route('leave.store'), ['type' => 'annual', 'starts_on' => '2026-12-01', 'ends_on' => '2026-12-01'])->assertSessionHasErrors('starts_on');
         $this->post(route('leave.store'), ['type' => 'sick', 'starts_on' => '2026-12-01', 'ends_on' => '2026-12-01'])->assertSessionHasNoErrors();
@@ -31,6 +32,11 @@ class LeaveTest extends TestCase
 
         $this->get(route('leave.index'))->assertSee('23 of 25 days')->assertSee('Mon 14 – Fri 18 Dec 2026')->assertDontSee('To approve');
         $this->get(route('approvals.index'))->assertForbidden();
+
+        // Over New Year, each year's working days count towards that year.
+        $this->post(route('leave.store'), ['type' => 'annual', 'starts_on' => '2026-12-24', 'ends_on' => '2027-01-05'])->assertSessionHasErrors(['ends_on' => 'That makes 29 of your 25 days for 2026.']);
+        $this->post(route('leave.store'), ['type' => 'annual', 'starts_on' => '2026-12-31', 'ends_on' => '2027-01-08'])->assertSessionHasNoErrors();
+        $this->assertSame([24, 6], [LeaveRequest::annualDaysTaken($tom, 2026), LeaveRequest::annualDaysTaken($tom, 2027)]);
     }
 
     public function test_someone_else_decides_and_approved_leave_shows_who_is_away(): void

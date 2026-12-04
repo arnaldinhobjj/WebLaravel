@@ -80,12 +80,17 @@ class LeaveController extends Controller
         $leave = DB::connection((new LeaveRequest)->getConnectionName())->transaction(function () use ($me, $data, $from, $to, $days): LeaveRequest {
             $me->newQuery()->whereKey($me->id)->lockForUpdate()->first();
             $overlap = LeaveRequest::where('user_id', $me->id)->whereIn('status', ['pending', 'approved'])
-                ->where('starts_on', '<=', $to->toDateString())->where('ends_on', '>=', $from->toDateString())->first();
+                ->where('starts_on', '<', $to->copy()->addDay()->toDateString())->where('ends_on', '>=', $from->toDateString())->first();
             if ($overlap !== null) {
                 throw ValidationException::withMessages(['starts_on' => "You already asked for {$overlap->period()}."]);
             }
-            if ($data['type'] === 'annual' && ($taken = LeaveRequest::annualDaysTaken($me, $from->year)) + $days > LeaveRequest::ANNUAL_ALLOWANCE) {
-                throw ValidationException::withMessages(['ends_on' => 'That makes '.($taken + $days).' of your '.LeaveRequest::ANNUAL_ALLOWANCE." days for {$from->year}."]);
+            if ($data['type'] === 'annual') {
+                foreach (range($from->year, $to->year) as $year) {
+                    $total = LeaveRequest::annualDaysTaken($me, $year) + LeaveRequest::workingDaysInYear($from, $to, $year);
+                    if ($total > LeaveRequest::ANNUAL_ALLOWANCE) {
+                        throw ValidationException::withMessages(['ends_on' => "That makes {$total} of your ".LeaveRequest::ANNUAL_ALLOWANCE." days for {$year}."]);
+                    }
+                }
             }
 
             return LeaveRequest::create($data + ['user_id' => $me->id, 'days' => $days, 'status' => 'pending']);

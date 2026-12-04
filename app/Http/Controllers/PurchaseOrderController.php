@@ -140,6 +140,9 @@ class PurchaseOrderController extends Controller
         if (in_array($move, ['submit', 'approve'], true) && ! $order->supplier->canBeOrderedFrom()) {
             throw ValidationException::withMessages(['note' => "{$order->supplier->name} is {$order->supplier->statusLabel()}, so it can’t be ordered from. Choose another supplier."]);
         }
+        if ($move === 'receive' && $order->hasStockToBookIn()) {
+            throw ValidationException::withMessages(['note' => 'Book the stock in with “Book in what arrived”, so it reaches the warehouse.']);
+        }
         if ($move === 'submit' && $order->lines()->doesntExist()) {
             throw ValidationException::withMessages(['note' => 'Add at least one line before submitting.']);
         }

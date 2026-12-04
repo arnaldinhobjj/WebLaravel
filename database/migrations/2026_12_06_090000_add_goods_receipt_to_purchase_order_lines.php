@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -28,6 +29,11 @@ return new class extends Migration
         Schema::connection($this->getConnection())->table('stock_movements', function (Blueprint $table) {
             $table->foreignId('purchase_order_id')->nullable()->after('work_order_id')->constrained('purchase_orders')->nullOnDelete();
         });
+
+        // Orders received before this counted everything as arrived.
+        DB::connection($this->getConnection())->table('purchase_order_lines')
+            ->whereIn('purchase_order_id', DB::connection($this->getConnection())->table('purchase_orders')->where('status', 'received')->select('id'))
+            ->update(['received_quantity' => DB::raw('quantity')]);
     }
 
     public function down(): void

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Mail\FortValeEmail;
 use App\Models\PurchaseOrder;
 use App\Models\SentEmail;
+use App\Models\Shipment;
 use App\Models\StockItem;
 use App\Models\Supplier;
 use App\Models\User;
@@ -171,5 +172,22 @@ class PurchaseOrderTest extends TestCase
             ->assertSessionHas('status', 'Booked in 15. Everything has arrived, so the order is received.');
         $this->assertSame([20, 'received'], [$ties->onHand(), $order->fresh()->status]);
         $this->get(route('purchase-orders.show', $order))->assertDontSee('Book in what arrived');
+    }
+
+    public function test_a_stock_order_is_only_received_by_booking_its_stock_in(): void
+    {
+        $ties = StockItem::factory()->create(['name' => 'Cable ties']);
+        $main = Warehouse::factory()->create();
+        $order = PurchaseOrder::factory()->create(['supplier_id' => $this->supplier->id, 'requested_by_id' => $this->requester->id, 'status' => 'approved']);
+        $order->replaceLines([['description' => 'Cable ties', 'stock_item_id' => $ties->id, 'quantity' => 20, 'unit_price_cents' => 350]]);
+        $shipment = Shipment::factory()->create(['direction' => 'inbound', 'purchase_order_id' => $order->id, 'supplier_id' => $this->supplier->id]);
+
+        $shipment->markArrived($this->requester);
+        $this->assertSame('approved', $order->fresh()->status);
+        $this->actingAs($this->requester)->get(route('purchase-orders.show', $order))->assertSee("noted shipment #{$shipment->id} arrived; book the stock in")->assertSee('Book in what arrived');
+        $this->post(route('purchase-orders.move', [$order, 'receive']))->assertSessionHasErrors('note');
+
+        $this->post(route('purchase-orders.receive', $order), ['received' => [$order->lines()->value('id') => 20], 'warehouse_id' => $main->id]);
+        $this->assertSame([20, 'received'], [$ties->onHand(), $order->fresh()->status]);
     }
 }

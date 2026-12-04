@@ -92,7 +92,7 @@ class LeaveRequest extends Model
      */
     public function scopeApprovedBetween(Builder $query, CarbonInterface $from, CarbonInterface $to): void
     {
-        $query->where('status', 'approved')->where('starts_on', '<=', $to->toDateString())->where('ends_on', '>=', $from->toDateString());
+        $query->where('status', 'approved')->where('starts_on', '<', $to->copy()->addDay()->toDateString())->where('ends_on', '>=', $from->toDateString());
     }
 
     /**
@@ -104,12 +104,31 @@ class LeaveRequest extends Model
     }
 
     /**
-     * Working days of annual leave the person has approved or waiting in a year.
+     * Working days of annual leave the person has approved or waiting that
+     * fall in a year. Leave over New Year counts towards each year it touches.
      */
     public static function annualDaysTaken(User $person, int $year, ?int $except = null): int
     {
+        $yearStart = CarbonImmutable::create($year)->startOfYear();
+
         return (int) self::where('user_id', $person->id)->where('type', 'annual')->whereIn('status', ['pending', 'approved'])
-            ->whereYear('starts_on', $year)->when($except !== null, fn (Builder $query) => $query->whereKeyNot($except))->sum('days');
+            ->where('starts_on', '<', $yearStart->addYear()->toDateString())->where('ends_on', '>=', $yearStart->toDateString())
+            ->when($except !== null, fn (Builder $query) => $query->whereKeyNot($except))
+            ->get(['starts_on', 'ends_on'])
+            ->sum(fn (LeaveRequest $leave): int => self::workingDaysInYear($leave->starts_on, $leave->ends_on, $year));
+    }
+
+    /**
+     * Monday to Friday between two dates that fall in the given year.
+     */
+    public static function workingDaysInYear(CarbonInterface $from, CarbonInterface $to, int $year): int
+    {
+        $yearStart = CarbonImmutable::create($year)->startOfYear();
+        $yearEnd = $yearStart->endOfYear()->startOfDay();
+        $start = CarbonImmutable::parse($from)->max($yearStart);
+        $end = CarbonImmutable::parse($to)->startOfDay()->min($yearEnd);
+
+        return $start->gt($end) ? 0 : self::workingDays($start, $end);
     }
 
     /**
