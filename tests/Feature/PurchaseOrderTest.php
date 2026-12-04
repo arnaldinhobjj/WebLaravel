@@ -34,16 +34,17 @@ class PurchaseOrderTest extends TestCase
 
     public function test_an_order_is_drafted_submitted_rejected_fixed_approved_and_received(): void
     {
-        $this->actingAs($this->requester)->post(route('purchase-orders.store'), [
+        $created = $this->actingAs($this->requester)->post(route('purchase-orders.store'), [
             'title' => 'Anchor bolts', 'supplier_id' => $this->supplier->id, 'needed_by' => '2026-12-10',
             'lines' => [
                 ['description' => 'Wedge anchor box', 'quantity' => 2, 'unit_price' => '1,250.50'],
                 ['description' => '', 'quantity' => '', 'unit_price' => ''],
                 ['description' => 'Base plate', 'quantity' => 3, 'unit_price' => '12.5'],
             ],
-        ])->assertSessionHas('status', 'Purchase order #1 saved as a draft. Submit it when it’s ready.');
+        ]);
 
         $order = PurchaseOrder::sole();
+        $created->assertSessionHas('status', "Purchase order #{$order->id} saved as a draft. Submit it when it’s ready.");
         $this->assertSame(['draft', 253850, 2], [$order->status, $order->total_cents, $order->lines()->count()]);
         $this->get(route('purchase-orders.show', $order))->assertSee('£2,538.50')->assertSee('Submit for approval')->assertDontSee('Your decision');
 
@@ -52,9 +53,9 @@ class PurchaseOrderTest extends TestCase
         $this->get(route('purchase-orders.show', $order))->assertSee('someone else has to approve it');
 
         $this->actingAs($this->approver)->post(route('purchase-orders.move', [$order, 'reject']))->assertSessionHasErrors('note');
-        $this->post(route('purchase-orders.move', [$order, 'reject']), ['note' => 'Get a second quote.'])->assertSessionHas('status', 'Rejected purchase order #1.');
+        $this->post(route('purchase-orders.move', [$order, 'reject']), ['note' => 'Get a second quote.'])->assertSessionHas('status', "Rejected purchase order #{$order->id}.");
         Mail::assertSent(FortValeEmail::class, fn (FortValeEmail $mail) => $mail->hasTo('alex@fortvale.test')
-            && $mail->emailSubject === 'Purchase order #1 rejected'
+            && $mail->emailSubject === "Purchase order #{$order->id} rejected"
             && str_contains($mail->text, 'Note: Get a second quote.')
             && str_contains($mail->text, 'Total: £2,538.50'));
         $this->assertSame('purchase', SentEmail::sole()->source);
@@ -69,7 +70,7 @@ class PurchaseOrderTest extends TestCase
         $this->post(route('purchase-orders.move', [$order, 'submit']));
 
         $this->requester->update(['email_preferences' => ['purchase_order_decided' => false]]);
-        $this->actingAs($this->approver)->post(route('purchase-orders.move', [$order, 'approve']))->assertSessionHas('status', 'Approved purchase order #1.');
+        $this->actingAs($this->approver)->post(route('purchase-orders.move', [$order, 'approve']))->assertSessionHas('status', "Approved purchase order #{$order->id}.");
         Mail::assertSentCount(1);
         $this->assertSame([$this->approver->id, 'approved'], [$order->fresh()->decided_by_id, $order->fresh()->status]);
         $this->post(route('purchase-orders.move', [$order, 'receive']))->assertForbidden();
