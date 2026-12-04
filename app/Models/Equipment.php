@@ -34,6 +34,13 @@ class Equipment extends Model
     /** @var array<string, string> */
     public const TABS = ['all' => 'All', 'mine' => 'With me', 'on_loan' => 'On loan', 'in_repair' => 'In repair', 'warranty' => 'Warranty ending', 'retired' => 'Retired'];
 
+    /**
+     * Years over which each category is written off, straight line to nothing.
+     *
+     * @var array<string, int>
+     */
+    public const USEFUL_LIFE_YEARS = ['tools' => 5, 'vehicles' => 6, 'it' => 3, 'safety' => 5, 'plant' => 10, 'other' => 5];
+
     /** Warranties ending within this many days are listed under "Warranty ending". */
     public const WARRANTY_WARNING_DAYS = 60;
 
@@ -204,5 +211,27 @@ class Equipment extends Model
     public function label(): string
     {
         return "{$this->asset_tag} {$this->name}";
+    }
+
+    public function usefulLifeYears(): int
+    {
+        return self::USEFUL_LIFE_YEARS[$this->category] ?? self::USEFUL_LIFE_YEARS['other'];
+    }
+
+    /**
+     * What it is worth on the books today: the cost written off in a straight
+     * line over its useful life from the day it was bought. Null when the
+     * cost or purchase date is not known.
+     */
+    public function bookValueCents(): ?int
+    {
+        if ($this->purchase_cost_cents === null || $this->purchased_on === null) {
+            return null;
+        }
+
+        $lifeDays = $this->purchased_on->diffInDays($this->purchased_on->copy()->addYears($this->usefulLifeYears()));
+        $usedDays = max(0, $this->purchased_on->diffInDays(today(), false));
+
+        return (int) round($this->purchase_cost_cents * max(0, 1 - $usedDays / $lifeDays));
     }
 }

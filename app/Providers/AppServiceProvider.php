@@ -54,6 +54,7 @@ class AppServiceProvider extends ServiceProvider
             $view->with([
                 'currentUser' => $me,
                 'openMentionCount' => count((new Workspace(session()->driver()))->openMentions()),
+                'unreadNotificationCount' => $me->unreadNotifications()->count(),
                 'navigation' => array_map(fn ($group) => $this->buildGroup($group, $badges), Workspace::NAVIGATION),
                 'footerNavigation' => $this->buildGroup(Workspace::FOOTER_NAVIGATION, $badges),
             ]);

@@ -9,6 +9,7 @@ use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\AssetReportController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BuildingController;
@@ -37,6 +38,7 @@ use App\Http\Controllers\LostItemController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\PurchaseOrderController;
@@ -438,6 +440,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/compliance/export', 'export')->name('compliance.export');
     });
 
+    // Reports: equipment by category and building, at cost and at book value.
+    Route::prefix('reports')->name('reports.')->middleware('can:reports.assets')->controller(AssetReportController::class)->group(function () {
+        Route::get('/assets', 'index')->name('assets');
+        Route::get('/assets/export', 'export')->name('assets.export');
+    });
+
     // Shipments: deliveries coming in and consignments going out.
     Route::prefix('shipments')->name('shipments.')->middleware('can:shipments.view')->controller(ShipmentController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -550,6 +558,13 @@ Route::middleware('auth')->group(function () {
 
     // Calendar: due tickets, expected visitors and your shifts, a month at a time.
     Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
+
+    // The bell: reminders sent to you.
+    Route::prefix('notifications')->name('notifications.')->controller(NotificationController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/read', 'readAll')->name('read-all');
+        Route::get('/{notification}', 'open')->whereUuid('notification')->name('open');
+    });
 
     // Visitor log: expected visitors, who is on site, signing in and out.
     Route::prefix('visitors')->name('visitors.')->middleware('can:visitors.view')->group(function () {

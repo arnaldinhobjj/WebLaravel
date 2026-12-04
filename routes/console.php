@@ -17,3 +17,6 @@ Schedule::call(fn () => app(WorkflowScheduler::class)->runDue(now()))
 
 // Files that have been in the trash for 30 days are deleted for good.
 Schedule::command('files:empty-trash')->daily()->name('fortvale-empty-file-trash');
+
+// Contract notice dates and warranties that are coming up go in the bell.
+Schedule::command('reminders:send')->dailyAt('07:00')->name('fortvale-due-date-reminders')->withoutOverlapping();

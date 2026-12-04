@@ -20,6 +20,7 @@ class Exports
         ['label' => 'Stock', 'description' => 'Each item, how many are in every warehouse and whether it is low.', 'route' => 'stock.export', 'params' => [], 'page' => 'stock.index', 'can' => 'stock.view'],
         ['label' => 'Purchase orders', 'description' => 'Each order with its supplier, total, status and who decided.', 'route' => 'purchase-orders.export', 'params' => [], 'page' => 'purchase-orders.index', 'can' => 'purchase_orders.view'],
         ['label' => 'Invoices', 'description' => 'Each invoice with its order, due date, approval and payment.', 'route' => 'invoices.export', 'params' => [], 'page' => 'invoices.index', 'can' => 'invoices.view'],
+        ['label' => 'Asset report', 'description' => 'Each piece of equipment with its cost, age and value on the books today.', 'route' => 'reports.assets.export', 'params' => [], 'page' => 'reports.assets', 'can' => 'reports.assets'],
         ['label' => 'Compliance report', 'description' => 'This month’s figures and the twelve-month trend.', 'route' => 'reports.compliance.export', 'params' => [], 'page' => 'reports.compliance', 'can' => 'reports.compliance'],
     ];
 

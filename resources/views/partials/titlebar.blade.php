@@ -5,12 +5,12 @@
     </div>
 
     <div class="titlebar-tools">
-        <a class="tool-btn" href="{{ route('dashboard') }}#mentions" title="Mentions">
+        <a class="tool-btn" href="{{ $unreadNotificationCount > 0 ? route('notifications.index') : route('dashboard').'#mentions' }}" title="Reminders and mentions">
             <x-icon name="bell" />
-            @if ($openMentionCount)
-                <span class="badge">{{ $openMentionCount }}</span>
+            @if ($openMentionCount + $unreadNotificationCount)
+                <span class="badge">{{ $openMentionCount + $unreadNotificationCount }}</span>
             @endif
-            <span class="sr-only">{{ $openMentionCount }} unread mentions</span>
+            <span class="sr-only">{{ $unreadNotificationCount }} unread {{ str('reminder')->plural($unreadNotificationCount) }}, {{ $openMentionCount }} unread {{ str('mention')->plural($openMentionCount) }}</span>
         </a>
 
         {{-- Profile --}}

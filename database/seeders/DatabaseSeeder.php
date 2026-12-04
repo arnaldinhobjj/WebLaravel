@@ -46,6 +46,7 @@ use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Artisan;
 
 class DatabaseSeeder extends Seeder
 {
@@ -141,6 +142,9 @@ class DatabaseSeeder extends Seeder
         $this->seedAnnouncements($people);
         $this->seedRisks($people);
         $this->seedLostProperty($people);
+
+        // This morning's reminders for contract notice dates and warranties.
+        Artisan::call('reminders:send');
 
         $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
@@ -683,14 +687,17 @@ class DatabaseSeeder extends Seeder
             ['FV-0215', 'Laptop', 'it', 'in_use', null, 'Priya Natarajan', 'PF3K29XQ', 'Brightline IT', -120, 610, null],
             ['FV-0033', 'Pallet truck', 'vehicles', 'in_repair', 'Warehouse B', null, null, null, -1500, null, null],
             ['FV-0009', 'Floor scrubber', 'plant', 'retired', null, null, null, null, -3650, null, null],
+            ['FV-0058', 'Platform ladder', 'safety', 'in_use', 'Building C', null, null, null, -2100, null, null],
         ];
+        // What each cost, in pence, for the asset report.
+        $costs = ['FV-0001' => 1_850_000, 'FV-0012' => 2_450_000, 'FV-0107' => 18_900, 'FV-0215' => 129_900, 'FV-0033' => 64_000, 'FV-0009' => 420_000, 'FV-0058' => 21_000];
 
         foreach ($items as [$tag, $name, $category, $status, $where, $with, $serial, $from, $boughtDaysAgo, $warrantyInDays, $task]) {
             $equipment = Equipment::create([
                 'asset_tag' => $tag, 'name' => $name, 'category' => $category, 'status' => $status, 'building_id' => $where === null ? null : $building($where),
                 'assigned_to_id' => $with === null ? null : $people[$with]->id, 'serial' => $serial,
                 'supplier_id' => $from === null ? null : Supplier::where('name', $from)->value('id'),
-                'purchased_on' => today()->addDays($boughtDaysAgo), 'warranty_ends_on' => $warrantyInDays === null ? null : today()->addDays($warrantyInDays),
+                'purchased_on' => today()->addDays($boughtDaysAgo), 'purchase_cost_cents' => $costs[$tag], 'warranty_ends_on' => $warrantyInDays === null ? null : today()->addDays($warrantyInDays),
             ]);
             if ($task !== null) {
                 MaintenanceTask::where('name', $task)->update(['equipment_id' => $equipment->id]);
