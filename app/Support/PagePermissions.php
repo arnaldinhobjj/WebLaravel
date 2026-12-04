@@ -45,6 +45,7 @@ class PagePermissions
         'work_orders' => ['label' => 'Work orders', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'teams' => ['label' => 'Teams', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'buildings' => ['label' => 'Buildings', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'utilities' => ['label' => 'Utilities', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'maintenance' => ['label' => 'Maintenance', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'incidents' => [
             'label' => 'Incidents',
@@ -52,6 +53,7 @@ class PagePermissions
             'extras' => ['view_all' => 'See every incident'],
         ],
         'patrols' => ['label' => 'Patrols', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'access' => ['label' => 'Access control', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'visitors' => ['label' => 'Visitors', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'tags' => ['label' => 'Tags', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'departments' => ['label' => 'Departments', 'abilities' => ['view', 'create', 'edit', 'delete']],
@@ -89,6 +91,7 @@ class PagePermissions
         'buildings.view',
         'teams.view',
         'patrols.view',
+        'utilities.view',
         'work_orders.view', 'work_orders.create',
         'my_files.view', 'my_files.create', 'my_files.edit', 'my_files.delete',
         'ai.chat', 'ai.web',

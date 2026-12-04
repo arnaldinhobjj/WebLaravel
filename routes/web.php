@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccessController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\ActionRunController;
 use App\Http\Controllers\ActivityController;
@@ -40,6 +41,7 @@ use App\Http\Controllers\TicketDuplicateController;
 use App\Http\Controllers\TicketFollowController;
 use App\Http\Controllers\TicketTimeEntryController;
 use App\Http\Controllers\TrainingController;
+use App\Http\Controllers\UtilityController;
 use App\Http\Controllers\VisitorController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Middleware\EnsureCurrentUser;
@@ -286,6 +288,35 @@ Route::middleware('auth')->group(function () {
         Route::get('/{patrol}', 'show')->whereNumber('patrol')->name('show');
         Route::post('/{patrol}/check', 'check')->whereNumber('patrol')->name('check');
         Route::post('/{patrol}/finish', 'finish')->whereNumber('patrol')->name('finish');
+    });
+
+    // Access control: badges, keys and fobs, what they open and whether they came back.
+    Route::prefix('access')->name('access.')->middleware('can:access.view')->controller(AccessController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:access.create')->name('create');
+        Route::post('/', 'store')->middleware('can:access.create')->name('store');
+        Route::prefix('{credential}')->whereNumber('credential')->group(function () {
+            Route::get('/edit', 'edit')->middleware('can:access.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:access.edit')->name('update');
+            Route::post('/close', 'close')->middleware('can:access.edit')->name('close');
+            Route::delete('/', 'destroy')->middleware('can:access.delete')->name('destroy');
+        });
+    });
+
+    // Utilities: meters, readings and the use between them.
+    Route::prefix('utilities')->name('utilities.')->middleware('can:utilities.view')->controller(UtilityController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/export', 'export')->name('export');
+        Route::get('/meters/create', 'create')->middleware('can:utilities.edit')->name('create');
+        Route::post('/meters', 'store')->middleware('can:utilities.edit')->name('store');
+        Route::prefix('meters/{meter}')->whereNumber('meter')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:utilities.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:utilities.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:utilities.delete')->name('destroy');
+            Route::post('/readings', 'storeReading')->middleware('can:utilities.create')->name('readings.store');
+            Route::delete('/readings/{reading}', 'destroyReading')->whereNumber('reading')->middleware('can:utilities.delete')->name('readings.destroy');
+        });
     });
 
     // Activity: what happened recently across Fort Vale, as far as you may see it.

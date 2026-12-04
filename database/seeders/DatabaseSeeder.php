@@ -5,12 +5,14 @@ namespace Database\Seeders;
 use App\Enums\DashboardVisibility;
 use App\Enums\DashboardWidgetType;
 use App\Enums\WidgetScope;
+use App\Models\AccessCredential;
 use App\Models\Building;
 use App\Models\Dashboard;
 use App\Models\Department;
 use App\Models\Incident;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
+use App\Models\Meter;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
 use App\Models\Shift;
@@ -110,6 +112,8 @@ class DatabaseSeeder extends Seeder
         $this->seedMaintenance($people);
         $this->seedWorkOrders($people);
         $this->seedPatrols($people);
+        $this->seedAccessCredentials($people);
+        $this->seedMeters($people);
 
         $parser = app(WorkflowParser::class);
         foreach ([self::URGENT_ACTION, self::CAMERA_ACTION, self::WAITING_ACTION] as $yaml) {
@@ -322,7 +326,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPatrols($people): void
     {
-        $security = Tag::create(['name' => 'Security', 'description' => 'Walks patrols.', 'permissions' => ['patrols.view', 'patrols.create']]);
+        $security = Tag::create(['name' => 'Security', 'description' => 'Walks patrols and sees who holds which badge or key.', 'permissions' => ['patrols.view', 'patrols.create', 'access.view']]);
         $people['Tom Achebe']->tags()->syncWithoutDetaching([$security->id]);
 
         $perimeter = PatrolRoute::create(['name' => 'Perimeter round', 'description' => 'Fences, gates and the yards.', 'every_hours' => 4]);
@@ -350,6 +354,71 @@ class DatabaseSeeder extends Seeder
         $walk($perimeter, now()->subHours(2)->startOfHour());
 
         Patrol::create(['patrol_route_id' => $inside->id, 'user_id' => $people['Tom Achebe']->id, 'started_at' => now()->subMinutes(10)]);
+    }
+
+    /**
+     * Badges for everyone, a few keys, one running out, one expired and not
+     * returned, and one lost.
+     */
+    private function seedAccessCredentials($people): void
+    {
+        $building = fn (string ...$names): array => Building::whereIn('name', $names)->pluck('id')->all();
+        $issuer = $people['Alex Morgan']->id;
+        $number = 1040;
+
+        foreach ($people as $person) {
+            AccessCredential::create(['user_id' => $person->id, 'kind' => 'badge', 'number' => 'B-'.$number++, 'all_buildings' => true, 'issued_on' => today()->subMonths(14), 'issued_by_id' => $issuer]);
+        }
+
+        $keys = [
+            ['Tom Achebe', 'key', 'K-07', ['Gatehouse', 'Power house'], -400, null, null, null],
+            ['Sam Okafor', 'fob', 'F-221', ['Building C'], -90, 20, null, 'Server room'],
+            ['Helena Brandt', 'key', 'K-12', ['Radiation lab'], -700, null, null, null],
+            ['Priya Natarajan', 'badge', 'B-9001', ['Warehouse B'], -60, -3, null, 'Temporary while her badge was replaced'],
+            ['Derek Lamar', 'key', 'K-03', ['Workshop'], -300, null, -20, null],
+        ];
+
+        foreach ($keys as [$person, $kind, $code, $buildings, $issuedAgo, $expiresIn, $lostAgo, $note]) {
+            $credential = AccessCredential::create([
+                'user_id' => $people[$person]->id, 'kind' => $kind, 'number' => $code, 'issued_on' => today()->addDays($issuedAgo),
+                'expires_on' => $expiresIn === null ? null : today()->addDays($expiresIn), 'lost_on' => $lostAgo === null ? null : today()->addDays($lostAgo),
+                'issued_by_id' => $issuer, 'note' => $note,
+            ]);
+            $credential->buildings()->attach($building(...$buildings));
+        }
+    }
+
+    /**
+     * Meters with monthly readings over a year; the warehouse water meter
+     * jumps in the last month (a leak) and the gas meter is overdue.
+     */
+    private function seedMeters($people): void
+    {
+        $meters = [
+            ['Building C main supply', 'electricity', 'kWh', 'Building C', 'E-44812', 30, 15000, 410],
+            ['Warehouse B water', 'water', 'm³', 'Warehouse B', 'W-2291', 30, 820, 2.1],
+            ['Power house gas', 'gas', 'm³', 'Power house', null, 30, 5400, 38],
+            ['Radiation lab electricity', 'electricity', 'kWh', 'Radiation lab', 'E-50017', 30, 7200, 260],
+        ];
+
+        foreach ($meters as [$name, $utility, $unit, $building, $serial, $every, $start, $perDay]) {
+            $meter = Meter::create([
+                'name' => $name, 'utility' => $utility, 'unit' => $unit, 'serial' => $serial, 'read_every_days' => $every,
+                'building_id' => Building::where('name', $building)->value('id'),
+            ]);
+
+            $value = $start;
+            $lastDay = $utility === 'gas' ? 45 : 2;
+            for ($month = 11; $month >= 0; $month--) {
+                $readOn = today()->subDays($lastDay + $month * 30);
+                $leak = $utility === 'water' && $month === 0;
+                $value += $perDay * 30 * ($leak ? 2.4 : (0.9 + (($month * 7) % 5) / 20));
+                $meter->readings()->create([
+                    'read_on' => $readOn, 'value' => round($value, 2), 'user_id' => $people['Sam Okafor']->id,
+                    'note' => $leak ? 'Ground wet by the north wall' : null,
+                ]);
+            }
+        }
     }
 
     private function seedMaintenance($people): void

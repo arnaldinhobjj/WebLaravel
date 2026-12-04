@@ -62,6 +62,7 @@ class DirectoryController extends Controller
             'me' => $me,
             'person' => $person,
             'shift' => $shifts->first(),
+            'credentials' => $me->can('access.view') || $me->is($person) ? $person->accessCredentials()->with('buildings')->orderByDesc('issued_on')->get() : null,
             'teams' => $me->can('teams.view') ? $person->teams()->get(['teams.id', 'teams.name']) : collect(),
             'training' => $me->can('training.view') ? TrainingController::latestRecords([$person->id])->sortBy(fn ($record) => mb_strtolower($record->course->name))->values() : null,
             'trainingHistory' => $me->can('training.view') ? $person->trainingRecords()->with('course')->orderByDesc('completed_on')->orderByDesc('id')->get() : collect(),

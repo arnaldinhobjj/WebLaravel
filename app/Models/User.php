@@ -100,6 +100,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Badges, keys and fobs issued to this person.
+     *
+     * @return HasMany<AccessCredential, $this>
+     */
+    public function accessCredentials(): HasMany
+    {
+        return $this->hasMany(AccessCredential::class);
+    }
+
+    /**
      * @return BelongsToMany<Team, $this>
      */
     public function teams(): BelongsToMany

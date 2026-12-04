@@ -57,6 +57,32 @@
         </div>
     </div>
 
+    @if ($credentials !== null && ($credentials->isNotEmpty() || $me->can('access.create')))
+        <h3 class="sub-title" id="access">Badges and keys</h3>
+        @if ($credentials->isEmpty())
+            <p class="muted">None issued.</p>
+        @else
+            <div class="card table-scroll">
+                <table class="access-table">
+                    <thead><tr><th>Number</th><th>Opens</th><th>Issued</th><th>State</th></tr></thead>
+                    <tbody>
+                        @foreach ($credentials as $credential)
+                            <tr>
+                                <td class="nowrap"><strong>{{ $credential->number }}</strong> <span class="muted small">{{ \App\Models\AccessCredential::KINDS[$credential->kind] }}</span></td>
+                                <td>{{ $credential->areasLabel() }}</td>
+                                <td class="nowrap">{{ $credential->issued_on->format('j M Y') }}</td>
+                                <td>@include('access._state')</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+        @can('access.create')
+            <p><a href="{{ route('access.create', ['user' => $person->id]) }}" class="btn btn-sm"><x-icon name="key" :size="14" /> Issue a badge or key</a></p>
+        @endcan
+    @endif
+
     @if ($training !== null)
         <h3 class="sub-title" id="training">Training</h3>
         @if ($training->isEmpty())

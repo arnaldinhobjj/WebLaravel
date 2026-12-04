@@ -2123,3 +2123,26 @@ a.pill { text-decoration: none; }
 .patrol-form input[type="text"] { flex: 1 1 200px; min-width: 0; padding: 6px 8px; }
 .checkpoint-list { margin: 0; padding-left: 20px; line-height: 1.8; }
 .activity-patrols { background: #2b6f8a; }
+
+/* ---------- Access control ---------- */
+
+.row-actions { display: flex; gap: 6px; }
+.visitor-badges { margin-top: 18px; padding: 14px 16px; }
+.row-actions form { margin: 0; }
+.plain-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.plain-list li { padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.plain-list li:last-child { border-bottom: 0; }
+
+/* ---------- Utilities ---------- */
+
+.utility-dot { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; background: var(--border-strong); }
+.utility-electricity { background: #e0a400; }
+.utility-gas { background: #d9622b; }
+.utility-water { background: #2f7fd6; }
+.usage-chart { margin: 0 0 18px; padding: 16px; }
+.usage-bars { list-style: none; display: flex; align-items: stretch; gap: 6px; height: 190px; margin: 0 0 8px; padding: 0; overflow-x: auto; }
+.usage-bars li { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; flex: 1 0 34px; min-width: 34px; }
+.usage-bar { width: 100%; max-width: 44px; border-radius: 4px 4px 0 0; background: var(--accent); opacity: .8; }
+.usage-bars li.is-unusual .usage-bar { background: var(--danger); opacity: 1; }
+.usage-value { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-bottom: 3px; white-space: nowrap; }
+.usage-label { font-size: 11px; color: var(--text-muted); margin-top: 4px; white-space: nowrap; }
