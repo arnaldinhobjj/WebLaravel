@@ -3,6 +3,23 @@
 @section('title', 'Home')
 
 @section('content')
+    @if ($announcements->isNotEmpty())
+        <section class="home-announcements" aria-label="Announcements">
+            @foreach ($announcements as $announcement)
+                <div class="card home-announcement">
+                    <div>
+                        <a href="{{ route('announcements.show', $announcement) }}"><strong>{{ $announcement->title }}</strong></a>
+                        <p class="muted small">{{ $announcement->author?->name ?? 'Someone' }} · {{ $announcement->created_at->diffForHumans() }} · {{ str($announcement->body)->limit(140) }}</p>
+                    </div>
+                    <form method="POST" action="{{ route('announcements.read', $announcement) }}">
+                        @csrf
+                        <button type="submit" class="btn"><x-icon name="check" :size="16" /> Got it</button>
+                    </form>
+                </div>
+            @endforeach
+        </section>
+    @endif
+
     {{-- Favorites --}}
     <section class="section" aria-labelledby="favorites-title" data-search-section data-carousel>
         <div class="section-head">

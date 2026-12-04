@@ -80,6 +80,7 @@ class PagePermissions
         'tags' => ['label' => 'Tags', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'departments' => ['label' => 'Departments', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'people' => ['label' => 'People', 'abilities' => ['view', 'create', 'edit']],
+        'announcements' => ['label' => 'Announcements', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'emails' => ['label' => 'Email', 'abilities' => ['view'], 'extras' => ['send' => 'Send emails']],
         'email_templates' => ['label' => 'Email templates', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'email_settings' => ['label' => 'Email settings', 'abilities' => ['view', 'edit']],
@@ -90,6 +91,7 @@ class PagePermissions
         ],
         'my_files' => ['label' => 'My files', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'file_settings' => ['label' => 'File settings', 'abilities' => ['view', 'edit']],
+        'risks' => ['label' => 'Risks', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'reports' => ['label' => 'Reports', 'abilities' => [], 'extras' => ['compliance' => 'See the compliance report']],
         'ai' => ['label' => 'AI', 'abilities' => [], 'extras' => ['chat' => 'Chat with my AI', 'connect' => 'Connect my AI to Fort Vale', 'manage_skills' => 'Switch skills off for everyone', 'web' => 'Search and read the web']],
     ];
@@ -111,6 +113,7 @@ class PagePermissions
         'training.view',
         'leave.view',
         'rooms.view', 'rooms.book',
+        'announcements.view',
         'incidents.view', 'incidents.create',
         'maintenance.view',
         'buildings.view', 'equipment.view',

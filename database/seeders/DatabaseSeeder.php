@@ -6,6 +6,7 @@ use App\Enums\DashboardVisibility;
 use App\Enums\DashboardWidgetType;
 use App\Enums\WidgetScope;
 use App\Models\AccessCredential;
+use App\Models\Announcement;
 use App\Models\Budget;
 use App\Models\Building;
 use App\Models\Contract;
@@ -21,6 +22,7 @@ use App\Models\Meter;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
 use App\Models\PurchaseOrder;
+use App\Models\Risk;
 use App\Models\Room;
 use App\Models\Shift;
 use App\Models\Shipment;
@@ -134,6 +136,8 @@ class DatabaseSeeder extends Seeder
         $this->seedEquipment($people);
         $this->seedLeave($people);
         $this->seedRooms($people);
+        $this->seedAnnouncements($people);
+        $this->seedRisks($people);
 
         $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
@@ -739,6 +743,64 @@ class DatabaseSeeder extends Seeder
                 'user_id' => $people[$who]->id, 'title' => $title,
                 'starts_at' => today()->addDays($inDays)->setTimeFromTimeString($from), 'ends_at' => today()->addDays($inDays)->setTimeFromTimeString($to),
             ]);
+        }
+    }
+
+    /**
+     * A fire drill notice for everyone (half have read it), a radio change
+     * for Security, and Priya's stocktake notice that Alex hasn't read yet.
+     */
+    private function seedAnnouncements($people): void
+    {
+        $security = Tag::where('name', 'Security')->firstOrFail();
+        $drill = Announcement::create([
+            'title' => 'Fire drill on Thursday at 11:00', 'author_id' => $people['Alex Morgan']->id, 'expires_on' => today()->addDays(7),
+            'body' => "The alarm will sound for about a minute. Leave by the nearest exit and meet at assembly point B in the north car park.\n\nFire wardens: bring your hi-vis and the roll-call sheets.",
+        ]);
+        foreach (['Alex Morgan', 'Tom Achebe', 'Helena Brandt'] as $who) {
+            $drill->markReadBy($people[$who]);
+        }
+
+        $radio = Announcement::create([
+            'title' => 'Radios move to channel 4 on Monday', 'author_id' => $people['Alex Morgan']->id, 'tag_id' => $security->id,
+            'body' => 'Channel 2 has interference from the new crane. From Monday 06:00, use channel 4 for patrols and the gatehouse.',
+        ]);
+        $radio->markReadBy($people['Alex Morgan']);
+
+        Announcement::create([
+            'title' => 'Stocktake on the 18th', 'author_id' => $people['Priya Natarajan']->id, 'created_at' => now()->subHours(3),
+            'body' => 'The main store and the plant room store close at 13:00 on the 18th for the year-end count. Take out what you need for that afternoon by noon.',
+        ])->markReadBy($people['Priya Natarajan']);
+    }
+
+    /**
+     * The risk register: one critical, a few high and medium, one overdue
+     * for review, and one closed after the barriers went in.
+     */
+    private function seedRisks($people): void
+    {
+        // [title, category, likelihood, impact, owner, review in days, mitigation, status]
+        $risks = [
+            ['Forklift strikes a pedestrian in the warehouse', 'safety', 3, 5, 'Priya Natarajan', 40, 'Marked walkways, banksman for reversing, speed limit 5 km/h. Barriers in aisle 4 on order.', 'open'],
+            ['Fire spreads from the battery charging area', 'safety', 2, 5, 'Alex Morgan', -3, 'Charging only in the fenced area with a heat detector; monthly thermal check.', 'open'],
+            ['Intruder gets in through the north gate while the camera is down', 'security', 4, 4, 'Derek Lamar', 14, 'Extra patrol on the north fence until camera 14 is back.', 'open'],
+            ['Generator 2 fails during a power cut', 'operational', 2, 4, 'Sam Okafor', 60, 'Six-monthly service and monthly test run.', 'open'],
+            ['Overspend on the facilities budget', 'financial', 3, 3, 'Alex Morgan', 30, 'Purchase orders over budget need a second approval.', 'open'],
+            ['Training certificates lapse unnoticed', 'compliance', 3, 2, 'Helena Brandt', 90, 'Calendar shows training running out; compliance report each month.', 'open'],
+            ['Diesel spill at the fuel point', 'environmental', 1, 4, 'Tom Achebe', 120, 'Spill kit at the pump; bunded tank.', 'open'],
+            ['Racking collapse in aisle 4', 'safety', 1, 5, 'Priya Natarajan', null, 'Top rack re-anchored after the incident; yearly racking inspection.', 'closed'],
+        ];
+
+        foreach ($risks as [$title, $category, $likelihood, $impact, $owner, $reviewIn, $mitigation, $status]) {
+            $risk = Risk::create([
+                'title' => $title, 'category' => $category, 'likelihood' => $likelihood, 'impact' => $impact, 'owner_id' => $people[$owner]->id,
+                'mitigation' => $mitigation, 'status' => $status, 'review_on' => $reviewIn === null ? null : today()->addDays($reviewIn),
+                'closed_at' => $status === 'closed' ? now()->subDays(5) : null,
+            ]);
+            if ($title === 'Forklift strikes a pedestrian in the warehouse') {
+                $risk->reviews()->create(['user_id' => $people['Priya Natarajan']->id, 'likelihood' => 4, 'impact' => 5, 'note' => 'Near miss in aisle 4; raised likelihood.', 'created_at' => now()->subMonths(2)]);
+                $risk->reviews()->create(['user_id' => $people['Priya Natarajan']->id, 'likelihood' => 3, 'impact' => 5, 'note' => 'Walkways repainted and speed limit signs up.', 'created_at' => now()->subWeeks(3)]);
+            }
         }
     }
 

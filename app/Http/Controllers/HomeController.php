@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Announcement;
 use App\Services\Workflows\WorkflowRepository;
 use App\Services\Workspace;
 use App\Support\CurrentUser;
@@ -23,6 +24,7 @@ class HomeController extends Controller
             'homeActions' => app(WorkflowRepository::class)->forHome($currentUser),
             'mentions' => $workspace->openMentions(),
             'handledMentions' => $workspace->handledMentionCount(),
+            'announcements' => $currentUser->can('announcements.view') ? Announcement::unreadBy($currentUser)->with('author')->latest('id')->limit(3)->get() : collect(),
         ]);
     }
 

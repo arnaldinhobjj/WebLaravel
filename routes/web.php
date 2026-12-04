@@ -7,6 +7,7 @@ use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\AiController;
 use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
+use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\BudgetController;
@@ -38,6 +39,7 @@ use App\Http\Controllers\MaterialFileController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\RiskController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\SavedTicketViewController;
@@ -285,6 +287,33 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->name('store');
         Route::post('/{leave}/decide', 'decide')->whereNumber('leave')->name('decide');
         Route::post('/{leave}/cancel', 'cancel')->whereNumber('leave')->name('cancel');
+    });
+
+    Route::prefix('announcements')->name('announcements.')->middleware('can:announcements.view')->controller(AnnouncementController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:announcements.create')->name('create');
+        Route::post('/', 'store')->middleware('can:announcements.create')->name('store');
+        Route::prefix('{announcement}')->whereNumber('announcement')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/read', 'read')->name('read');
+            Route::get('/edit', 'edit')->name('edit');
+            Route::put('/', 'update')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:announcements.delete')->name('destroy');
+        });
+    });
+
+    Route::prefix('risks')->name('risks.')->middleware('can:risks.view')->controller(RiskController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:risks.create')->name('create');
+        Route::post('/', 'store')->middleware('can:risks.create')->name('store');
+        Route::prefix('{risk}')->whereNumber('risk')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:risks.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:risks.edit')->name('update');
+            Route::post('/review', 'review')->middleware('can:risks.edit')->name('review');
+            Route::post('/close', 'close')->middleware('can:risks.edit')->name('close');
+            Route::delete('/', 'destroy')->middleware('can:risks.delete')->name('destroy');
+        });
     });
 
     Route::prefix('rooms')->name('rooms.')->middleware('can:rooms.view')->controller(RoomController::class)->group(function () {
