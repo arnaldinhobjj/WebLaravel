@@ -8,6 +8,7 @@ use App\Enums\WidgetScope;
 use App\Models\Dashboard;
 use App\Models\Department;
 use App\Models\Material;
+use App\Models\Shift;
 use App\Models\Tag;
 use App\Models\Ticket;
 use App\Models\User;
@@ -92,6 +93,7 @@ class DatabaseSeeder extends Seeder
         $this->seedDashboards($people);
         $this->seedMaterials();
         $this->seedVisitors($people);
+        $this->seedShifts($people);
 
         $parser = app(WorkflowParser::class);
         foreach ([self::URGENT_ACTION, self::CAMERA_ACTION, self::WAITING_ACTION] as $yaml) {
@@ -219,6 +221,28 @@ class DatabaseSeeder extends Seeder
         }
 
         $people['Alex Morgan']->tags()->syncWithoutDetaching([$administrator->id]);
+    }
+
+    /**
+     * Last week's and this week's rota, so *Copy last week* has something to copy next week.
+     */
+    private function seedShifts($people): void
+    {
+        $pattern = [
+            ['Tom Achebe', 'Gate', '06:00', '14:00', [0, 1, 2, 3, 4]],
+            ['Helena Brandt', 'Control room', '14:00', '22:00', [0, 1, 2, 3, 4]],
+            ['Sam Okafor', 'IT desk', '08:00', '16:00', [0, 1, 2, 3, 4]],
+            ['Priya Natarajan', 'Control room', '22:00', '06:00', [4, 5, 6]],
+        ];
+
+        foreach ([today()->startOfWeek()->subWeek(), today()->startOfWeek()] as $monday) {
+            foreach ($pattern as [$person, $position, $start, $end, $days]) {
+                foreach ($days as $offset) {
+                    [$startsAt, $endsAt] = Shift::timesFor($monday->copy()->addDays($offset)->toDateString(), $start, $end);
+                    Shift::create(['user_id' => $people[$person]->id, 'starts_at' => $startsAt, 'ends_at' => $endsAt, 'position' => $position]);
+                }
+            }
+        }
     }
 
     /**

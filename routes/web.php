@@ -6,6 +6,7 @@ use App\Http\Controllers\AiController;
 use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
 use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\SavedTicketViewController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SharedActionController;
+use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketDuplicateController;
@@ -193,6 +195,19 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [DirectoryController::class, 'index'])->name('index');
         Route::get('/{person:username}', [DirectoryController::class, 'show'])->name('show');
     });
+
+    // Staff rota, a week at a time.
+    Route::prefix('shifts')->name('shifts.')->middleware('can:shifts.view')->group(function () {
+        Route::get('/', [ShiftController::class, 'index'])->name('index');
+        Route::post('/', [ShiftController::class, 'store'])->middleware('can:shifts.create')->name('store');
+        Route::post('/copy-previous-week', [ShiftController::class, 'copyPreviousWeek'])->middleware('can:shifts.create')->name('copy');
+        Route::get('/{shift}/edit', [ShiftController::class, 'edit'])->whereNumber('shift')->middleware('can:shifts.edit')->name('edit');
+        Route::put('/{shift}', [ShiftController::class, 'update'])->whereNumber('shift')->middleware('can:shifts.edit')->name('update');
+        Route::delete('/{shift}', [ShiftController::class, 'destroy'])->whereNumber('shift')->middleware('can:shifts.delete')->name('destroy');
+    });
+
+    // Calendar: due tickets, expected visitors and your shifts, a month at a time.
+    Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
 
     // Visitor log: expected visitors, who is on site, signing in and out.
     Route::prefix('visitors')->name('visitors.')->middleware('can:visitors.view')->group(function () {

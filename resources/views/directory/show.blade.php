@@ -21,6 +21,17 @@
                 </dd>
                 <dt>Email</dt>
                 <dd><a href="mailto:{{ $person->email }}">{{ $person->email }}</a></dd>
+                @if ($shift)
+                    <dt>Shift</dt>
+                    <dd>
+                        @if ($shift->isNow())
+                            <span class="pill status-resolved"><span class="pill-dot"></span> On shift now</span> until {{ $shift->ends_at->format('H:i') }}
+                        @else
+                            Next: {{ $shift->starts_at->isToday() ? 'today' : ($shift->starts_at->isTomorrow() ? 'tomorrow' : $shift->starts_at->format('D j M')) }}, {{ $shift->timeRange() }}
+                        @endif
+                        @if ($shift->position) <span class="muted">· {{ $shift->position }}</span> @endif
+                    </dd>
+                @endif
                 <dt>Username</dt>
                 <dd><code>{{ '@'.$person->username }}</code> <span class="muted small">mention them on a ticket with this</span></dd>
             </dl>

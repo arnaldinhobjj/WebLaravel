@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Department;
+use App\Models\Shift;
 use App\Models\User;
+use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -51,8 +53,13 @@ class DirectoryController extends Controller
     {
         $person->load('department');
 
+        $shifts = CurrentUser::get()->can('shifts.view')
+            ? Shift::where('user_id', $person->id)->where('ends_at', '>', now())->orderBy('starts_at')->limit(1)->get()
+            : collect();
+
         return view('directory.show', [
             'person' => $person,
+            'shift' => $shifts->first(),
             'colleagues' => $person->department_id === null
                 ? collect()
                 : User::where('department_id', $person->department_id)->whereKeyNot($person->id)->orderBy('name')->limit(24)->get(),

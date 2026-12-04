@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Shift;
+use App\Models\Ticket;
+use App\Models\Visitor;
+use App\Support\CurrentUser;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\View\View;
+use Throwable;
+
+/**
+ * A month at a glance: open tickets due that day, visitors expected and your
+ * own shifts. Each kind only shows for people allowed to see it.
+ */
+class CalendarController extends Controller
+{
+    /** The most entries a day lists before "+ n more". */
+    public const PER_DAY = 4;
+
+    public function index(Request $request): View
+    {
+        $me = CurrentUser::get();
+        $month = $this->month((string) $request->string('month'));
+        $gridStart = $month->copy()->startOfWeek(Carbon::MONDAY);
+        $gridEnd = $month->copy()->endOfMonth()->endOfWeek(Carbon::SUNDAY)->startOfDay();
+
+        /** @var array<string, list<array{kind: string, label: string, detail: string|null, url: string, sort: string}>> $entries */
+        $entries = [];
+        $add = function (Carbon $day, array $entry) use (&$entries): void {
+            $entries[$day->toDateString()][] = $entry;
+        };
+
+        if ($me->can('tickets.view')) {
+            Ticket::active()->visibleTo($me)
+                ->whereNotNull('due_on')->whereBetween('due_on', [$gridStart, $gridEnd])
+                ->get(['id', 'subject', 'due_on', 'priority', 'status'])
+                ->each(fn (Ticket $ticket) => $add($ticket->due_on, [
+                    'kind' => 'ticket', 'label' => "#{$ticket->id} {$ticket->subject}", 'detail' => null,
+                    'url' => route('tickets.show', $ticket), 'sort' => '2',
+                ]));
+        }
+
+        if ($me->can('visitors.view')) {
+            Visitor::where(fn ($query) => $query
+                ->whereBetween('expected_at', [$gridStart, $gridEnd->copy()->endOfDay()])
+                ->orWhereBetween('arrived_at', [$gridStart, $gridEnd->copy()->endOfDay()]))
+                ->get()
+                ->each(function (Visitor $visitor) use ($add): void {
+                    $when = $visitor->arrived_at ?? $visitor->expected_at;
+                    $add($when, [
+                        'kind' => 'visitor', 'label' => $visitor->name, 'detail' => $when->format('H:i'),
+                        'url' => route('visitors.index', ['view' => 'all', 'q' => $visitor->name]), 'sort' => '1'.$when->format('Hi'),
+                    ]);
+                });
+        }
+
+        if ($me->can('shifts.view')) {
+            Shift::where('user_id', $me->id)
+                ->where('starts_at', '>=', $gridStart)->where('starts_at', '<', $gridEnd->copy()->addDay())
+                ->get()
+                ->each(fn (Shift $shift) => $add($shift->starts_at, [
+                    'kind' => 'shift', 'label' => $shift->position ? "Shift · {$shift->position}" : 'Shift', 'detail' => $shift->timeRange(),
+                    'url' => route('shifts.index', ['week' => $shift->starts_at->copy()->startOfWeek()->toDateString()]), 'sort' => '0'.$shift->starts_at->format('Hi'),
+                ]));
+        }
+
+        foreach ($entries as $date => $list) {
+            usort($list, fn (array $a, array $b): int => strcmp($a['sort'].' '.$a['label'], $b['sort'].' '.$b['label']));
+            $entries[$date] = $list;
+        }
+
+        $weeks = [];
+        for ($day = $gridStart->copy(); $day->lte($gridEnd); $day->addDay()) {
+            $weeks[intdiv($gridStart->diffInDays($day), 7)][] = $day->copy();
+        }
+
+        return view('calendar.index', [
+            'month' => $month,
+            'weeks' => $weeks,
+            'entries' => $entries,
+            'kinds' => array_filter([
+                'shift' => $me->can('shifts.view') ? 'My shifts' : null,
+                'visitor' => $me->can('visitors.view') ? 'Visitors' : null,
+                'ticket' => $me->can('tickets.view') ? 'Tickets due' : null,
+            ]),
+        ]);
+    }
+
+    /**
+     * The first day of the asked month ("2026-12"), or of this month.
+     */
+    private function month(string $month): Carbon
+    {
+        try {
+            $first = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) ? Carbon::createFromFormat('!Y-m', $month) : null;
+        } catch (Throwable) {
+            $first = null;
+        }
+
+        return ($first ?: today())->startOfMonth();
+    }
+}

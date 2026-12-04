@@ -40,6 +40,7 @@ class PagePermissions
         ],
         'materials' => ['label' => 'Materials', 'abilities' => ['view', 'edit']],
         'directory' => ['label' => 'People directory', 'abilities' => ['view']],
+        'shifts' => ['label' => 'Shifts', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'visitors' => ['label' => 'Visitors', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'tags' => ['label' => 'Tags', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'departments' => ['label' => 'Departments', 'abilities' => ['view', 'create', 'edit', 'delete']],
@@ -70,6 +71,7 @@ class PagePermissions
         'files.view', 'files.create', 'files.edit',
         'materials.view',
         'directory.view',
+        'shifts.view',
         'my_files.view', 'my_files.create', 'my_files.edit', 'my_files.delete',
         'ai.chat', 'ai.web',
     ];
