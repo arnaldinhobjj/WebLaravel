@@ -1,0 +1,2 @@
+{{-- A purchase order's status as a coloured pill. --}}
+<span @class(['pill', 'status-open' => $order->status === 'draft', 'status-waiting' => $order->status === 'submitted', 'status-in_progress' => $order->status === 'approved', 'pill-fail' => $order->status === 'rejected', 'status-resolved' => $order->status === 'received', 'status-closed' => $order->status === 'cancelled'])>{{ $order->statusLabel() }}</span>

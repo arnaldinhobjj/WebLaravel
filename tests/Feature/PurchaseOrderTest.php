@@ -1,0 +1,136 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\FortValeEmail;
+use App\Models\PurchaseOrder;
+use App\Models\Supplier;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+class PurchaseOrderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $requester;
+
+    private User $approver;
+
+    private Supplier $supplier;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Mail::fake();
+        $this->travelTo('2026-12-04 10:00:00');
+        $this->requester = User::factory()->withPermissions('purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve')->create(['name' => 'Alex Morgan', 'email' => 'alex@fortvale.test']);
+        $this->approver = User::factory()->withPermissions('purchase_orders.view', 'purchase_orders.approve')->create(['name' => 'Priya Natarajan']);
+        $this->supplier = Supplier::factory()->create(['name' => 'Nordic Fixings']);
+    }
+
+    public function test_an_order_is_drafted_submitted_rejected_fixed_approved_and_received(): void
+    {
+        $this->actingAs($this->requester)->post(route('purchase-orders.store'), [
+            'title' => 'Anchor bolts', 'supplier_id' => $this->supplier->id, 'needed_by' => '2026-12-10',
+            'lines' => [
+                ['description' => 'Wedge anchor box', 'quantity' => 2, 'unit_price' => '1,250.50'],
+                ['description' => '', 'quantity' => '', 'unit_price' => ''],
+                ['description' => 'Base plate', 'quantity' => 3, 'unit_price' => '12.5'],
+            ],
+        ])->assertSessionHas('status', 'Purchase order #1 saved as a draft. Submit it when it’s ready.');
+
+        $order = PurchaseOrder::sole();
+        $this->assertSame(['draft', 253850, 2], [$order->status, $order->total_cents, $order->lines()->count()]);
+        $this->get(route('purchase-orders.show', $order))->assertSee('£2,538.50')->assertSee('Submit for approval')->assertDontSee('Your decision');
+
+        $this->post(route('purchase-orders.move', [$order, 'submit']))->assertSessionHas('status', 'Submitted for approval.');
+        $this->post(route('purchase-orders.move', [$order, 'approve']))->assertForbidden();
+        $this->get(route('purchase-orders.show', $order))->assertSee('someone else has to approve it');
+
+        $this->actingAs($this->approver)->post(route('purchase-orders.move', [$order, 'reject']))->assertSessionHasErrors('note');
+        $this->post(route('purchase-orders.move', [$order, 'reject']), ['note' => 'Get a second quote.'])->assertSessionHas('status', 'Rejected purchase order #1.');
+        Mail::assertSent(FortValeEmail::class, fn (FortValeEmail $mail) => $mail->hasTo('alex@fortvale.test')
+            && $mail->emailSubject === 'Purchase order #1 rejected'
+            && str_contains($mail->text, 'Note: Get a second quote.')
+            && str_contains($mail->text, 'Total: £2,538.50'));
+        $this->get(route('purchase-orders.edit', $order))->assertForbidden();
+
+        $this->actingAs($this->requester)->post(route('purchase-orders.move', [$order, 'reopen']));
+        $this->put(route('purchase-orders.update', $order), [
+            'title' => 'Anchor bolts', 'supplier_id' => $this->supplier->id, 'needed_by' => '',
+            'lines' => [['description' => 'Wedge anchor box', 'quantity' => 1, 'unit_price' => '1199']],
+        ])->assertSessionHas('status', 'Saved.');
+        $this->assertSame([119900, null], [$order->fresh()->total_cents, $order->fresh()->needed_by]);
+        $this->post(route('purchase-orders.move', [$order, 'submit']));
+
+        $this->requester->update(['email_preferences' => ['purchase_order_decided' => false]]);
+        $this->actingAs($this->approver)->post(route('purchase-orders.move', [$order, 'approve']))->assertSessionHas('status', 'Approved purchase order #1.');
+        Mail::assertSentCount(1);
+        $this->assertSame([$this->approver->id, 'approved'], [$order->fresh()->decided_by_id, $order->fresh()->status]);
+        $this->post(route('purchase-orders.move', [$order, 'receive']))->assertForbidden();
+
+        $this->actingAs($this->requester)->post(route('purchase-orders.move', [$order, 'receive']))->assertSessionHas('status', 'Marked as received.');
+        $this->assertNotNull($order->fresh()->received_at);
+        $this->post(route('purchase-orders.move', [$order, 'cancel']))->assertForbidden();
+        $this->get(route('purchase-orders.show', $order))->assertSeeInOrder(['created it', 'submitted it for approval', 'rejected it', 'Get a second quote.', 'took it back to draft', 'approved it', 'marked it as received']);
+    }
+
+    public function test_lines_and_suppliers_are_checked(): void
+    {
+        $blocked = Supplier::factory()->blocked()->create(['name' => 'Cheapo Electrical']);
+        $this->actingAs($this->requester);
+
+        $this->post(route('purchase-orders.store'), ['title' => 'Cables', 'supplier_id' => $blocked->id, 'lines' => [['description' => 'Cable', 'quantity' => 1, 'unit_price' => '5']]])
+            ->assertSessionHasErrors(['supplier_id' => 'Cheapo Electrical is Blocked, so it can’t be ordered from.']);
+        $this->post(route('purchase-orders.store'), ['title' => 'Cables', 'supplier_id' => $this->supplier->id, 'lines' => [['description' => 'Cable', 'quantity' => 1, 'unit_price' => '5.999']]])
+            ->assertSessionHasErrors('lines.0.unit_price');
+        $this->post(route('purchase-orders.store'), ['title' => 'Cables', 'supplier_id' => $this->supplier->id, 'lines' => [['description' => 'Cable', 'quantity' => '', 'unit_price' => '']]])
+            ->assertSessionHasErrors(['lines.0.quantity', 'lines.0.unit_price']);
+        $this->post(route('purchase-orders.store'), ['title' => 'Cables', 'supplier_id' => $this->supplier->id, 'lines' => [['description' => '', 'quantity' => '', 'unit_price' => '']]])
+            ->assertSessionHasErrors(['lines' => 'Add at least one line.']);
+        $this->assertDatabaseCount('purchase_orders', 0);
+
+        $order = PurchaseOrder::factory()->submitted()->create(['supplier_id' => $this->supplier->id]);
+        $this->supplier->update(['status' => 'on_hold']);
+        $this->actingAs($this->approver)->post(route('purchase-orders.move', [$order, 'approve']))->assertSessionHasErrors('note');
+        $this->assertSame('submitted', $order->fresh()->status);
+    }
+
+    public function test_only_the_requester_or_an_editor_changes_a_draft(): void
+    {
+        $order = PurchaseOrder::factory()->create(['requested_by_id' => $this->requester->id, 'supplier_id' => $this->supplier->id]);
+        $order->replaceLines([['description' => 'Widget', 'quantity' => 1, 'unit_price_cents' => 500]]);
+
+        $this->actingAs($this->approver)->get(route('purchase-orders.edit', $order))->assertForbidden();
+        $this->post(route('purchase-orders.move', [$order, 'submit']))->assertForbidden();
+        $this->post(route('purchase-orders.notes.store', $order), ['body' => 'Which size?'])->assertSessionHas('status', 'Note added.');
+
+        $editor = User::factory()->withPermissions('purchase_orders.view', 'purchase_orders.edit')->create();
+        $this->actingAs($editor)->get(route('purchase-orders.edit', $order))->assertOk();
+        $this->post(route('purchase-orders.move', [$order, 'cancel']))->assertSessionHas('status', 'Cancelled.');
+
+        $this->actingAs(User::factory()->create())->get(route('purchase-orders.index'))->assertForbidden();
+    }
+
+    public function test_the_tabs_and_the_csv(): void
+    {
+        $theirs = PurchaseOrder::factory()->submitted()->create(['title' => 'Their radios', 'supplier_id' => $this->supplier->id]);
+        PurchaseOrder::factory()->submitted()->create(['title' => 'My bolts', 'supplier_id' => $this->supplier->id, 'requested_by_id' => $this->requester->id]);
+        PurchaseOrder::factory()->create(['title' => '=Old cancelled', 'status' => 'cancelled', 'supplier_id' => $this->supplier->id]);
+
+        $this->actingAs($this->requester)->get(route('purchase-orders.index'))
+            ->assertSee('Their radios')->assertSee('My bolts')->assertDontSee('Old cancelled')
+            ->assertSee('Open orders: <strong>£400.00</strong>', false)->assertSee('1 waiting for you.');
+        $this->get(route('purchase-orders.index', ['tab' => 'approve']))->assertSee('Their radios')->assertDontSee('My bolts');
+        $this->get(route('purchase-orders.index', ['tab' => 'mine']))->assertSee('My bolts')->assertDontSee('Their radios');
+        $this->get(route('purchase-orders.index', ['tab' => 'closed']))->assertSee('Old cancelled');
+        $this->get(route('purchase-orders.index', ['q' => '#'.$theirs->id, 'tab' => 'all']))->assertSee('Their radios')->assertDontSee('My bolts');
+
+        $csv = $this->get(route('purchase-orders.export'))->streamedContent();
+        $this->assertStringContainsString("{$theirs->id},\"Their radios\",\"Nordic Fixings\",\"Waiting for approval\"", $csv);
+        $this->assertStringContainsString("'=Old cancelled", $csv);
+    }
+}

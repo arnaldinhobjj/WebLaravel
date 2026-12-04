@@ -797,6 +797,12 @@ select, input[type="text"], input[type="email"], input[type="url"], input[type="
     border-radius: 8px;
 }
 select { padding: 6px 8px; }
+input[type="number"], input[type="date"], input[type="time"], input[type="datetime-local"], input[type="tel"] {
+    font: inherit; color: var(--text); background: var(--surface);
+    border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 10px;
+}
+.field input[type="number"], .field input[type="date"], .field input[type="time"], .field input[type="datetime-local"], .field input[type="tel"], .po-lines input[type="number"] { width: 100%; }
+input[type="number"]:focus, input[type="date"]:focus, input[type="time"]:focus, input[type="datetime-local"]:focus, input[type="tel"]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 input[type="text"], input[type="email"], input[type="url"], input[type="password"], textarea { width: 100%; padding: 9px 12px; }
 textarea { resize: vertical; line-height: 1.5; }
 select:focus, input[type="text"]:focus, input[type="email"]:focus, input[type="url"]:focus, input[type="password"]:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -2103,7 +2109,7 @@ a.pill { text-decoration: none; }
 
 /* ---------- Teams ---------- */
 
-.page-head + .directory-grid, .page-head + .card, .page-head + .muted { margin-top: 18px; }
+.page-head + .directory-grid, .page-head + .card, .page-head + .muted, .page-head + .narrow-form { margin-top: 18px; }
 
 /* ---------- Patrols ---------- */
 
@@ -2146,3 +2152,16 @@ a.pill { text-decoration: none; }
 .usage-bars li.is-unusual .usage-bar { background: var(--danger); opacity: 1; }
 .usage-value { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-bottom: 3px; white-space: nowrap; }
 .usage-label { font-size: 11px; color: var(--text-muted); margin-top: 4px; white-space: nowrap; }
+
+/* Suppliers and purchase orders */
+.page-head + .notice { margin: 18px 0 16px; }
+.notice-warning { background: color-mix(in srgb, var(--warning) 16%, transparent); }
+.access-table .num { text-align: right; }
+.access-table tfoot td { font-weight: 600; border-top: 1px solid var(--border-strong); }
+.po-lines input { width: 100%; min-width: 0; }
+.po-lines td { padding: 6px 8px; vertical-align: top; }
+.po-lines .po-qty { width: 90px; }
+.po-lines .po-price { width: 130px; }
+.po-moves { display: grid; gap: 10px; }
+.po-moves form { display: grid; gap: 8px; }
+.po-moves textarea { width: 100%; }

@@ -1,0 +1,246 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\PurchaseOrderFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * An order to a supplier, with priced lines. It goes draft → submitted →
+ * approved or rejected → received, and can be cancelled until it arrives.
+ * Someone with the approve permission decides, but never on their own order.
+ */
+#[Fillable(['title', 'supplier_id', 'status', 'requested_by_id', 'decided_by_id', 'work_order_id', 'needed_by', 'description', 'total_cents', 'submitted_at', 'decided_at', 'received_at'])]
+class PurchaseOrder extends Model
+{
+    /** @use HasFactory<PurchaseOrderFactory> */
+    use HasFactory;
+
+    public const STATUSES = [
+        'draft' => 'Draft',
+        'submitted' => 'Waiting for approval',
+        'approved' => 'Approved',
+        'rejected' => 'Rejected',
+        'received' => 'Received',
+        'cancelled' => 'Cancelled',
+    ];
+
+    /** Orders that are not finished with yet. */
+    public const OPEN_STATUSES = ['draft', 'submitted', 'approved'];
+
+    /**
+     * Each way an order can move: from which statuses, to which, and how it reads on the timeline.
+     *
+     * @var array<string, array{from: list<string>, to: string, said: string}>
+     */
+    public const MOVES = [
+        'submit' => ['from' => ['draft'], 'to' => 'submitted', 'said' => 'submitted it for approval'],
+        'reopen' => ['from' => ['submitted', 'rejected'], 'to' => 'draft', 'said' => 'took it back to draft'],
+        'approve' => ['from' => ['submitted'], 'to' => 'approved', 'said' => 'approved it'],
+        'reject' => ['from' => ['submitted'], 'to' => 'rejected', 'said' => 'rejected it'],
+        'receive' => ['from' => ['approved'], 'to' => 'received', 'said' => 'marked it as received'],
+        'cancel' => ['from' => ['draft', 'submitted', 'approved'], 'to' => 'cancelled', 'said' => 'cancelled it'],
+    ];
+
+    public const TABS = ['open' => 'Open', 'approve' => 'To approve', 'mine' => 'Mine', 'closed' => 'Closed', 'all' => 'All'];
+
+    /** The most lines one order can have. */
+    public const MAX_LINES = 30;
+
+    public function getConnectionName(): ?string
+    {
+        return config('fortvale.connections.people');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'supplier_id' => 'integer',
+            'requested_by_id' => 'integer',
+            'decided_by_id' => 'integer',
+            'work_order_id' => 'integer',
+            'total_cents' => 'integer',
+            'needed_by' => 'date',
+            'submitted_at' => 'datetime',
+            'decided_at' => 'datetime',
+            'received_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<Supplier, $this>
+     */
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function requester(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'requested_by_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function decider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decided_by_id');
+    }
+
+    /**
+     * @return BelongsTo<WorkOrder, $this>
+     */
+    public function workOrder(): BelongsTo
+    {
+        return $this->belongsTo(WorkOrder::class);
+    }
+
+    /**
+     * @return HasMany<PurchaseOrderLine, $this>
+     */
+    public function lines(): HasMany
+    {
+        return $this->hasMany(PurchaseOrderLine::class)->orderBy('position')->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<PurchaseOrderNote, $this>
+     */
+    public function notes(): HasMany
+    {
+        return $this->hasMany(PurchaseOrderNote::class)->orderBy('id');
+    }
+
+    /**
+     * @param  Builder<PurchaseOrder>  $query
+     */
+    public function scopeOpen(Builder $query): void
+    {
+        $query->whereIn('status', self::OPEN_STATUSES);
+    }
+
+    /**
+     * @param  Builder<PurchaseOrder>  $query
+     */
+    public function scopeInTab(Builder $query, string $tab, User $me): void
+    {
+        match ($tab) {
+            'approve' => $query->where('status', 'submitted')->where(fn (Builder $others) => $others->whereNull('requested_by_id')->orWhere('requested_by_id', '!=', $me->id)),
+            'mine' => $query->where('requested_by_id', $me->id),
+            'closed' => $query->whereNotIn('status', self::OPEN_STATUSES),
+            'all' => null,
+            default => $query->open(),
+        };
+    }
+
+    public function statusLabel(): string
+    {
+        return self::STATUSES[$this->status] ?? ucfirst($this->status);
+    }
+
+    public function isOpen(): bool
+    {
+        return in_array($this->status, self::OPEN_STATUSES, true);
+    }
+
+    public function isLate(): bool
+    {
+        return $this->isOpen() && $this->needed_by !== null && $this->needed_by->lt(today());
+    }
+
+    public function isRequestedBy(User $person): bool
+    {
+        return $this->requested_by_id !== null && $this->requested_by_id === $person->id;
+    }
+
+    /**
+     * The title and lines can change while it is a draft, by whoever asked
+     * for it or anyone who edits purchase orders.
+     */
+    public function canBeChangedBy(User $person): bool
+    {
+        return $this->status === 'draft' && ($this->isRequestedBy($person) || $person->hasPermission('purchase_orders.edit'));
+    }
+
+    /**
+     * Whether this person may make this move now. Approvers decide on other
+     * people's orders only; everything else is for the requester or editors.
+     */
+    public function allows(string $move, User $person): bool
+    {
+        if (! in_array($this->status, self::MOVES[$move]['from'] ?? [], true)) {
+            return false;
+        }
+
+        if (in_array($move, ['approve', 'reject'], true)) {
+            return $person->hasPermission('purchase_orders.approve') && ! $this->isRequestedBy($person);
+        }
+
+        return $this->isRequestedBy($person) || $person->hasPermission('purchase_orders.edit');
+    }
+
+    /**
+     * Makes the move, stamps when it happened and logs it on the timeline,
+     * with the note (such as why it was rejected) when there is one.
+     */
+    public function move(string $move, User $actor, ?string $note = null): void
+    {
+        $this->status = self::MOVES[$move]['to'];
+
+        match ($move) {
+            'submit' => $this->submitted_at = now(),
+            'approve', 'reject' => [$this->decided_at, $this->decided_by_id] = [now(), $actor->id],
+            'receive' => $this->received_at = now(),
+            'reopen' => [$this->submitted_at, $this->decided_at, $this->decided_by_id] = [null, null, null],
+            default => null,
+        };
+        $this->save();
+
+        $this->notes()->create(['user_id' => $actor->id, 'change' => self::MOVES[$move]['said'], 'body' => $note]);
+    }
+
+    /**
+     * Replaces the lines and stores the new total.
+     *
+     * @param  list<array{description: string, quantity: int, unit_price_cents: int}>  $lines
+     */
+    public function replaceLines(array $lines): void
+    {
+        $this->lines()->delete();
+        foreach (array_values($lines) as $position => $line) {
+            $this->lines()->create($line + ['position' => $position]);
+        }
+
+        $this->update(['total_cents' => array_sum(array_map(fn (array $line): int => $line['quantity'] * $line['unit_price_cents'], $lines))]);
+    }
+
+    /**
+     * An amount in cents as money, such as "£1,250.00".
+     */
+    public static function money(int $cents): string
+    {
+        return config('fortvale.currency', '£').number_format($cents / 100, 2);
+    }
+
+    /**
+     * A typed price such as "12.5" or "1,250.00" in cents, without floating point.
+     */
+    public static function parseCents(string $amount): int
+    {
+        [$whole, $fraction] = array_pad(explode('.', str_replace([',', ' '], '', trim($amount)), 2), 2, '');
+
+        return (int) $whole * 100 + (int) str_pad(substr($fraction, 0, 2), 2, '0');
+    }
+}

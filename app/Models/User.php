@@ -89,6 +89,7 @@ class User extends Authenticatable
         'status_changed' => 'The status of my ticket changes',
         'mentioned' => 'Someone mentions me (@username) on a ticket',
         'visitor_arrived' => 'A visitor I’m hosting signs in',
+        'purchase_order_decided' => 'My purchase order is approved or rejected',
     ];
 
     /**

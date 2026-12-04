@@ -15,7 +15,9 @@ use App\Models\Material;
 use App\Models\Meter;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
+use App\Models\PurchaseOrder;
 use App\Models\Shift;
+use App\Models\Supplier;
 use App\Models\Tag;
 use App\Models\Team;
 use App\Models\Ticket;
@@ -114,6 +116,8 @@ class DatabaseSeeder extends Seeder
         $this->seedPatrols($people);
         $this->seedAccessCredentials($people);
         $this->seedMeters($people);
+        $this->seedSuppliers();
+        $this->seedPurchaseOrders($people);
 
         $parser = app(WorkflowParser::class);
         foreach ([self::URGENT_ACTION, self::CAMERA_ACTION, self::WAITING_ACTION] as $yaml) {
@@ -417,6 +421,66 @@ class DatabaseSeeder extends Seeder
                     'read_on' => $readOn, 'value' => round($value, 2), 'user_id' => $people['Sam Okafor']->id,
                     'note' => $leak ? 'Ground wet by the north wall' : null,
                 ]);
+            }
+        }
+    }
+
+    /**
+     * Suppliers in each category; one on hold and one blocked.
+     */
+    private function seedSuppliers(): void
+    {
+        $suppliers = [
+            ['Nordic Fixings', 'parts', 'approved', 'Ingrid Dahl', 'orders@nordicfixings.test', '+44 20 7946 0101', 'FV-1182'],
+            ['SafeGuard Supplies', 'safety', 'approved', 'Marcus Reid', 'sales@safeguard.test', '+44 20 7946 0144', 'SG-55120'],
+            ['Brightline IT', 'it', 'approved', 'Chen Wei', 'accounts@brightline.test', '+44 20 7946 0199', 'BL-3307'],
+            ['CleanCo Facilities', 'facilities', 'approved', null, 'hello@cleanco.test', null, null],
+            ['Apex Lifts', 'services', 'on_hold', 'Rosa Ortiz', null, '+44 20 7946 0222', 'AX-901'],
+            ['Cheapo Electrical', 'parts', 'blocked', null, null, null, null],
+        ];
+
+        foreach ($suppliers as [$name, $category, $status, $contact, $email, $phone, $account]) {
+            Supplier::create([
+                'name' => $name, 'category' => $category, 'status' => $status, 'contact_name' => $contact,
+                'email' => $email, 'phone' => $phone, 'account_number' => $account,
+                'notes' => match ($status) {
+                    'on_hold' => 'On hold until the lift service contract is renewed in January.',
+                    'blocked' => 'Blocked after the faulty RCD batch in 2025. Do not order.',
+                    default => null,
+                },
+            ]);
+        }
+    }
+
+    /**
+     * A Purchasing tag for Priya and orders at each stage: one waiting for
+     * approval, one approved for a work order, a draft, a rejected one and one received.
+     */
+    private function seedPurchaseOrders($people): void
+    {
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit']]);
+        $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
+        $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
+
+        // [title, supplier, requester, needed in days, lines, moves [move, by, note], work order title]
+        $orders = [
+            ['Replacement radio batteries', 'SafeGuard Supplies', 'Tom Achebe', 7, [['Two-way radio battery, 2500 mAh', 12, 1850], ['Multi-bay charger', 1, 12900]], [['submit', 'Tom Achebe', null]], null],
+            ['Anchor bolts for aisle 4', 'Nordic Fixings', 'Alex Morgan', 2, [['M12 wedge anchor, box of 50', 2, 4475], ['Rack upright base plate', 4, 2299]], [['submit', 'Alex Morgan', null], ['approve', 'Priya Natarajan', 'Fine, urgent because of the incident.']], 'Re-anchor the top rack in aisle 4'],
+            ['Second monitor for the gatehouse', 'Brightline IT', 'Alex Morgan', null, [['24" monitor', 1, 16900], ['Monitor arm', 1, 4500]], [], 'Mount a second monitor at the gatehouse desk'],
+            ['Docking stations for the IT bench', 'Brightline IT', 'Sam Okafor', null, [['USB-C docking station', 6, 21900]], [['submit', 'Sam Okafor', null], ['reject', 'Priya Natarajan', 'Six is more than we need. Two for the bench, and get a quote for the rest.']], null],
+            ['Cleaning supplies for Q4', 'CleanCo Facilities', 'Helena Brandt', null, [['Floor cleaner, 5 l', 8, 1299], ['Microfibre cloths, pack of 20', 5, 899]], [['submit', 'Helena Brandt', null], ['approve', 'Alex Morgan', null], ['receive', 'Helena Brandt', null]], null],
+        ];
+
+        foreach ($orders as [$title, $from, $requester, $neededIn, $lines, $moves, $workOrder]) {
+            $order = PurchaseOrder::create([
+                'title' => $title, 'supplier_id' => $supplier($from), 'requested_by_id' => $people[$requester]->id, 'status' => 'draft',
+                'needed_by' => $neededIn === null ? null : today()->addDays($neededIn),
+                'work_order_id' => $workOrder === null ? null : WorkOrder::where('title', $workOrder)->value('id'),
+            ]);
+            $order->replaceLines(array_map(fn (array $line): array => ['description' => $line[0], 'quantity' => $line[1], 'unit_price_cents' => $line[2]], $lines));
+            $order->notes()->create(['user_id' => $people[$requester]->id, 'change' => 'created it']);
+            foreach ($moves as [$move, $by, $note]) {
+                $order->move($move, $people[$by], $note);
             }
         }
     }

@@ -25,6 +25,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Currency
+    |--------------------------------------------------------------------------
+    |
+    | The symbol shown before amounts on purchase orders. Amounts are stored
+    | in cents (or pence), so this changes only how they are shown.
+    |
+    */
+
+    'currency' => env('FORTVALE_CURRENCY', '£'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Actions (YAML, GitHub Actions style)
     |--------------------------------------------------------------------------
     |

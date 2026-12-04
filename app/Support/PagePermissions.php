@@ -46,6 +46,12 @@ class PagePermissions
         'teams' => ['label' => 'Teams', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'buildings' => ['label' => 'Buildings', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'utilities' => ['label' => 'Utilities', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'suppliers' => ['label' => 'Suppliers', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'purchase_orders' => [
+            'label' => 'Purchase orders',
+            'abilities' => ['view', 'create', 'edit', 'delete'],
+            'extras' => ['approve' => 'Approve or reject other people’s orders'],
+        ],
         'maintenance' => ['label' => 'Maintenance', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'incidents' => [
             'label' => 'Incidents',
@@ -91,7 +97,7 @@ class PagePermissions
         'buildings.view',
         'teams.view',
         'patrols.view',
-        'utilities.view',
+        'utilities.view', 'suppliers.view',
         'work_orders.view', 'work_orders.create',
         'my_files.view', 'my_files.create', 'my_files.edit', 'my_files.delete',
         'ai.chat', 'ai.web',

@@ -15,6 +15,11 @@
             </p>
         </div>
         <div class="page-head-actions">
+            @can('purchase_orders.create')
+                @if ($order->isActive())
+                    <a href="{{ route('purchase-orders.create', ['work_order' => $order->id]) }}" class="btn"><x-icon name="receipt" :size="16" /> Order parts</a>
+                @endif
+            @endcan
             @can('work_orders.edit')
                 <a href="{{ route('work-orders.edit', $order) }}" class="btn">Edit</a>
             @endcan
@@ -150,6 +155,11 @@
                     @if ($order->incident)
                         <dt>Incident</dt><dd>@if ($incidentVisible)<a href="{{ route('incidents.show', $order->incident) }}">#{{ $order->incident->id }} {{ $order->incident->title }}</a>@else #{{ $order->incident->id }} @endif</dd>
                     @endif
+                    @can('purchase_orders.view')
+                        @foreach ($order->purchaseOrders as $purchase)
+                            <dt>{{ $loop->first ? 'Purchases' : '' }}</dt><dd><a href="{{ route('purchase-orders.show', $purchase) }}">#{{ $purchase->id }}</a> @include('purchase-orders._status', ['order' => $purchase])</dd>
+                        @endforeach
+                    @endcan
                     @if ($order->completed_at)
                         <dt>{{ $order->status === 'cancelled' ? 'Cancelled' : 'Finished' }}</dt><dd>{{ $order->completed_at->format('j M Y, H:i') }}</dd>
                     @endif

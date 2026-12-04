@@ -100,6 +100,16 @@ class WorkOrder extends Model
     }
 
     /**
+     * What was bought for this job.
+     *
+     * @return HasMany<PurchaseOrder, $this>
+     */
+    public function purchaseOrders(): HasMany
+    {
+        return $this->hasMany(PurchaseOrder::class)->orderBy('id');
+    }
+
+    /**
      * @return HasMany<WorkOrderNote, $this>
      */
     public function notes(): HasMany

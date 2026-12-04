@@ -29,11 +29,13 @@ use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
+use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\SavedTicketViewController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SharedActionController;
 use App\Http\Controllers\ShiftController;
+use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TicketController;
@@ -47,6 +49,7 @@ use App\Http\Controllers\WorkOrderController;
 use App\Http\Middleware\EnsureCurrentUser;
 use App\Models\Folder;
 use App\Models\Material;
+use App\Models\PurchaseOrder;
 use App\Support\Attachables;
 use App\Support\CurrentUser;
 use Illuminate\Http\Request;
@@ -316,6 +319,35 @@ Route::middleware('auth')->group(function () {
             Route::delete('/', 'destroy')->middleware('can:utilities.delete')->name('destroy');
             Route::post('/readings', 'storeReading')->middleware('can:utilities.create')->name('readings.store');
             Route::delete('/readings/{reading}', 'destroyReading')->whereNumber('reading')->middleware('can:utilities.delete')->name('readings.destroy');
+        });
+    });
+
+    // Suppliers: who Fort Vale buys from, and whether they may still be ordered from.
+    Route::prefix('suppliers')->name('suppliers.')->middleware('can:suppliers.view')->controller(SupplierController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:suppliers.create')->name('create');
+        Route::post('/', 'store')->middleware('can:suppliers.create')->name('store');
+        Route::prefix('{supplier}')->whereNumber('supplier')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:suppliers.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:suppliers.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:suppliers.delete')->name('destroy');
+        });
+    });
+
+    // Purchase orders: priced lines, approved by someone other than the requester, then received.
+    Route::prefix('purchase-orders')->name('purchase-orders.')->middleware('can:purchase_orders.view')->controller(PurchaseOrderController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/export', 'export')->name('export');
+        Route::get('/create', 'create')->middleware('can:purchase_orders.create')->name('create');
+        Route::post('/', 'store')->middleware('can:purchase_orders.create')->name('store');
+        Route::prefix('{order}')->whereNumber('order')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->name('edit');
+            Route::put('/', 'update')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:purchase_orders.delete')->name('destroy');
+            Route::post('/move/{move}', 'move')->whereIn('move', array_keys(PurchaseOrder::MOVES))->name('move');
+            Route::post('/notes', 'storeNote')->name('notes.store');
         });
     });
 
