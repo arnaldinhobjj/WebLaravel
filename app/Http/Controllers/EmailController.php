@@ -44,7 +44,7 @@ class EmailController extends Controller
             'people' => User::orderBy('name')->get(),
             'templates' => $canUseTemplates ? EmailTemplate::orderBy('name')->get() : collect(),
             'template' => $template,
-            'preselected' => array_filter([$request->integer('to')]),
+            'preselected' => array_slice(array_values(array_filter(array_map('intval', explode(',', (string) $request->string('to'))))), 0, 200),
             'sent' => SentEmail::where('user_id', $me->id)->where('source', 'compose')->latest('id')->limit(20)->get(),
         ]);
     }

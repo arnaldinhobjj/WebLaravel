@@ -11,8 +11,11 @@ use App\Models\Department;
 use App\Models\Incident;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
+use App\Models\Patrol;
+use App\Models\PatrolRoute;
 use App\Models\Shift;
 use App\Models\Tag;
+use App\Models\Team;
 use App\Models\Ticket;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
@@ -101,10 +104,12 @@ class DatabaseSeeder extends Seeder
         $this->seedVisitors($people);
         $this->seedShifts($people);
         $this->seedTraining($people);
+        $this->seedTeams($people);
         $this->seedBuildings($people);
         $this->seedIncidents($people);
         $this->seedMaintenance($people);
         $this->seedWorkOrders($people);
+        $this->seedPatrols($people);
 
         $parser = app(WorkflowParser::class);
         foreach ([self::URGENT_ACTION, self::CAMERA_ACTION, self::WAITING_ACTION] as $yaml) {
@@ -238,6 +243,24 @@ class DatabaseSeeder extends Seeder
      * A handful of recurring tasks: one overdue, one due today, the rest later.
      */
     /**
+     * Teams across departments, with the training each one needs.
+     */
+    private function seedTeams($people): void
+    {
+        $teams = [
+            ['First aiders', 'Give first aid on site until help arrives.', 'Helena Brandt', ['Alex Morgan', 'Derek Lamar', 'Tom Achebe', 'Sam Okafor'], ['First aid']],
+            ['Fire wardens', 'Clear their area when the alarm sounds and report to the assembly point.', 'Tom Achebe', ['Alex Morgan', 'Priya Natarajan'], ['Fire warden', 'Site induction']],
+            ['Night crew', 'Covers the site between 22:00 and 06:00.', 'Tom Achebe', ['Sam Okafor'], []],
+        ];
+
+        foreach ($teams as [$name, $description, $lead, $members, $courses]) {
+            $team = Team::create(['name' => $name, 'description' => $description, 'lead_id' => $people[$lead]->id]);
+            $team->members()->attach(collect([$lead, ...$members])->map(fn (string $person): int => $people[$person]->id)->all());
+            $team->requiredCourses()->attach(TrainingCourse::whereIn('name', $courses)->pluck('id')->all());
+        }
+    }
+
+    /**
      * The sites that maintenance and incidents happen in.
      */
     private function seedBuildings($people): void
@@ -291,6 +314,42 @@ class DatabaseSeeder extends Seeder
             'assignee_id' => $people['Sam Okafor']->id, 'requested_by_id' => $people['Derek Lamar']->id, 'due_on' => today()->subDays(5),
         ]);
         $light->applyChanges(['status' => 'done'], $people['Sam Okafor']);
+    }
+
+    /**
+     * Two routes, a Security tag for Tom, and a few patrols: one all clear,
+     * one that missed a checkpoint and found a problem.
+     */
+    private function seedPatrols($people): void
+    {
+        $security = Tag::create(['name' => 'Security', 'description' => 'Walks patrols.', 'permissions' => ['patrols.view', 'patrols.create']]);
+        $people['Tom Achebe']->tags()->syncWithoutDetaching([$security->id]);
+
+        $perimeter = PatrolRoute::create(['name' => 'Perimeter round', 'description' => 'Fences, gates and the yards.', 'every_hours' => 4]);
+        $perimeter->syncCheckpoints(['North gate', 'Car park', 'Loading bay', 'Warehouse B doors', 'Power house fence', 'East yard']);
+        $inside = PatrolRoute::create(['name' => 'Building C inside', 'building_id' => Building::where('name', 'Building C')->value('id'), 'every_hours' => 12]);
+        $inside->syncCheckpoints(['Reception', 'Server room door', 'Fire exits floor 1', 'Fire exits floor 2', 'Roof hatch']);
+
+        $walk = function (PatrolRoute $route, Carbon $startedAt, array $skip = [], array $problems = []) use ($people): void {
+            $patrol = $route->patrols()->create(['user_id' => $people['Tom Achebe']->id, 'started_at' => $startedAt]);
+            foreach ($route->checkpoints as $index => $checkpoint) {
+                if (in_array($checkpoint->name, $skip, true)) {
+                    continue;
+                }
+                $patrol->checks()->create([
+                    'patrol_checkpoint_id' => $checkpoint->id, 'checkpoint_name' => $checkpoint->name, 'checked_at' => $startedAt->copy()->addMinutes(4 * ($index + 1)),
+                    'note' => $problems[$checkpoint->name] ?? null, 'problem' => isset($problems[$checkpoint->name]),
+                ]);
+            }
+            $patrol->finish();
+            $patrol->update(['finished_at' => $startedAt->copy()->addMinutes(30)]);
+        };
+
+        $walk($perimeter, now()->subDay()->setTime(2, 0), ['East yard'], ['Car park' => 'Barrier left up and the light by bay 3 is out.']);
+        $walk($inside, now()->subDay()->setTime(21, 0));
+        $walk($perimeter, now()->subHours(2)->startOfHour());
+
+        Patrol::create(['patrol_route_id' => $inside->id, 'user_id' => $people['Tom Achebe']->id, 'started_at' => now()->subMinutes(10)]);
     }
 
     private function seedMaintenance($people): void

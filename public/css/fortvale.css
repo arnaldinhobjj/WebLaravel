@@ -2100,3 +2100,26 @@ a.pill { text-decoration: none; }
 .checklist-item.is-done .checklist-box { background: var(--accent); border-color: var(--accent); }
 .checklist-label { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .checklist-item.is-done .checklist-label { color: var(--text-muted); text-decoration: line-through; }
+
+/* ---------- Teams ---------- */
+
+.page-head + .directory-grid, .page-head + .card, .page-head + .muted { margin-top: 18px; }
+
+/* ---------- Patrols ---------- */
+
+.patrol-list { list-style: none; margin: 0 0 18px; padding: 4px 16px; }
+.patrol-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.patrol-list li:last-child { border-bottom: 0; }
+.patrol-checkpoints { list-style: none; margin: 18px 0 16px; padding: 4px 0; }
+.patrol-checkpoint { display: flex; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.patrol-checkpoint:last-child { border-bottom: 0; }
+.patrol-step { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--border-strong); font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.patrol-checkpoint.is-checked .patrol-step { background: #1f8a5b; border-color: #1f8a5b; color: #fff; }
+.patrol-checkpoint.is-problem .patrol-step { background: var(--danger); border-color: var(--danger); }
+.patrol-checkpoint.is-missed .patrol-step { border-color: var(--danger); color: var(--danger); }
+.patrol-body { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex: 1; min-width: 0; }
+.patrol-note { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+.patrol-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-basis: 100%; }
+.patrol-form input[type="text"] { flex: 1 1 200px; min-width: 0; padding: 6px 8px; }
+.checkpoint-list { margin: 0; padding-left: 20px; line-height: 1.8; }
+.activity-patrols { background: #2b6f8a; }

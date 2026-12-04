@@ -32,6 +32,14 @@
                         @if ($shift->position) <span class="muted">· {{ $shift->position }}</span> @endif
                     </dd>
                 @endif
+                @if ($teams->isNotEmpty())
+                    <dt>Teams</dt>
+                    <dd>
+                        @foreach ($teams as $team)
+                            <a href="{{ route('teams.show', $team) }}">{{ $team->name }}</a>@if (! $loop->last), @endif
+                        @endforeach
+                    </dd>
+                @endif
                 <dt>Username</dt>
                 <dd><code>{{ '@'.$person->username }}</code> <span class="muted small">mention them on a ticket with this</span></dd>
             </dl>

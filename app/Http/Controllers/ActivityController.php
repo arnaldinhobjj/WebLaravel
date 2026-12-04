@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Incident;
 use App\Models\IncidentNote;
 use App\Models\MaintenanceLog;
+use App\Models\Patrol;
 use App\Models\TicketActivity;
 use App\Models\TrainingRecord;
 use App\Models\User;
@@ -42,6 +43,7 @@ class ActivityController extends Controller
         'training' => ['label' => 'Training', 'permission' => 'training.view'],
         'maintenance' => ['label' => 'Maintenance', 'permission' => 'maintenance.view'],
         'work_orders' => ['label' => 'Work orders', 'permission' => 'work_orders.view'],
+        'patrols' => ['label' => 'Patrols', 'permission' => 'patrols.view'],
     ];
 
     public function index(Request $request): View
@@ -200,5 +202,25 @@ class ActivityController extends Controller
             'target' => "#{$note->work_order_id} ".($note->workOrder?->title ?? ''),
             'url' => route('work-orders.show', $note->work_order_id).'#timeline',
         ]));
+    }
+
+    /**
+     * Patrols finished, with what they found.
+     *
+     * @return Collection<int, array{at: Carbon, kind: string, actor: string, text: string, target: string, url: string}>
+     */
+    private function patrols(User $me, Carbon $since): Collection
+    {
+        return Patrol::with(['user', 'route:id,name'])->where('finished_at', '>=', $since)->latest('finished_at')->limit(self::PER_KIND)->get()
+            ->map(fn (Patrol $patrol): array => [
+                'at' => $patrol->finished_at,
+                'kind' => 'patrols',
+                'actor' => $patrol->user?->name ?? 'Someone',
+                'text' => 'walked the '.($patrol->route?->name ?? 'patrol').' route'
+                    .($patrol->missed_count > 0 ? ", missed {$patrol->missed_count}" : '')
+                    .($patrol->problem_count > 0 ? ", found {$patrol->problem_count} ".str('problem')->plural($patrol->problem_count) : ''),
+                'target' => 'patrol',
+                'url' => route('patrols.show', $patrol),
+            ]);
     }
 }

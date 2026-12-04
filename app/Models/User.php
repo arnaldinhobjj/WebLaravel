@@ -100,6 +100,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return BelongsToMany<Team, $this>
+     */
+    public function teams(): BelongsToMany
+    {
+        return $this->belongsToMany(Team::class)->orderBy('name');
+    }
+
+    /**
      * Each time this person completed a course.
      *
      * @return HasMany<TrainingRecord, $this>

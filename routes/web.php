@@ -26,6 +26,7 @@ use App\Http\Controllers\LoginController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
+use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\SavedTicketViewController;
@@ -33,6 +34,7 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SharedActionController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\TagController;
+use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketDuplicateController;
 use App\Http\Controllers\TicketFollowController;
@@ -254,6 +256,36 @@ Route::middleware('auth')->group(function () {
             Route::patch('/items/{item}', 'toggleItem')->whereNumber('item')->name('items.toggle');
             Route::post('/notes', 'storeNote')->name('notes.store');
         });
+    });
+
+    // Teams: across departments, with who is on shift and training gaps. A team's lead may change its members.
+    Route::prefix('teams')->name('teams.')->middleware('can:teams.view')->controller(TeamController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:teams.create')->name('create');
+        Route::post('/', 'store')->middleware('can:teams.create')->name('store');
+        Route::prefix('{team}')->whereNumber('team')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->name('edit');
+            Route::put('/', 'update')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:teams.delete')->name('destroy');
+        });
+    });
+
+    // Patrols: routes of checkpoints, walking them, and what each patrol found.
+    Route::prefix('patrols')->name('patrols.')->middleware('can:patrols.view')->controller(PatrolController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/routes/create', 'createRoute')->middleware('can:patrols.edit')->name('routes.create');
+        Route::post('/routes', 'storeRoute')->middleware('can:patrols.edit')->name('routes.store');
+        Route::prefix('routes/{patrolRoute}')->whereNumber('patrolRoute')->group(function () {
+            Route::get('/', 'showRoute')->name('routes.show');
+            Route::get('/edit', 'editRoute')->middleware('can:patrols.edit')->name('routes.edit');
+            Route::put('/', 'updateRoute')->middleware('can:patrols.edit')->name('routes.update');
+            Route::delete('/', 'destroyRoute')->middleware('can:patrols.delete')->name('routes.destroy');
+            Route::post('/start', 'start')->middleware('can:patrols.create')->name('start');
+        });
+        Route::get('/{patrol}', 'show')->whereNumber('patrol')->name('show');
+        Route::post('/{patrol}/check', 'check')->whereNumber('patrol')->name('check');
+        Route::post('/{patrol}/finish', 'finish')->whereNumber('patrol')->name('finish');
     });
 
     // Activity: what happened recently across Fort Vale, as far as you may see it.
