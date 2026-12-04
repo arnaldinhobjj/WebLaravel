@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Contract;
 use App\Models\MaintenanceTask;
 use App\Models\Shift;
 use App\Models\Shipment;
@@ -103,6 +104,19 @@ class CalendarController extends Controller
                 ]));
         }
 
+        if ($me->can('contracts.view')) {
+            Contract::with('supplier:id,name')->get()->reject(fn (Contract $contract): bool => $contract->hasEnded())->each(function (Contract $contract) use ($add, $gridStart, $gridEnd): void {
+                $noticeBy = $contract->noticeBy();
+                if ($noticeBy !== null && $noticeBy->between($gridStart, $gridEnd) && $contract->notice_days > 0) {
+                    $add($noticeBy, ['kind' => 'contract', 'label' => "Notice by: {$contract->title}", 'detail' => $contract->supplier->name, 'url' => route('contracts.show', $contract), 'sort' => '2']);
+                }
+                $end = $contract->currentEnd();
+                if ($end !== null && $end->between($gridStart, $gridEnd)) {
+                    $add($end, ['kind' => 'contract', 'label' => ($contract->auto_renews ? 'Renews: ' : 'Ends: ').$contract->title, 'detail' => $contract->supplier->name, 'url' => route('contracts.show', $contract), 'sort' => '2']);
+                }
+            });
+        }
+
         if ($me->can('training.view')) {
             TrainingController::latestRecords([$me->id])
                 ->filter(fn (TrainingRecord $record): bool => $record->expires_on !== null && $record->expires_on->between($gridStart, $gridEnd))
@@ -133,6 +147,7 @@ class CalendarController extends Controller
                 'maintenance' => $me->can('maintenance.view') ? 'My maintenance' : null,
                 'workorder' => $me->can('work_orders.view') ? 'My work orders' : null,
                 'shipment' => $me->can('shipments.view') ? 'Shipments' : null,
+                'contract' => $me->can('contracts.view') ? 'Contract notice and end dates' : null,
                 'training' => $me->can('training.view') ? 'My training running out' : null,
             ]),
         ]);

@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
  * A one-off job, such as a repair or an install: where, who does it, by when,
  * a checklist and a timeline. It can come from a maintenance task or an incident.
  */
-#[Fillable(['title', 'description', 'building_id', 'location', 'priority', 'status', 'assignee_id', 'requested_by_id', 'due_on', 'maintenance_task_id', 'incident_id', 'completed_at'])]
+#[Fillable(['title', 'description', 'building_id', 'location', 'priority', 'status', 'assignee_id', 'requested_by_id', 'due_on', 'maintenance_task_id', 'incident_id', 'completed_at', 'equipment_id'])]
 class WorkOrder extends Model
 {
     /** @use HasFactory<WorkOrderFactory> */
@@ -42,6 +42,7 @@ class WorkOrder extends Model
     {
         return [
             'building_id' => 'integer',
+            'equipment_id' => 'integer',
             'assignee_id' => 'integer',
             'requested_by_id' => 'integer',
             'maintenance_task_id' => 'integer',
@@ -49,6 +50,14 @@ class WorkOrder extends Model
             'due_on' => 'date',
             'completed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<Equipment, $this>
+     */
+    public function equipment(): BelongsTo
+    {
+        return $this->belongsTo(Equipment::class);
     }
 
     /**

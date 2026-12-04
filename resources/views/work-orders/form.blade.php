@@ -24,6 +24,7 @@
         @if (! $order->exists)
             <input type="hidden" name="maintenance_task_id" value="{{ old('maintenance_task_id', $order->maintenance_task_id) }}">
             <input type="hidden" name="incident_id" value="{{ old('incident_id', $order->incident_id) }}">
+            <input type="hidden" name="equipment_id" value="{{ old('equipment_id', $order->equipment_id) }}">
         @endif
         <div class="card">
             <label class="field">

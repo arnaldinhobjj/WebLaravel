@@ -14,7 +14,7 @@ use Illuminate\Support\Carbon;
  * Recurring maintenance, such as "Test the fire alarm" every 7 days.
  * Marking it done logs it and moves the next due date on.
  */
-#[Fillable(['name', 'asset', 'every_days', 'next_due_on', 'last_done_on', 'assignee_id', 'instructions', 'building_id'])]
+#[Fillable(['name', 'asset', 'every_days', 'next_due_on', 'last_done_on', 'assignee_id', 'instructions', 'building_id', 'equipment_id'])]
 class MaintenanceTask extends Model
 {
     /** @use HasFactory<MaintenanceTaskFactory> */
@@ -40,6 +40,7 @@ class MaintenanceTask extends Model
             'every_days' => 'integer',
             'assignee_id' => 'integer',
             'building_id' => 'integer',
+            'equipment_id' => 'integer',
             'next_due_on' => 'date',
             'last_done_on' => 'date',
         ];
@@ -51,6 +52,14 @@ class MaintenanceTask extends Model
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assignee_id');
+    }
+
+    /**
+     * @return BelongsTo<Equipment, $this>
+     */
+    public function equipment(): BelongsTo
+    {
+        return $this->belongsTo(Equipment::class);
     }
 
     /**

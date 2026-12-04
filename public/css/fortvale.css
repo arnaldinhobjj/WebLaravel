@@ -2195,3 +2195,7 @@ a.pill { text-decoration: none; }
 .parts-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) 90px auto; gap: 12px; align-items: end; margin-top: 12px; }
 .parts-form .field { margin: 0; }
 @media (max-width: 720px) { .parts-form { grid-template-columns: 1fr 1fr; } }
+
+/* Contracts on the calendar. */
+.cal-contract { border-left-color: #6b4fbb; }
+.cal-legend.cal-contract::before { background: #6b4fbb; }

@@ -53,6 +53,14 @@ class Supplier extends Model
     }
 
     /**
+     * @return HasMany<Contract, $this>
+     */
+    public function contracts(): HasMany
+    {
+        return $this->hasMany(Contract::class);
+    }
+
+    /**
      * Whether new purchase orders may go to this supplier.
      */
     public function canBeOrderedFrom(): bool

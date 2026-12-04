@@ -38,6 +38,16 @@
                     <input type="text" name="asset" maxlength="120" value="{{ old('asset', $task->asset) }}" placeholder="e.g. Building C, generator 2" @error('asset') aria-invalid="true" @enderror>
                     @error('asset') <p class="field-error">{{ $message }}</p> @enderror
                 </label>
+                <label class="field">
+                    <span>Equipment <small>(optional)</small></span>
+                    <select name="equipment_id">
+                        <option value="">None</option>
+                        @foreach ($equipment as $choice)
+                            <option value="{{ $choice->id }}" @selected((string) old('equipment_id', $task->equipment_id) === (string) $choice->id)>{{ $choice->label() }}</option>
+                        @endforeach
+                    </select>
+                    @error('equipment_id') <p class="field-error">{{ $message }}</p> @enderror
+                </label>
             </div>
             <div class="field-row">
                 <label class="field">

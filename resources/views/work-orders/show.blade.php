@@ -227,6 +227,9 @@
                             {{ $order->location ?? '—' }}
                         @endif
                     </dd>
+                    @if ($order->equipment)
+                        <dt>Equipment</dt><dd>@can('equipment.view')<a href="{{ route('equipment.show', $order->equipment) }}">{{ $order->equipment->label() }}</a>@else{{ $order->equipment->label() }}@endcan</dd>
+                    @endif
                     @if ($order->maintenanceTask)
                         <dt>From</dt><dd>@can('maintenance.view')<a href="{{ route('maintenance.show', $order->maintenanceTask) }}">{{ $order->maintenanceTask->name }}</a>@else{{ $order->maintenanceTask->name }}@endcan</dd>
                     @endif

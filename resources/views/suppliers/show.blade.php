@@ -50,6 +50,27 @@
                     </div>
                 @endif
             @endif
+            @if ($contracts !== null)
+                <h3 class="sub-title">Contracts @can('contracts.create') <a href="{{ route('contracts.create', ['supplier' => $supplier->id]) }}" class="link-btn small">Add</a> @endcan</h3>
+                @if ($contracts->isEmpty())
+                    <p class="muted">No contracts with {{ $supplier->name }}.</p>
+                @else
+                    <div class="card table-scroll">
+                        <table class="access-table">
+                            <thead><tr><th>Contract</th><th>State</th><th class="num">A year</th></tr></thead>
+                            <tbody>
+                                @foreach ($contracts as $contract)
+                                    <tr>
+                                        <td><a href="{{ route('contracts.show', $contract) }}">{{ $contract->title }}</a></td>
+                                        <td class="nowrap">@include('contracts._state')</td>
+                                        <td class="num nowrap">{{ $contract->annual_value_cents === null ? '—' : \App\Models\PurchaseOrder::money($contract->annual_value_cents) }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            @endif
             @if ($shipments !== null && $shipments->isNotEmpty())
                 <h3 class="sub-title">Shipments</h3>
                 <div class="card table-scroll">

@@ -13,6 +13,7 @@ use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\ComplianceReportController;
+use App\Http\Controllers\ContractController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
@@ -22,6 +23,7 @@ use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailSettingsController;
 use App\Http\Controllers\EmailTemplateController;
+use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FileSettingsController;
@@ -274,6 +276,19 @@ Route::middleware('auth')->group(function () {
         });
     });
 
+    // Equipment: the register of what Fort Vale owns, with its repairs and maintenance.
+    Route::prefix('equipment')->name('equipment.')->middleware('can:equipment.view')->controller(EquipmentController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:equipment.create')->name('create');
+        Route::post('/', 'store')->middleware('can:equipment.create')->name('store');
+        Route::prefix('{equipment}')->whereNumber('equipment')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:equipment.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:equipment.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:equipment.delete')->name('destroy');
+        });
+    });
+
     // Teams: across departments, with who is on shift and training gaps. A team's lead may change its members.
     Route::prefix('teams')->name('teams.')->middleware('can:teams.view')->controller(TeamController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -406,6 +421,19 @@ Route::middleware('auth')->group(function () {
                 Route::delete('/', 'destroy')->middleware('can:stock.delete')->name('destroy');
                 Route::post('/movements', 'move')->middleware('can:stock.adjust')->name('move');
             });
+        });
+    });
+
+    // Contracts: agreements with suppliers, their notice dates and renewals.
+    Route::prefix('contracts')->name('contracts.')->middleware('can:contracts.view')->controller(ContractController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:contracts.create')->name('create');
+        Route::post('/', 'store')->middleware('can:contracts.create')->name('store');
+        Route::prefix('{contract}')->whereNumber('contract')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:contracts.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:contracts.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:contracts.delete')->name('destroy');
         });
     });
 

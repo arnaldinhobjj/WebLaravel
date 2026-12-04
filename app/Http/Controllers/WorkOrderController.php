@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Building;
+use App\Models\Equipment;
 use App\Models\Incident;
 use App\Models\MaintenanceTask;
 use App\Models\StockItem;
@@ -84,6 +85,10 @@ class WorkOrderController extends Controller
             $order->fill(['title' => "Follow-up: {$incident->title}", 'building_id' => $incident->building_id, 'location' => $incident->location, 'incident_id' => $incident->id]);
         }
 
+        if ($me->can('equipment.view') && ctype_digit($equipmentId = (string) $request->string('equipment')) && ($equipment = Equipment::find((int) $equipmentId)) !== null) {
+            $order->fill(['title' => "Repair: {$equipment->name}", 'building_id' => $equipment->building_id, 'location' => $equipment->location, 'equipment_id' => $equipment->id]);
+        }
+
         return view('work-orders.form', $this->formData($order));
     }
 
@@ -94,6 +99,7 @@ class WorkOrderController extends Controller
             'checklist' => ['nullable', 'string', 'max:10000'],
             'maintenance_task_id' => ['nullable', 'integer', Rule::exists(MaintenanceTask::class, 'id')],
             'incident_id' => ['nullable', 'integer', Rule::exists(Incident::class, 'id')],
+            'equipment_id' => ['nullable', 'integer', Rule::exists(Equipment::class, 'id')],
         ]);
 
         if (isset($data['incident_id']) && ! Incident::find($data['incident_id'])->isVisibleTo($me)) {
@@ -117,7 +123,7 @@ class WorkOrderController extends Controller
         $canWork = $order->canBeWorkedBy($me);
 
         return view('work-orders.show', [
-            'order' => $order->load(['building', 'assignee', 'requester', 'maintenanceTask', 'incident', 'items.doneBy', 'notes.user']),
+            'order' => $order->load(['building', 'assignee', 'requester', 'maintenanceTask', 'incident', 'equipment', 'items.doneBy', 'notes.user']),
             'me' => $me,
             'canWork' => $canWork,
             'canNote' => $canWork || $order->requested_by_id === $me->id,

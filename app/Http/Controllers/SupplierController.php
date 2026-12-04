@@ -59,6 +59,7 @@ class SupplierController extends Controller
                 ? $supplier->purchaseOrders()->with('requester')->latest('id')->limit(50)->get()
                 : null,
             'shipments' => $me->can('shipments.view') ? $supplier->shipments()->limit(20)->get() : null,
+            'contracts' => $me->can('contracts.view') ? $supplier->contracts()->orderByDesc('starts_on')->get() : null,
         ]);
     }
 

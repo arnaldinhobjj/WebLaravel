@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Building;
+use App\Models\Equipment;
 use App\Models\MaintenanceTask;
 use App\Models\User;
 use App\Support\CurrentUser;
@@ -50,9 +51,9 @@ class MaintenanceController extends Controller
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        return view('maintenance.form', ['task' => new MaintenanceTask(['every_days' => 30, 'next_due_on' => today()]), 'people' => $this->people(), 'buildings' => Building::orderBy('name')->get(['id', 'name', 'code'])]);
+        return view('maintenance.form', ['task' => new MaintenanceTask(['every_days' => 30, 'next_due_on' => today(), ...$this->fromEquipment($request)]), 'people' => $this->people(), 'buildings' => Building::orderBy('name')->get(['id', 'name', 'code']), 'equipment' => $this->equipmentChoices()]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -67,14 +68,14 @@ class MaintenanceController extends Controller
         $me = CurrentUser::get();
 
         return view('maintenance.show', [
-            'task' => $task->load(['assignee', 'building', 'logs.user']),
+            'task' => $task->load(['assignee', 'building', 'equipment', 'logs.user']),
             'canMarkDone' => $task->canBeDoneBy($me),
         ]);
     }
 
     public function edit(MaintenanceTask $task): View
     {
-        return view('maintenance.form', ['task' => $task, 'people' => $this->people(), 'buildings' => Building::orderBy('name')->get(['id', 'name', 'code'])]);
+        return view('maintenance.form', ['task' => $task, 'people' => $this->people(), 'buildings' => Building::orderBy('name')->get(['id', 'name', 'code']), 'equipment' => $this->equipmentChoices($task->equipment_id)]);
     }
 
     public function update(Request $request, MaintenanceTask $task): RedirectResponse
@@ -112,6 +113,30 @@ class MaintenanceController extends Controller
     /**
      * @return array<string, list<mixed>>
      */
+    /**
+     * A new task for a piece of equipment starts with its name, building and place.
+     *
+     * @return array<string, mixed>
+     */
+    private function fromEquipment(Request $request): array
+    {
+        if (! ctype_digit($id = (string) $request->string('equipment')) || ($equipment = Equipment::find((int) $id)) === null) {
+            return [];
+        }
+
+        return ['equipment_id' => $equipment->id, 'name' => "Service {$equipment->name}", 'building_id' => $equipment->building_id, 'asset' => str($equipment->label())->limit(117)->value()];
+    }
+
+    /**
+     * Equipment a task can be about: everything not retired, plus its own.
+     *
+     * @return Collection<int, Equipment>
+     */
+    private function equipmentChoices(?int $current = null): Collection
+    {
+        return Equipment::where('status', '!=', 'retired')->orWhere('id', $current)->orderBy('asset_tag')->get(['id', 'asset_tag', 'name']);
+    }
+
     private function rules(): array
     {
         return [
@@ -122,6 +147,7 @@ class MaintenanceController extends Controller
             'assignee_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')],
             'instructions' => ['nullable', 'string', 'max:5000'],
             'building_id' => ['nullable', 'integer', Rule::exists(Building::class, 'id')],
+            'equipment_id' => ['nullable', 'integer', Rule::exists(Equipment::class, 'id')],
         ];
     }
 

@@ -8,8 +8,10 @@ use App\Enums\WidgetScope;
 use App\Models\AccessCredential;
 use App\Models\Budget;
 use App\Models\Building;
+use App\Models\Contract;
 use App\Models\Dashboard;
 use App\Models\Department;
+use App\Models\Equipment;
 use App\Models\Incident;
 use App\Models\Invoice;
 use App\Models\MaintenanceTask;
@@ -126,6 +128,8 @@ class DatabaseSeeder extends Seeder
         $this->seedShipments($people);
         $this->seedInvoicesAndBudgets($people);
         $this->seedStock($people);
+        $this->seedContracts($people);
+        $this->seedEquipment($people);
 
         $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
@@ -475,7 +479,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -596,6 +600,70 @@ class DatabaseSeeder extends Seeder
             foreach ($levels as [$warehouse, $quantity]) {
                 $item->record('in', $warehouse->id, $quantity + 5, null, 'Opening stock', $people['Priya Natarajan']);
                 $item->record('out', $warehouse->id, 5, null, "Work order #{$doorCloser->id}: {$doorCloser->title}", $people['Tom Achebe'], $doorCloser->id);
+            }
+        }
+    }
+
+    /**
+     * Contracts: lift maintenance to decide on within days, one that renewed
+     * by itself, a fixed-term one and one that has ended.
+     */
+    private function seedContracts($people): void
+    {
+        $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
+        $priya = $people['Priya Natarajan']->id;
+
+        Contract::create([
+            'supplier_id' => $supplier('Apex Lifts'), 'title' => 'Lift maintenance', 'reference' => 'AX-SVC-2024-07', 'starts_on' => today()->subYears(2)->addDays(40),
+            'ends_on' => today()->subYears(1)->addDays(40), 'notice_days' => 30, 'auto_renews' => true, 'renewal_months' => 12, 'annual_value_cents' => 6400_00,
+            'owner_id' => $people['Sam Okafor']->id, 'notes' => 'Quarterly service of both goods lifts. Their price goes up 8% at renewal; get a second quote first.',
+        ]);
+        Contract::create([
+            'supplier_id' => $supplier('Brightline IT'), 'title' => 'IT support and printers', 'starts_on' => today()->subMonths(17),
+            'ends_on' => today()->subMonths(5), 'notice_days' => 60, 'auto_renews' => true, 'renewal_months' => 12, 'annual_value_cents' => 9000_00, 'owner_id' => $priya,
+        ]);
+        Contract::create([
+            'supplier_id' => $supplier('CleanCo Facilities'), 'title' => 'Office cleaning', 'starts_on' => today()->subMonths(4),
+            'ends_on' => today()->addMonths(8), 'notice_days' => 30, 'annual_value_cents' => 18000_00, 'owner_id' => $priya,
+        ]);
+        Contract::create([
+            'supplier_id' => $supplier('Cheapo Electrical'), 'title' => 'Electrical consumables', 'starts_on' => today()->subYears(2),
+            'ends_on' => today()->subMonths(2), 'notice_days' => 0, 'notes' => 'Not renewed after the faulty RCD batch.',
+        ]);
+    }
+
+    /**
+     * The equipment register: a generator and forklift tied to their
+     * maintenance, a drill whose warranty ends soon, a pallet truck in
+     * repair with its work order, and a retired scrubber.
+     */
+    private function seedEquipment($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        $items = [
+            ['FV-0001', 'Generator 2', 'plant', 'in_use', 'Power house', null, 'DG-77120-B', null, -2400, null, 'Service generator 2'],
+            ['FV-0012', 'Forklift truck FLT-2', 'vehicles', 'in_use', 'Warehouse B', null, 'TY8FBE-44120', null, -900, 200, 'Inspect forklift chains'],
+            ['FV-0107', 'Cordless drill', 'tools', 'in_use', null, 'Tom Achebe', 'DCD796-5531', 'Nordic Fixings', -335, 30, null],
+            ['FV-0215', 'Laptop', 'it', 'in_use', null, 'Priya Natarajan', 'PF3K29XQ', 'Brightline IT', -120, 610, null],
+            ['FV-0033', 'Pallet truck', 'vehicles', 'in_repair', 'Warehouse B', null, null, null, -1500, null, null],
+            ['FV-0009', 'Floor scrubber', 'plant', 'retired', null, null, null, null, -3650, null, null],
+        ];
+
+        foreach ($items as [$tag, $name, $category, $status, $where, $with, $serial, $from, $boughtDaysAgo, $warrantyInDays, $task]) {
+            $equipment = Equipment::create([
+                'asset_tag' => $tag, 'name' => $name, 'category' => $category, 'status' => $status, 'building_id' => $where === null ? null : $building($where),
+                'assigned_to_id' => $with === null ? null : $people[$with]->id, 'serial' => $serial,
+                'supplier_id' => $from === null ? null : Supplier::where('name', $from)->value('id'),
+                'purchased_on' => today()->addDays($boughtDaysAgo), 'warranty_ends_on' => $warrantyInDays === null ? null : today()->addDays($warrantyInDays),
+            ]);
+            if ($task !== null) {
+                MaintenanceTask::where('name', $task)->update(['equipment_id' => $equipment->id]);
+            }
+            if ($status === 'in_repair') {
+                WorkOrder::create([
+                    'title' => "Repair: {$name}", 'description' => 'The hydraulic pump won’t hold; the forks sink under load.', 'building_id' => $equipment->building_id,
+                    'priority' => 'high', 'status' => 'open', 'requested_by_id' => $people['Priya Natarajan']->id, 'equipment_id' => $equipment->id, 'due_on' => today()->addDays(3),
+                ]);
             }
         }
     }

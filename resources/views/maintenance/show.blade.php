@@ -27,6 +27,9 @@
                     @if ($task->building)
                         <dt>Building</dt><dd>@can('buildings.view')<a href="{{ route('buildings.show', $task->building) }}">{{ $task->building->label() }}</a>@else{{ $task->building->label() }}@endcan</dd>
                     @endif
+                    @if ($task->equipment)
+                        <dt>Equipment</dt><dd>@can('equipment.view')<a href="{{ route('equipment.show', $task->equipment) }}">{{ $task->equipment->label() }}</a>@else{{ $task->equipment->label() }}@endcan</dd>
+                    @endif
                     <dt>Assigned to</dt><dd>{{ $task->assignee?->name ?? 'Nobody' }}</dd>
                     <dt>Last done</dt><dd>{{ $task->last_done_on?->format('j M Y') ?? 'Never' }}</dd>
                     <dt>Next due</dt><dd>{{ $task->next_due_on->format('l j F Y') }}</dd>

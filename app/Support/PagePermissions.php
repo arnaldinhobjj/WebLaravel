@@ -45,6 +45,7 @@ class PagePermissions
         'work_orders' => ['label' => 'Work orders', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'teams' => ['label' => 'Teams', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'buildings' => ['label' => 'Buildings', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'equipment' => ['label' => 'Equipment', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'utilities' => ['label' => 'Utilities', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'invoices' => [
             'label' => 'Invoices',
@@ -52,6 +53,7 @@ class PagePermissions
             'extras' => ['approve' => 'Approve invoices for payment'],
         ],
         'budgets' => ['label' => 'Budgets', 'abilities' => ['view', 'edit']],
+        'contracts' => ['label' => 'Contracts', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'stock' => [
             'label' => 'Warehouses and stock',
@@ -107,7 +109,7 @@ class PagePermissions
         'training.view',
         'incidents.view', 'incidents.create',
         'maintenance.view',
-        'buildings.view',
+        'buildings.view', 'equipment.view',
         'teams.view',
         'patrols.view',
         'utilities.view', 'suppliers.view', 'shipments.view', 'stock.view',
