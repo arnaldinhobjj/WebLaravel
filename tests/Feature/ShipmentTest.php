@@ -31,14 +31,15 @@ class ShipmentTest extends TestCase
         $this->actingAs($this->clerk)->get(route('shipments.create', ['purchase_order' => $order->id]))->assertSee("PO #{$order->id} Anchor bolts");
         $this->post(route('shipments.store'), [
             'direction' => 'inbound', 'title' => 'Bolts', 'purchase_order_id' => $order->id, 'carrier' => 'dhl', 'tracking_number' => '49 27', 'expected_on' => '2026-12-04',
-        ])->assertSessionHas('status', 'Shipment #1 logged.');
+        ])->assertSessionHasNoErrors();
 
         $shipment = Shipment::sole();
+        $this->assertSame("Shipment #{$shipment->id} logged.", session('status'));
         $this->assertSame([$order->supplier_id, 'booked'], [$shipment->supplier_id, $shipment->status]);
         $this->get(route('shipments.index'))->assertSee('Bolts')->assertSee('tracking-id=49%2027', false);
 
         $this->patch(route('shipments.status', $shipment), ['status' => 'arrived'])
-            ->assertSessionHas('status', "Shipment #1 received. Purchase order #{$order->id} is marked received.");
+            ->assertSessionHas('status', "Shipment #{$shipment->id} received. Purchase order #{$order->id} is marked received.");
         $this->assertSame(['arrived', $this->clerk->id], [$shipment->fresh()->status, $shipment->fresh()->handled_by_id]);
         $this->assertSame('received', $order->fresh()->status);
         $this->assertSame("Arrived with shipment #{$shipment->id}.", $order->notes()->reorder()->latest('id')->value('body'));
