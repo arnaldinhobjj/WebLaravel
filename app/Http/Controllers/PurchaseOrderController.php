@@ -304,7 +304,7 @@ class PurchaseOrderController extends Controller
         defer(function () use ($requester, $values, $actor, $mailer, $order): void {
             $template = EmailTemplate::where('key', 'purchase_order.decided')->first();
             if ($template !== null) {
-                $mailer->send([strtolower($requester->email) => $requester->name], $template->subject, $template->body, $values, 'purchase_order', $actor, route('purchase-orders.show', $order), Mailer::templateAttachments($template));
+                $mailer->send([strtolower($requester->email) => $requester->name], $template->subject, $template->body, $values, 'purchase', $actor, route('purchase-orders.show', $order), Mailer::templateAttachments($template));
             }
         });
     }

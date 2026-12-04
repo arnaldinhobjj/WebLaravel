@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\FortValeEmail;
 use App\Models\PurchaseOrder;
+use App\Models\SentEmail;
 use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -56,6 +57,7 @@ class PurchaseOrderTest extends TestCase
             && $mail->emailSubject === 'Purchase order #1 rejected'
             && str_contains($mail->text, 'Note: Get a second quote.')
             && str_contains($mail->text, 'Total: £2,538.50'));
+        $this->assertSame('purchase', SentEmail::sole()->source);
         $this->get(route('purchase-orders.edit', $order))->assertForbidden();
 
         $this->actingAs($this->requester)->post(route('purchase-orders.move', [$order, 'reopen']));
