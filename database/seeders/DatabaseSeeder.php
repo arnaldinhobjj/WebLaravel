@@ -17,6 +17,7 @@ use App\Models\Patrol;
 use App\Models\PatrolRoute;
 use App\Models\PurchaseOrder;
 use App\Models\Shift;
+use App\Models\Shipment;
 use App\Models\Supplier;
 use App\Models\Tag;
 use App\Models\Team;
@@ -118,6 +119,10 @@ class DatabaseSeeder extends Seeder
         $this->seedMeters($people);
         $this->seedSuppliers();
         $this->seedPurchaseOrders($people);
+        $this->seedShipments($people);
+
+        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view']]);
+        $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
 
         $parser = app(WorkflowParser::class);
         foreach ([self::URGENT_ACTION, self::CAMERA_ACTION, self::WAITING_ACTION] as $yaml) {
@@ -483,6 +488,41 @@ class DatabaseSeeder extends Seeder
                 $order->move($move, $people[$by], $note);
             }
         }
+    }
+
+    /**
+     * Reception logs and receives shipments: the bolts for the approved order
+     * arrive today, a toner delivery is late, a pump goes out for repair, and
+     * the cleaning supplies came last week.
+     */
+    private function seedShipments($people): void
+    {
+        Tag::where('name', 'Reception')->first()?->update(['permissions' => ['visitors.view', 'visitors.create', 'visitors.edit', 'shipments.view', 'shipments.create', 'shipments.edit']]);
+        $order = fn (string $title): ?PurchaseOrder => PurchaseOrder::where('title', $title)->first();
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+
+        $bolts = $order('Anchor bolts for aisle 4');
+        Shipment::create([
+            'direction' => 'inbound', 'title' => "PO #{$bolts->id} {$bolts->title}", 'status' => 'in_transit', 'supplier_id' => $bolts->supplier_id,
+            'purchase_order_id' => $bolts->id, 'building_id' => $building('Warehouse B'), 'carrier' => 'DHL', 'tracking_number' => '4927351802',
+            'packages' => 1, 'expected_on' => today(), 'created_by_id' => $people['Alex Morgan']->id,
+        ]);
+        Shipment::create([
+            'direction' => 'inbound', 'title' => 'Printer toner', 'status' => 'booked', 'supplier_id' => Supplier::where('name', 'Brightline IT')->value('id'),
+            'carrier' => 'DPD', 'tracking_number' => '15501234567890', 'expected_on' => today()->subDays(2), 'building_id' => $building('Building C'),
+            'created_by_id' => $people['Sam Okafor']->id,
+        ]);
+        Shipment::create([
+            'direction' => 'outbound', 'title' => 'Faulty pump for repair', 'status' => 'booked', 'counterparty' => 'Hydro Repairs Ltd',
+            'carrier' => 'UPS', 'packages' => 1, 'expected_on' => today()->addDay(), 'building_id' => $building('Power house'),
+            'notes' => 'Collection from the power house loading bay. Needs the pallet truck.', 'created_by_id' => $people['Helena Brandt']->id,
+        ]);
+        $cleaning = $order('Cleaning supplies for Q4');
+        Shipment::create([
+            'direction' => 'inbound', 'title' => "PO #{$cleaning->id} {$cleaning->title}", 'status' => 'arrived', 'supplier_id' => $cleaning->supplier_id,
+            'purchase_order_id' => $cleaning->id, 'packages' => 3, 'expected_on' => today()->subDays(6), 'arrived_at' => today()->subDays(6)->setTime(10, 15),
+            'handled_by_id' => $people['Helena Brandt']->id, 'created_by_id' => $people['Helena Brandt']->id,
+        ]);
     }
 
     private function seedMaintenance($people): void

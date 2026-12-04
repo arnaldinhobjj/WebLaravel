@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\MaintenanceTask;
 use App\Models\Shift;
+use App\Models\Shipment;
 use App\Models\Ticket;
 use App\Models\TrainingRecord;
 use App\Models\Visitor;
@@ -90,6 +91,18 @@ class CalendarController extends Controller
                 ]));
         }
 
+        if ($me->can('shipments.view')) {
+            Shipment::where(fn ($query) => $query
+                ->where(fn ($coming) => $coming->open()->whereBetween('expected_on', [$gridStart, $gridEnd]))
+                ->orWhere(fn ($arrived) => $arrived->where('status', 'arrived')->whereBetween('arrived_at', [$gridStart, $gridEnd->copy()->endOfDay()])))
+                ->get(['id', 'title', 'direction', 'status', 'expected_on', 'arrived_at'])
+                ->each(fn (Shipment $shipment) => $add($shipment->arrived_at ?? $shipment->expected_on, [
+                    'kind' => 'shipment', 'label' => ($shipment->isInbound() ? 'In: ' : 'Out: ').$shipment->title,
+                    'detail' => $shipment->arrived_at ? $shipment->statusLabel() : null,
+                    'url' => route('shipments.index', ['tab' => 'all', 'q' => "#{$shipment->id}"]), 'sort' => '2',
+                ]));
+        }
+
         if ($me->can('training.view')) {
             TrainingController::latestRecords([$me->id])
                 ->filter(fn (TrainingRecord $record): bool => $record->expires_on !== null && $record->expires_on->between($gridStart, $gridEnd))
@@ -119,6 +132,7 @@ class CalendarController extends Controller
                 'ticket' => $me->can('tickets.view') ? 'Tickets due' : null,
                 'maintenance' => $me->can('maintenance.view') ? 'My maintenance' : null,
                 'workorder' => $me->can('work_orders.view') ? 'My work orders' : null,
+                'shipment' => $me->can('shipments.view') ? 'Shipments' : null,
                 'training' => $me->can('training.view') ? 'My training running out' : null,
             ]),
         ]);

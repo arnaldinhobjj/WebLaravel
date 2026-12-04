@@ -50,6 +50,23 @@
                     </div>
                 @endif
             @endif
+            @if ($shipments !== null && $shipments->isNotEmpty())
+                <h3 class="sub-title">Shipments</h3>
+                <div class="card table-scroll">
+                    <table class="access-table">
+                        <thead><tr><th>Shipment</th><th>Expected</th><th>Status</th></tr></thead>
+                        <tbody>
+                            @foreach ($shipments as $shipment)
+                                <tr>
+                                    <td><a href="{{ route('shipments.index', ['tab' => 'all', 'q' => '#'.$shipment->id]) }}">#{{ $shipment->id }} {{ $shipment->title }}</a></td>
+                                    <td class="nowrap">{{ $shipment->expected_on?->format('j M Y') ?? '—' }}</td>
+                                    <td>@include('shipments._status')</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
             @if ($supplier->notes)
                 <h3 class="sub-title">Notes</h3>
                 <div class="card prose">{!! nl2br(e($supplier->notes)) !!}</div>

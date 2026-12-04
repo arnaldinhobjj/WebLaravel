@@ -82,7 +82,7 @@ class PurchaseOrderController extends Controller
         $me = CurrentUser::get();
 
         return view('purchase-orders.show', [
-            'order' => $order->load(['supplier', 'requester', 'decider', 'workOrder', 'lines', 'notes.user']),
+            'order' => $order->load(['supplier', 'requester', 'decider', 'workOrder', 'lines', 'notes.user', 'shipments']),
             'me' => $me,
             'moves' => array_values(array_filter(array_keys(PurchaseOrder::MOVES), fn (string $move): bool => $order->allows($move, $me))),
             'canChange' => $order->canBeChangedBy($me),

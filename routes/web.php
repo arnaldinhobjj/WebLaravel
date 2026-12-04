@@ -10,6 +10,7 @@ use App\Http\Controllers\AiTaskController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
+use App\Http\Controllers\ComplianceReportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
@@ -35,6 +36,7 @@ use App\Http\Controllers\SavedTicketViewController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SharedActionController;
 use App\Http\Controllers\ShiftController;
+use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TeamController;
@@ -332,6 +334,25 @@ Route::middleware('auth')->group(function () {
             Route::get('/edit', 'edit')->middleware('can:suppliers.edit')->name('edit');
             Route::put('/', 'update')->middleware('can:suppliers.edit')->name('update');
             Route::delete('/', 'destroy')->middleware('can:suppliers.delete')->name('destroy');
+        });
+    });
+
+    // Reports: compliance figures across training, maintenance, incidents, patrols, meters and access.
+    Route::prefix('reports')->name('reports.')->middleware('can:reports.compliance')->controller(ComplianceReportController::class)->group(function () {
+        Route::get('/compliance', 'index')->name('compliance');
+        Route::get('/compliance/export', 'export')->name('compliance.export');
+    });
+
+    // Shipments: deliveries coming in and consignments going out.
+    Route::prefix('shipments')->name('shipments.')->middleware('can:shipments.view')->controller(ShipmentController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:shipments.create')->name('create');
+        Route::post('/', 'store')->middleware('can:shipments.create')->name('store');
+        Route::prefix('{shipment}')->whereNumber('shipment')->group(function () {
+            Route::get('/edit', 'edit')->middleware('can:shipments.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:shipments.edit')->name('update');
+            Route::patch('/status', 'updateStatus')->middleware('can:shipments.edit')->name('status');
+            Route::delete('/', 'destroy')->middleware('can:shipments.delete')->name('destroy');
         });
     });
 

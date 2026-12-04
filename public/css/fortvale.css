@@ -2094,6 +2094,8 @@ a.pill { text-decoration: none; }
 .activity-work_orders { background: #b4501b; }
 .cal-workorder { border-left-color: #b4501b; }
 .cal-legend.cal-workorder::before { background: #b4501b; }
+.cal-shipment { border-left-color: #0f7c86; }
+.cal-legend.cal-shipment::before { background: #0f7c86; }
 
 /* ---------- Work orders ---------- */
 
@@ -2165,3 +2167,11 @@ a.pill { text-decoration: none; }
 .po-moves { display: grid; gap: 10px; }
 .po-moves form { display: grid; gap: 8px; }
 .po-moves textarea { width: 100%; }
+
+/* Compliance report */
+.report-figures { list-style: none; margin: 18px 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.report-figure { display: flex; flex-direction: column; gap: 6px; border-left: 4px solid var(--success, #2f855a); }
+.report-figure.needs-attention { border-left-color: var(--danger); }
+.report-figure-label { color: var(--text-muted); font-size: 14px; }
+.report-figure-value { font-size: 32px; line-height: 1.1; }
+.report-figure a { margin-top: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }

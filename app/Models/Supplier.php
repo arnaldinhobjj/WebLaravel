@@ -43,6 +43,16 @@ class Supplier extends Model
     }
 
     /**
+     * Deliveries from this supplier.
+     *
+     * @return HasMany<Shipment, $this>
+     */
+    public function shipments(): HasMany
+    {
+        return $this->hasMany(Shipment::class)->orderByDesc('id');
+    }
+
+    /**
      * Whether new purchase orders may go to this supplier.
      */
     public function canBeOrderedFrom(): bool

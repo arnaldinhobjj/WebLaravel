@@ -46,6 +46,7 @@ class PagePermissions
         'teams' => ['label' => 'Teams', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'buildings' => ['label' => 'Buildings', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'utilities' => ['label' => 'Utilities', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'suppliers' => ['label' => 'Suppliers', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'purchase_orders' => [
             'label' => 'Purchase orders',
@@ -74,6 +75,7 @@ class PagePermissions
         ],
         'my_files' => ['label' => 'My files', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'file_settings' => ['label' => 'File settings', 'abilities' => ['view', 'edit']],
+        'reports' => ['label' => 'Reports', 'abilities' => [], 'extras' => ['compliance' => 'See the compliance report']],
         'ai' => ['label' => 'AI', 'abilities' => [], 'extras' => ['chat' => 'Chat with my AI', 'connect' => 'Connect my AI to Fort Vale', 'manage_skills' => 'Switch skills off for everyone', 'web' => 'Search and read the web']],
     ];
 
@@ -97,7 +99,7 @@ class PagePermissions
         'buildings.view',
         'teams.view',
         'patrols.view',
-        'utilities.view', 'suppliers.view',
+        'utilities.view', 'suppliers.view', 'shipments.view',
         'work_orders.view', 'work_orders.create',
         'my_files.view', 'my_files.create', 'my_files.edit', 'my_files.delete',
         'ai.chat', 'ai.web',

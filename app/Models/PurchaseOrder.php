@@ -116,6 +116,16 @@ class PurchaseOrder extends Model
     }
 
     /**
+     * Deliveries of this order.
+     *
+     * @return HasMany<Shipment, $this>
+     */
+    public function shipments(): HasMany
+    {
+        return $this->hasMany(Shipment::class)->orderByDesc('id');
+    }
+
+    /**
      * @return HasMany<PurchaseOrderNote, $this>
      */
     public function notes(): HasMany

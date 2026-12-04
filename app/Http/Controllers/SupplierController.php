@@ -58,6 +58,7 @@ class SupplierController extends Controller
             'orders' => $me->can('purchase_orders.view')
                 ? $supplier->purchaseOrders()->with('requester')->latest('id')->limit(50)->get()
                 : null,
+            'shipments' => $me->can('shipments.view') ? $supplier->shipments()->limit(20)->get() : null,
         ]);
     }
 

@@ -22,6 +22,11 @@
             <p class="page-sub">{{ $order->supplier->name }} · @include('purchase-orders._status') · {{ \App\Models\PurchaseOrder::money($order->total_cents) }}</p>
         </div>
         <div class="page-head-actions">
+            @if ($order->status === 'approved')
+                @can('shipments.create')
+                    <a href="{{ route('shipments.create', ['purchase_order' => $order->id]) }}" class="btn"><x-icon name="truck" :size="16" /> Expected delivery</a>
+                @endcan
+            @endif
             @if ($canChange)
                 <a href="{{ route('purchase-orders.edit', $order) }}" class="btn">Edit</a>
             @endif
@@ -125,6 +130,11 @@
                     @if ($order->workOrder)
                         <dt>Work order</dt><dd>@can('work_orders.view')<a href="{{ route('work-orders.show', $order->workOrder) }}">#{{ $order->workOrder->id }} {{ $order->workOrder->title }}</a>@else #{{ $order->workOrder->id }} @endcan</dd>
                     @endif
+                    @can('shipments.view')
+                        @foreach ($order->shipments as $shipment)
+                            <dt>{{ $loop->first ? 'Shipments' : '' }}</dt><dd><a href="{{ route('shipments.index', ['tab' => 'all', 'q' => '#'.$shipment->id]) }}">#{{ $shipment->id }}</a> @include('shipments._status')</dd>
+                        @endforeach
+                    @endcan
                     @if ($order->submitted_at)
                         <dt>Submitted</dt><dd>{{ $order->submitted_at->format('j M Y, H:i') }}</dd>
                     @endif
