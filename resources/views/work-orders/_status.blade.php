@@ -1,0 +1,2 @@
+{{-- A work order's status as a coloured pill. --}}
+<span @class(['pill', 'status-open' => $order->status === 'open', 'status-waiting' => $order->status === 'scheduled', 'status-in_progress' => $order->status === 'in_progress', 'status-resolved' => $order->status === 'done', 'status-closed' => $order->status === 'cancelled'])>{{ \App\Models\WorkOrder::STATUSES[$order->status] ?? $order->status }}</span>

@@ -28,7 +28,7 @@
                             @if ($template->isBuiltIn()) <span class="pill status-open">Built in</span> @endif
                         </td>
                         <td><code>{{ $template->subject }}</code></td>
-                        <td class="muted">{{ $template->isBuiltIn() ? 'Automatic ticket email' : 'Email page and actions' }}</td>
+                        <td class="muted">{{ match (true) { str_starts_with((string) $template->key, 'visitor.') => 'Automatic visitor email', $template->isBuiltIn() => 'Automatic ticket email', default => 'Email page and actions' } }}</td>
                     </tr>
                 @endforeach
             </tbody>

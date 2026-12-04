@@ -30,7 +30,7 @@ enum DashboardWidgetType: string
     public function description(): string
     {
         return match ($this) {
-            self::TicketSummary => 'Open, unassigned, urgent and recently resolved counts.',
+            self::TicketSummary => 'Open, unassigned, urgent, overdue and recently resolved counts.',
             self::TicketQueue => 'The most pressing open tickets, highest priority first.',
             self::TicketsByStatus => 'How many tickets are in each status.',
             self::TicketsByPriority => 'Open tickets split by priority.',

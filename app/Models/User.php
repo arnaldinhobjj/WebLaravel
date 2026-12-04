@@ -27,7 +27,7 @@ class User extends Authenticatable
     /**
      * Usernames that would clash with top-level routes such as /ticket.
      */
-    public const RESERVED_USERNAMES = ['ticket', 'favorites', 'actions', 'mentions', 'profile', 'settings', 'up', 'storage', 'css', 'js', 'login', 'logout', 'tags', 'email', 'files', 'my-files', 'workspace', 'workspace-files', 'ai', 'mcp', 'dashboard'];
+    public const RESERVED_USERNAMES = ['ticket', 'favorites', 'actions', 'mentions', 'profile', 'settings', 'up', 'storage', 'css', 'js', 'login', 'logout', 'tags', 'email', 'files', 'my-files', 'workspace', 'workspace-files', 'ai', 'mcp', 'dashboard', 'materials', 'directory', 'visitors', 'shifts', 'calendar', 'training', 'incidents', 'maintenance', 'activity', 'buildings', 'work-orders', 'teams', 'patrols', 'access', 'utilities', 'suppliers', 'purchase-orders', 'shipments', 'reports'];
 
     /**
      * Always the people connection (MySQL by default), even when loaded through
@@ -81,20 +81,71 @@ class User extends Authenticatable
         ];
     }
 
-    /** Ticket emails a person can turn off in Settings. */
+    /** Automatic emails a person can turn off in Settings. */
     public const EMAIL_PREFERENCES = [
         'created' => 'A ticket is opened and assigned to me',
         'assigned' => 'A ticket is assigned to me',
         'replied' => 'Someone replies on my ticket',
         'status_changed' => 'The status of my ticket changes',
+        'mentioned' => 'Someone mentions me (@username) on a ticket',
+        'visitor_arrived' => 'A visitor I’m hosting signs in',
+        'purchase_order_decided' => 'My purchase order is approved or rejected',
     ];
 
     /**
-     * Whether this person wants the email for a ticket event (on unless turned off).
+     * Whether this person wants an automatic email (on unless turned off).
      */
     public function wantsEmail(string $event): bool
     {
         return (bool) ($this->email_preferences[$event] ?? true);
+    }
+
+    /**
+     * Badges, keys and fobs issued to this person.
+     *
+     * @return HasMany<AccessCredential, $this>
+     */
+    public function accessCredentials(): HasMany
+    {
+        return $this->hasMany(AccessCredential::class);
+    }
+
+    /**
+     * @return BelongsToMany<Team, $this>
+     */
+    public function teams(): BelongsToMany
+    {
+        return $this->belongsToMany(Team::class)->orderBy('name');
+    }
+
+    /**
+     * Each time this person completed a course.
+     *
+     * @return HasMany<TrainingRecord, $this>
+     */
+    public function trainingRecords(): HasMany
+    {
+        return $this->hasMany(TrainingRecord::class);
+    }
+
+    /**
+     * Text this person saved to insert into ticket replies, by name.
+     *
+     * @return HasMany<SavedReply, $this>
+     */
+    public function savedReplies(): HasMany
+    {
+        return $this->hasMany(SavedReply::class)->orderBy('name');
+    }
+
+    /**
+     * Ticket lists this person saved, in the order they were saved.
+     *
+     * @return HasMany<SavedTicketView, $this>
+     */
+    public function savedTicketViews(): HasMany
+    {
+        return $this->hasMany(SavedTicketView::class)->oldest('id');
     }
 
     /**

@@ -28,7 +28,7 @@ class Ticket extends Model
         'general' => 'General',
     ];
 
-    protected $fillable = ['subject', 'description', 'status', 'priority', 'category', 'requester_id', 'assignee_id'];
+    protected $fillable = ['subject', 'description', 'status', 'priority', 'category', 'requester_id', 'assignee_id', 'due_on'];
 
     protected $attributes = [
         'status' => 'open',
@@ -49,9 +49,11 @@ class Ticket extends Model
             'status' => TicketStatus::class,
             'priority' => TicketPriority::class,
             'resolved_at' => 'datetime',
+            'due_on' => 'date',
             // Oracle's driver returns numbers as strings; keep ids comparable everywhere.
             'requester_id' => 'integer',
             'assignee_id' => 'integer',
+            'duplicate_of_id' => 'integer',
         ];
     }
 
@@ -65,9 +67,38 @@ class Ticket extends Model
         return $this->belongsTo(User::class, 'assignee_id');
     }
 
+    /** The ticket this one was closed as a duplicate of. */
+    public function duplicateOf(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'duplicate_of_id');
+    }
+
+    /** Tickets closed as duplicates of this one. */
+    public function duplicates(): HasMany
+    {
+        return $this->hasMany(self::class, 'duplicate_of_id');
+    }
+
     public function activities(): HasMany
     {
         return $this->hasMany(TicketActivity::class)->oldest()->oldest('id');
+    }
+
+    /** People following this ticket, who get its reply and status emails. */
+    public function followers(): HasMany
+    {
+        return $this->hasMany(TicketFollower::class);
+    }
+
+    /** Time logged on this ticket. Unordered, so it also works inside withSum on Oracle. */
+    public function timeEntries(): HasMany
+    {
+        return $this->hasMany(TicketTimeEntry::class);
+    }
+
+    public function isFollowedBy(User $person): bool
+    {
+        return $this->followers()->where('user_id', $person->id)->exists();
     }
 
     public function comments(): HasMany
@@ -78,6 +109,18 @@ class Ticket extends Model
     public function categoryLabel(): string
     {
         return self::CATEGORIES[$this->category] ?? 'General';
+    }
+
+    /** Still being worked on and past its due date. */
+    public function isOverdue(): bool
+    {
+        return $this->due_on !== null && $this->status->isActive() && $this->due_on->lt(today());
+    }
+
+    /** Still being worked on and due today. */
+    public function isDueToday(): bool
+    {
+        return $this->due_on !== null && $this->status->isActive() && $this->due_on->isSameDay(today());
     }
 
     public function scopeActive(Builder $query): void
@@ -100,8 +143,9 @@ class Ticket extends Model
 
     /**
      * The filters of the ticket list (and of ticket table widgets, which link
-     * to that list): q, priority, category, assignee, requester and
-     * resolved_within. Unknown or invalid values are ignored.
+     * to that list): q, priority, category, assignee, requester, following
+     * (me), due (overdue, today, week, none) and resolved_within. Unknown or invalid
+     * values are ignored.
      *
      * @param  Builder<Ticket>  $query
      * @param  array<string, mixed>  $filters
@@ -144,6 +188,18 @@ class Ticket extends Model
         if (($filters['requester'] ?? null) === 'me') {
             $query->where('requester_id', $me->id);
         }
+
+        if (($filters['following'] ?? null) === 'me') {
+            $query->whereIn('id', TicketFollower::where('user_id', $me->id)->select('ticket_id'));
+        }
+
+        match ((string) ($filters['due'] ?? '')) {
+            'overdue' => $query->active()->where('due_on', '<', today()),
+            'today' => $query->active()->where('due_on', today()),
+            'week' => $query->active()->whereBetween('due_on', [today(), today()->addDays(7)]),
+            'none' => $query->whereNull('due_on'),
+            default => null,
+        };
     }
 
     /**
@@ -162,7 +218,8 @@ class Ticket extends Model
     }
 
     /**
-     * The sort orders of the ticket list: updated (default), priority, newest, oldest.
+     * The sort orders of the ticket list: updated (default), priority, due
+     * (soonest first, tickets without a due date last), newest, oldest.
      *
      * @param  Builder<Ticket>  $query
      */
@@ -171,6 +228,10 @@ class Ticket extends Model
         match ($sort) {
             'priority' => $query
                 ->orderByRaw("case priority when 'urgent' then 4 when 'high' then 3 when 'normal' then 2 else 1 end desc")
+                ->latest('updated_at'),
+            'due' => $query
+                ->orderByRaw('case when due_on is null then 1 else 0 end')
+                ->oldest('due_on')
                 ->latest('updated_at'),
             'newest' => $query->latest('created_at')->latest('id'),
             'oldest' => $query->oldest('created_at')->oldest('id'),
@@ -201,7 +262,7 @@ class Ticket extends Model
     }
 
     /**
-     * Applies changes to status, priority, assignee and category, logging each
+     * Applies changes to status, priority, assignee, category and due date, logging each
      * change to the activity timeline. Returns the number of fields changed.
      */
     public function applyChanges(array $changes, User $actor): int
@@ -211,7 +272,7 @@ class Ticket extends Model
         $changed = $this->getConnection()->transaction(function () use ($changes, $actor, &$events) {
             $changed = 0;
 
-            foreach (['status', 'priority', 'assignee_id', 'category'] as $field) {
+            foreach (['status', 'priority', 'assignee_id', 'category', 'due_on'] as $field) {
                 if (! array_key_exists($field, $changes)) {
                     continue;
                 }
@@ -228,6 +289,7 @@ class Ticket extends Model
                     'priority' => ['priority', $old?->label(), $this->priority->label()],
                     'assignee_id' => ['assignee', User::find($old)?->name, User::find($this->assignee_id)?->name],
                     'category' => ['category', self::CATEGORIES[$old] ?? null, $this->categoryLabel()],
+                    'due_on' => ['due', $old?->format('j M Y'), $this->due_on?->format('j M Y')],
                 };
 
                 $this->activities()->create(['type' => $type, 'user_id' => $actor->id, 'from_label' => $from, 'to_label' => $to]);
@@ -244,6 +306,12 @@ class Ticket extends Model
                 $this->resolved_at = $this->status->isActive() ? null : ($this->resolved_at ?? now());
             }
 
+            // Reopening a duplicate means it wasn't one after all.
+            if ($this->isDirty('status') && $this->status->isActive() && $this->duplicate_of_id !== null) {
+                $this->activities()->create(['type' => 'duplicate_removed', 'user_id' => $actor->id, 'from_label' => '#'.$this->duplicate_of_id]);
+                $this->duplicate_of_id = null;
+            }
+
             $this->save();
 
             return $changed;
@@ -256,10 +324,49 @@ class Ticket extends Model
         return $changed;
     }
 
+    /**
+     * Closes this ticket as a duplicate of another, noting it on both
+     * timelines. The caller checks that both exist, differ and may be seen.
+     */
+    public function markAsDuplicateOf(self $original, User $actor): void
+    {
+        $this->getConnection()->transaction(function () use ($original, $actor) {
+            $this->duplicate_of_id = $original->id;
+            $this->save();
+            $this->activities()->create(['type' => 'duplicate', 'user_id' => $actor->id, 'to_label' => '#'.$original->id]);
+            $original->activities()->create(['type' => 'duplicate_added', 'user_id' => $actor->id, 'to_label' => '#'.$this->id]);
+            $original->touch();
+        });
+
+        $this->applyChanges(['status' => TicketStatus::Closed->value], $actor);
+    }
+
+    /** Undoes markAsDuplicateOf: the link goes and the ticket opens again. */
+    public function unmarkAsDuplicate(User $actor): void
+    {
+        $original = $this->duplicate_of_id;
+        if ($original === null) {
+            return;
+        }
+
+        $this->getConnection()->transaction(function () use ($original, $actor) {
+            $this->duplicate_of_id = null;
+            $this->save();
+            $this->activities()->create(['type' => 'duplicate_removed', 'user_id' => $actor->id, 'from_label' => '#'.$original]);
+        });
+
+        $this->applyChanges(['status' => TicketStatus::Open->value], $actor);
+    }
+
     public function addComment(string $body, User $author): TicketActivity
     {
         $comment = $this->activities()->create(['type' => 'comment', 'user_id' => $author->id, 'body' => $body]);
         $this->touch();
+
+        // People @mentioned follow the ticket from now on.
+        foreach (TicketActivity::mentionedPeople($body, $this, $author) as $person) {
+            TicketFollower::firstOrCreate(['ticket_id' => $this->id, 'user_id' => $person->id]);
+        }
 
         TicketChanged::dispatch($this, 'replied', $author);
 

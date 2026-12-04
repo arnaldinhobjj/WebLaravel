@@ -1,0 +1,149 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Building;
+use App\Models\Equipment;
+use App\Models\PurchaseOrder;
+use App\Models\Supplier;
+use App\Models\User;
+use App\Support\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+/**
+ * The equipment register: what Fort Vale owns, where it is, who has it,
+ * and its repairs and maintenance.
+ */
+class EquipmentController extends Controller
+{
+    public const PER_PAGE = 50;
+
+    public function index(Request $request): View
+    {
+        $me = CurrentUser::get();
+        $tab = array_key_exists($chosen = (string) $request->string('tab'), Equipment::TABS) ? $chosen : 'all';
+        $filters = [
+            'q' => trim((string) $request->string('q')),
+            'category' => array_key_exists($chosen = (string) $request->string('category'), Equipment::CATEGORIES) ? $chosen : '',
+            'building' => ctype_digit($chosen = (string) $request->string('building')) ? $chosen : '',
+        ];
+
+        $filtered = fn (): Builder => Equipment::query()
+            ->when($filters['q'] !== '', function (Builder $query) use ($filters): void {
+                $like = '%'.mb_strtolower($filters['q']).'%';
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ?', [$like])
+                    ->orWhereRaw('lower(asset_tag) like ?', [$like])->orWhereRaw('lower(serial) like ?', [$like]));
+            })
+            ->when($filters['category'] !== '', fn (Builder $query) => $query->where('category', $filters['category']))
+            ->when($filters['building'] !== '', fn (Builder $query) => $query->where('building_id', (int) $filters['building']));
+
+        return view('equipment.index', [
+            'equipment' => $filtered()->inTab($tab, $me)->with(['building', 'assignedTo'])
+                ->orderBy($tab === 'warranty' ? 'warranty_ends_on' : 'name')->orderBy('id')
+                ->paginate(self::PER_PAGE)->withQueryString(),
+            'counts' => collect(Equipment::TABS)->map(fn (string $label, string $key): int => $filtered()->inTab($key, $me)->count()),
+            'tab' => $tab,
+            'filters' => $filters,
+            'buildings' => Building::orderBy('name')->get(['id', 'name', 'code']),
+        ]);
+    }
+
+    public function create(): View
+    {
+        return view('equipment.form', $this->formData(new Equipment(['status' => 'in_use', 'category' => 'tools'])));
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $equipment = Equipment::create($this->validated($request, null));
+
+        return redirect()->route('equipment.show', $equipment)->with('status', "Added {$equipment->label()}.");
+    }
+
+    public function show(Equipment $equipment): View
+    {
+        $me = CurrentUser::get();
+
+        return view('equipment.show', [
+            'equipment' => $equipment->load(['building', 'assignedTo', 'supplier']),
+            'workOrders' => $me->can('work_orders.view') ? $equipment->workOrders()->with('assignee')->limit(50)->get() : null,
+            'tasks' => $me->can('maintenance.view') ? $equipment->maintenanceTasks()->with('assignee')->get() : null,
+        ]);
+    }
+
+    public function edit(Equipment $equipment): View
+    {
+        return view('equipment.form', $this->formData($equipment));
+    }
+
+    public function update(Request $request, Equipment $equipment): RedirectResponse
+    {
+        $equipment->update($this->validated($request, $equipment));
+
+        return redirect()->route('equipment.show', $equipment)->with('status', 'Saved.');
+    }
+
+    /**
+     * Removes equipment added by mistake. Equipment with work orders stays
+     * for the record; retire it instead.
+     */
+    public function destroy(Equipment $equipment): RedirectResponse
+    {
+        if ($equipment->workOrders()->exists()) {
+            return back()->with('status', "{$equipment->label()} has work orders, so it stays on record. Retire it instead.");
+        }
+
+        $equipment->delete();
+
+        return redirect()->route('equipment.index')->with('status', "Removed {$equipment->label()}.");
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formData(Equipment $equipment): array
+    {
+        return [
+            'equipment' => $equipment,
+            'buildings' => Building::orderBy('name')->get(['id', 'name', 'code']),
+            'people' => User::orderBy('name')->get(['id', 'name']),
+            'suppliers' => Supplier::orderBy('name')->get(['id', 'name']),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validated(Request $request, ?Equipment $equipment): array
+    {
+        $request->merge(['asset_tag' => strtoupper(trim((string) $request->input('asset_tag')))]);
+
+        $data = $request->validate([
+            'asset_tag' => ['required', 'string', 'max:30', 'regex:/^[A-Z0-9-]+$/', Rule::unique(Equipment::class, 'asset_tag')->ignore($equipment)],
+            'name' => ['required', 'string', 'max:120'],
+            'category' => ['required', Rule::in(array_keys(Equipment::CATEGORIES))],
+            'status' => ['required', Rule::in(array_keys(Equipment::STATUSES))],
+            'serial' => ['nullable', 'string', 'max:80'],
+            'building_id' => ['nullable', 'integer', Rule::exists(Building::class, 'id')],
+            'location' => ['nullable', 'string', 'max:120'],
+            'assigned_to_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')],
+            'supplier_id' => ['nullable', 'integer', Rule::exists(Supplier::class, 'id')],
+            'purchased_on' => ['nullable', 'date'],
+            'purchase_cost' => ['nullable', 'string', 'max:20', 'regex:'.PurchaseOrder::PRICE_PATTERN],
+            'warranty_ends_on' => ['nullable', 'date', 'after_or_equal:purchased_on'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+        ], [
+            'asset_tag.unique' => 'Another piece of equipment has this asset tag.',
+            'asset_tag.regex' => 'Use letters, numbers and dashes only.',
+        ]);
+
+        $data['purchase_cost_cents'] = ($data['purchase_cost'] ?? '') === '' ? null : PurchaseOrder::parseCents($data['purchase_cost']);
+        unset($data['purchase_cost']);
+
+        return $data;
+    }
+}

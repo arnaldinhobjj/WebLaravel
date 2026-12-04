@@ -5,12 +5,34 @@ namespace Database\Seeders;
 use App\Enums\DashboardVisibility;
 use App\Enums\DashboardWidgetType;
 use App\Enums\WidgetScope;
+use App\Models\AccessCredential;
+use App\Models\Budget;
+use App\Models\Building;
+use App\Models\Contract;
 use App\Models\Dashboard;
 use App\Models\Department;
+use App\Models\Equipment;
+use App\Models\Incident;
+use App\Models\Invoice;
+use App\Models\MaintenanceTask;
 use App\Models\Material;
+use App\Models\Meter;
+use App\Models\Patrol;
+use App\Models\PatrolRoute;
+use App\Models\PurchaseOrder;
+use App\Models\Shift;
+use App\Models\Shipment;
+use App\Models\StockItem;
+use App\Models\Supplier;
 use App\Models\Tag;
+use App\Models\Team;
 use App\Models\Ticket;
+use App\Models\TrainingCourse;
+use App\Models\TrainingRecord;
 use App\Models\User;
+use App\Models\Visitor;
+use App\Models\Warehouse;
+use App\Models\WorkOrder;
 use App\Services\Workflows\Workflow;
 use App\Services\Workflows\WorkflowParser;
 use App\Support\PagePermissions;
@@ -90,6 +112,27 @@ class DatabaseSeeder extends Seeder
         $this->seedAccess($people);
         $this->seedDashboards($people);
         $this->seedMaterials();
+        $this->seedVisitors($people);
+        $this->seedShifts($people);
+        $this->seedTraining($people);
+        $this->seedTeams($people);
+        $this->seedBuildings($people);
+        $this->seedIncidents($people);
+        $this->seedMaintenance($people);
+        $this->seedWorkOrders($people);
+        $this->seedPatrols($people);
+        $this->seedAccessCredentials($people);
+        $this->seedMeters($people);
+        $this->seedSuppliers();
+        $this->seedPurchaseOrders($people);
+        $this->seedShipments($people);
+        $this->seedInvoicesAndBudgets($people);
+        $this->seedStock($people);
+        $this->seedContracts($people);
+        $this->seedEquipment($people);
+
+        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view']]);
+        $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
 
         $parser = app(WorkflowParser::class);
         foreach ([self::URGENT_ACTION, self::CAMERA_ACTION, self::WAITING_ACTION] as $yaml) {
@@ -183,6 +226,12 @@ class DatabaseSeeder extends Seeder
         $mine->user_id = $alex->id;
         $mine->save();
         $mine->addRecommendedWidgets();
+        $mine->addWidget(DashboardWidgetType::Table, WidgetScope::Everyone, null, [
+            'source' => 'purchase_orders', 'columns' => ['number', 'title', 'requester', 'total'], 'filters' => ['tab' => 'approve'], 'limit' => 5,
+        ])->update(['title' => 'Orders to approve']);
+        $mine->addWidget(DashboardWidgetType::Table, WidgetScope::Everyone, null, [
+            'source' => 'stock', 'columns' => ['name', 'on_hand', 'min_level'], 'filters' => ['level' => 'low'], 'limit' => 5,
+        ])->update(['title' => 'Low stock']);
 
         $alex->forceFill(['default_dashboard_id' => $mine->id])->save();
     }
@@ -199,11 +248,12 @@ class DatabaseSeeder extends Seeder
             'permissions' => array_keys(PagePermissions::all()),
         ]);
         $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign']]);
+        $reception = Tag::create(['name' => 'Reception', 'description' => 'Signs visitors in and out.', 'permissions' => ['visitors.view', 'visitors.create', 'visitors.edit']]);
         $editors = Tag::create(['name' => 'Action editors', 'description' => 'Maintains the shared actions.', 'permissions' => ['shared_actions.view', 'shared_actions.edit']]);
 
         $departments = [
             'Operations' => [[$editors], ['Alex Morgan', 'Derek Lamar', 'Priya Natarajan']],
-            'Facilities' => [[], ['Tom Achebe', 'Helena Brandt']],
+            'Facilities' => [[$reception], ['Tom Achebe', 'Helena Brandt']],
             'IT' => [[$helpdesk], ['Sam Okafor']],
         ];
 
@@ -216,6 +266,524 @@ class DatabaseSeeder extends Seeder
         }
 
         $people['Alex Morgan']->tags()->syncWithoutDetaching([$administrator->id]);
+    }
+
+    /**
+     * A handful of recurring tasks: one overdue, one due today, the rest later.
+     */
+    /**
+     * Teams across departments, with the training each one needs.
+     */
+    private function seedTeams($people): void
+    {
+        $teams = [
+            ['First aiders', 'Give first aid on site until help arrives.', 'Helena Brandt', ['Alex Morgan', 'Derek Lamar', 'Tom Achebe', 'Sam Okafor'], ['First aid']],
+            ['Fire wardens', 'Clear their area when the alarm sounds and report to the assembly point.', 'Tom Achebe', ['Alex Morgan', 'Priya Natarajan'], ['Fire warden', 'Site induction']],
+            ['Night crew', 'Covers the site between 22:00 and 06:00.', 'Tom Achebe', ['Sam Okafor'], []],
+        ];
+
+        foreach ($teams as [$name, $description, $lead, $members, $courses]) {
+            $team = Team::create(['name' => $name, 'description' => $description, 'lead_id' => $people[$lead]->id]);
+            $team->members()->attach(collect([$lead, ...$members])->map(fn (string $person): int => $people[$person]->id)->all());
+            $team->requiredCourses()->attach(TrainingCourse::whereIn('name', $courses)->pluck('id')->all());
+        }
+    }
+
+    /**
+     * The sites that maintenance and incidents happen in.
+     */
+    private function seedBuildings($people): void
+    {
+        $buildings = [
+            ['Building C', 'BC', '3 Foundry Lane', 3, 'Alex Morgan'],
+            ['Warehouse B', 'WB', '12 Dock Road', 1, 'Priya Natarajan'],
+            ['Power house', 'PH', 'East yard', 1, 'Sam Okafor'],
+            ['Radiation lab', 'RL', '1 Foundry Lane', 2, 'Helena Brandt'],
+            ['Workshop', 'WS', 'North yard', 1, 'Derek Lamar'],
+            ['Gatehouse', 'GH', 'North gate', 1, 'Tom Achebe'],
+        ];
+
+        foreach ($buildings as [$name, $code, $address, $floors, $contact]) {
+            Building::create(['name' => $name, 'code' => $code, 'address' => $address, 'floors' => $floors, 'contact_id' => $people[$contact]->id]);
+        }
+    }
+
+    /**
+     * A few jobs at different stages, one late, one from an incident and one finished.
+     */
+    private function seedWorkOrders($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+
+        $door = WorkOrder::create([
+            'title' => 'Replace the door closer on the north entrance', 'building_id' => $building('Building C'), 'location' => 'North entrance',
+            'priority' => 'normal', 'status' => 'scheduled', 'assignee_id' => $people['Tom Achebe']->id, 'requested_by_id' => $people['Derek Lamar']->id,
+            'due_on' => today()->addDays(2), 'description' => 'The door slams shut and no longer latches.',
+        ]);
+        foreach (['Order the closer', 'Fit the closer', 'Adjust closing speed'] as $position => $label) {
+            $door->items()->create(['label' => $label, 'position' => $position, 'done_at' => $position === 0 ? now()->subDay() : null, 'done_by_id' => $position === 0 ? $people['Tom Achebe']->id : null]);
+        }
+
+        $rack = WorkOrder::create([
+            'title' => 'Re-anchor the top rack in aisle 4', 'building_id' => $building('Warehouse B'), 'location' => 'Aisle 4', 'priority' => 'urgent',
+            'status' => 'in_progress', 'assignee_id' => $people['Alex Morgan']->id, 'requested_by_id' => $people['Priya Natarajan']->id,
+            'due_on' => today()->subDay(), 'incident_id' => Incident::where('title', 'like', 'Pallet slipped%')->value('id'),
+        ]);
+        $rack->items()->create(['label' => 'Unload the top shelf', 'position' => 0]);
+        $rack->items()->create(['label' => 'Fit new anchor bolts', 'position' => 1]);
+        $rack->notes()->create(['user_id' => $people['Alex Morgan']->id, 'body' => 'Bolts arrive this afternoon. Aisle stays taped off until then.']);
+
+        WorkOrder::create([
+            'title' => 'Mount a second monitor at the gatehouse desk', 'building_id' => $building('Gatehouse'), 'priority' => 'low', 'status' => 'open',
+            'requested_by_id' => $people['Tom Achebe']->id,
+        ]);
+
+        $light = WorkOrder::create([
+            'title' => 'Swap the flickering lights in the workshop', 'building_id' => $building('Workshop'), 'priority' => 'normal', 'status' => 'open',
+            'assignee_id' => $people['Sam Okafor']->id, 'requested_by_id' => $people['Derek Lamar']->id, 'due_on' => today()->subDays(5),
+        ]);
+        $light->applyChanges(['status' => 'done'], $people['Sam Okafor']);
+    }
+
+    /**
+     * Two routes, a Security tag for Tom, and a few patrols: one all clear,
+     * one that missed a checkpoint and found a problem.
+     */
+    private function seedPatrols($people): void
+    {
+        $security = Tag::create(['name' => 'Security', 'description' => 'Walks patrols and sees who holds which badge or key.', 'permissions' => ['patrols.view', 'patrols.create', 'access.view']]);
+        $people['Tom Achebe']->tags()->syncWithoutDetaching([$security->id]);
+
+        $perimeter = PatrolRoute::create(['name' => 'Perimeter round', 'description' => 'Fences, gates and the yards.', 'every_hours' => 4]);
+        $perimeter->syncCheckpoints(['North gate', 'Car park', 'Loading bay', 'Warehouse B doors', 'Power house fence', 'East yard']);
+        $inside = PatrolRoute::create(['name' => 'Building C inside', 'building_id' => Building::where('name', 'Building C')->value('id'), 'every_hours' => 12]);
+        $inside->syncCheckpoints(['Reception', 'Server room door', 'Fire exits floor 1', 'Fire exits floor 2', 'Roof hatch']);
+
+        $walk = function (PatrolRoute $route, Carbon $startedAt, array $skip = [], array $problems = []) use ($people): void {
+            $patrol = $route->patrols()->create(['user_id' => $people['Tom Achebe']->id, 'started_at' => $startedAt]);
+            foreach ($route->checkpoints as $index => $checkpoint) {
+                if (in_array($checkpoint->name, $skip, true)) {
+                    continue;
+                }
+                $patrol->checks()->create([
+                    'patrol_checkpoint_id' => $checkpoint->id, 'checkpoint_name' => $checkpoint->name, 'checked_at' => $startedAt->copy()->addMinutes(4 * ($index + 1)),
+                    'note' => $problems[$checkpoint->name] ?? null, 'problem' => isset($problems[$checkpoint->name]),
+                ]);
+            }
+            $patrol->finish();
+            $patrol->update(['finished_at' => $startedAt->copy()->addMinutes(30)]);
+        };
+
+        $walk($perimeter, now()->subDay()->setTime(2, 0), ['East yard'], ['Car park' => 'Barrier left up and the light by bay 3 is out.']);
+        $walk($inside, now()->subDay()->setTime(21, 0));
+        $walk($perimeter, now()->subHours(2)->startOfHour());
+
+        Patrol::create(['patrol_route_id' => $inside->id, 'user_id' => $people['Tom Achebe']->id, 'started_at' => now()->subMinutes(10)]);
+    }
+
+    /**
+     * Badges for everyone, a few keys, one running out, one expired and not
+     * returned, and one lost.
+     */
+    private function seedAccessCredentials($people): void
+    {
+        $building = fn (string ...$names): array => Building::whereIn('name', $names)->pluck('id')->all();
+        $issuer = $people['Alex Morgan']->id;
+        $number = 1040;
+
+        foreach ($people as $person) {
+            AccessCredential::create(['user_id' => $person->id, 'kind' => 'badge', 'number' => 'B-'.$number++, 'all_buildings' => true, 'issued_on' => today()->subMonths(14), 'issued_by_id' => $issuer]);
+        }
+
+        $keys = [
+            ['Tom Achebe', 'key', 'K-07', ['Gatehouse', 'Power house'], -400, null, null, null],
+            ['Sam Okafor', 'fob', 'F-221', ['Building C'], -90, 20, null, 'Server room'],
+            ['Helena Brandt', 'key', 'K-12', ['Radiation lab'], -700, null, null, null],
+            ['Priya Natarajan', 'badge', 'B-9001', ['Warehouse B'], -60, -3, null, 'Temporary while her badge was replaced'],
+            ['Derek Lamar', 'key', 'K-03', ['Workshop'], -300, null, -20, null],
+        ];
+
+        foreach ($keys as [$person, $kind, $code, $buildings, $issuedAgo, $expiresIn, $lostAgo, $note]) {
+            $credential = AccessCredential::create([
+                'user_id' => $people[$person]->id, 'kind' => $kind, 'number' => $code, 'issued_on' => today()->addDays($issuedAgo),
+                'expires_on' => $expiresIn === null ? null : today()->addDays($expiresIn), 'lost_on' => $lostAgo === null ? null : today()->addDays($lostAgo),
+                'issued_by_id' => $issuer, 'note' => $note,
+            ]);
+            $credential->buildings()->attach($building(...$buildings));
+        }
+    }
+
+    /**
+     * Meters with monthly readings over a year; the warehouse water meter
+     * jumps in the last month (a leak) and the gas meter is overdue.
+     */
+    private function seedMeters($people): void
+    {
+        $meters = [
+            ['Building C main supply', 'electricity', 'kWh', 'Building C', 'E-44812', 30, 15000, 410],
+            ['Warehouse B water', 'water', 'm³', 'Warehouse B', 'W-2291', 30, 820, 2.1],
+            ['Power house gas', 'gas', 'm³', 'Power house', null, 30, 5400, 38],
+            ['Radiation lab electricity', 'electricity', 'kWh', 'Radiation lab', 'E-50017', 30, 7200, 260],
+        ];
+
+        foreach ($meters as [$name, $utility, $unit, $building, $serial, $every, $start, $perDay]) {
+            $meter = Meter::create([
+                'name' => $name, 'utility' => $utility, 'unit' => $unit, 'serial' => $serial, 'read_every_days' => $every,
+                'building_id' => Building::where('name', $building)->value('id'),
+            ]);
+
+            $value = $start;
+            $lastDay = $utility === 'gas' ? 45 : 2;
+            for ($month = 11; $month >= 0; $month--) {
+                $readOn = today()->subDays($lastDay + $month * 30);
+                $leak = $utility === 'water' && $month === 0;
+                $value += $perDay * 30 * ($leak ? 2.4 : (0.9 + (($month * 7) % 5) / 20));
+                $meter->readings()->create([
+                    'read_on' => $readOn, 'value' => round($value, 2), 'user_id' => $people['Sam Okafor']->id,
+                    'note' => $leak ? 'Ground wet by the north wall' : null,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Suppliers in each category; one on hold and one blocked.
+     */
+    private function seedSuppliers(): void
+    {
+        $suppliers = [
+            ['Nordic Fixings', 'parts', 'approved', 'Ingrid Dahl', 'orders@nordicfixings.test', '+44 20 7946 0101', 'FV-1182'],
+            ['SafeGuard Supplies', 'safety', 'approved', 'Marcus Reid', 'sales@safeguard.test', '+44 20 7946 0144', 'SG-55120'],
+            ['Brightline IT', 'it', 'approved', 'Chen Wei', 'accounts@brightline.test', '+44 20 7946 0199', 'BL-3307'],
+            ['CleanCo Facilities', 'facilities', 'approved', null, 'hello@cleanco.test', null, null],
+            ['Apex Lifts', 'services', 'on_hold', 'Rosa Ortiz', null, '+44 20 7946 0222', 'AX-901'],
+            ['Cheapo Electrical', 'parts', 'blocked', null, null, null, null],
+        ];
+
+        foreach ($suppliers as [$name, $category, $status, $contact, $email, $phone, $account]) {
+            Supplier::create([
+                'name' => $name, 'category' => $category, 'status' => $status, 'contact_name' => $contact,
+                'email' => $email, 'phone' => $phone, 'account_number' => $account,
+                'notes' => match ($status) {
+                    'on_hold' => 'On hold until the lift service contract is renewed in January.',
+                    'blocked' => 'Blocked after the faulty RCD batch in 2025. Do not order.',
+                    default => null,
+                },
+            ]);
+        }
+    }
+
+    /**
+     * A Purchasing tag for Priya and orders at each stage: one waiting for
+     * approval, one approved for a work order, a draft, a rejected one and one received.
+     */
+    private function seedPurchaseOrders($people): void
+    {
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit']]);
+        $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
+        $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
+
+        // [title, supplier, requester, needed in days, lines, moves [move, by, note], work order title]
+        $orders = [
+            ['Replacement radio batteries', 'SafeGuard Supplies', 'Tom Achebe', 7, [['Two-way radio battery, 2500 mAh', 12, 1850], ['Multi-bay charger', 1, 12900]], [['submit', 'Tom Achebe', null]], null],
+            ['Anchor bolts for aisle 4', 'Nordic Fixings', 'Alex Morgan', 2, [['M12 wedge anchor, box of 50', 2, 4475], ['Rack upright base plate', 4, 2299]], [['submit', 'Alex Morgan', null], ['approve', 'Priya Natarajan', 'Fine, urgent because of the incident.']], 'Re-anchor the top rack in aisle 4'],
+            ['Second monitor for the gatehouse', 'Brightline IT', 'Alex Morgan', null, [['24" monitor', 1, 16900], ['Monitor arm', 1, 4500]], [], 'Mount a second monitor at the gatehouse desk'],
+            ['Docking stations for the IT bench', 'Brightline IT', 'Sam Okafor', null, [['USB-C docking station', 6, 21900]], [['submit', 'Sam Okafor', null], ['reject', 'Priya Natarajan', 'Six is more than we need. Two for the bench, and get a quote for the rest.']], null],
+            ['Cleaning supplies for Q4', 'CleanCo Facilities', 'Helena Brandt', null, [['Floor cleaner, 5 l', 8, 1299], ['Microfibre cloths, pack of 20', 5, 899]], [['submit', 'Helena Brandt', null], ['approve', 'Alex Morgan', null], ['receive', 'Helena Brandt', null]], null],
+        ];
+
+        foreach ($orders as [$title, $from, $requester, $neededIn, $lines, $moves, $workOrder]) {
+            $order = PurchaseOrder::create([
+                'title' => $title, 'supplier_id' => $supplier($from), 'requested_by_id' => $people[$requester]->id, 'status' => 'draft',
+                'needed_by' => $neededIn === null ? null : today()->addDays($neededIn),
+                'work_order_id' => $workOrder === null ? null : WorkOrder::where('title', $workOrder)->value('id'),
+            ]);
+            $order->replaceLines(array_map(fn (array $line): array => ['description' => $line[0], 'quantity' => $line[1], 'unit_price_cents' => $line[2]], $lines));
+            $order->notes()->create(['user_id' => $people[$requester]->id, 'change' => 'created it']);
+            foreach ($moves as [$move, $by, $note]) {
+                $order->move($move, $people[$by], $note);
+            }
+        }
+    }
+
+    /**
+     * Reception logs and receives shipments: the bolts for the approved order
+     * arrive today, a toner delivery is late, a pump goes out for repair, and
+     * the cleaning supplies came last week.
+     */
+    private function seedShipments($people): void
+    {
+        Tag::where('name', 'Reception')->first()?->update(['permissions' => ['visitors.view', 'visitors.create', 'visitors.edit', 'shipments.view', 'shipments.create', 'shipments.edit']]);
+        $order = fn (string $title): ?PurchaseOrder => PurchaseOrder::where('title', $title)->first();
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+
+        $bolts = $order('Anchor bolts for aisle 4');
+        Shipment::create([
+            'direction' => 'inbound', 'title' => "PO #{$bolts->id} {$bolts->title}", 'status' => 'in_transit', 'supplier_id' => $bolts->supplier_id,
+            'purchase_order_id' => $bolts->id, 'building_id' => $building('Warehouse B'), 'carrier' => 'DHL', 'tracking_number' => '4927351802',
+            'packages' => 1, 'expected_on' => today(), 'created_by_id' => $people['Alex Morgan']->id,
+        ]);
+        Shipment::create([
+            'direction' => 'inbound', 'title' => 'Printer toner', 'status' => 'booked', 'supplier_id' => Supplier::where('name', 'Brightline IT')->value('id'),
+            'carrier' => 'DPD', 'tracking_number' => '15501234567890', 'expected_on' => today()->subDays(2), 'building_id' => $building('Building C'),
+            'created_by_id' => $people['Sam Okafor']->id,
+        ]);
+        Shipment::create([
+            'direction' => 'outbound', 'title' => 'Faulty pump for repair', 'status' => 'booked', 'counterparty' => 'Hydro Repairs Ltd',
+            'carrier' => 'UPS', 'packages' => 1, 'expected_on' => today()->addDay(), 'building_id' => $building('Power house'),
+            'notes' => 'Collection from the power house loading bay. Needs the pallet truck.', 'created_by_id' => $people['Helena Brandt']->id,
+        ]);
+        $cleaning = $order('Cleaning supplies for Q4');
+        Shipment::create([
+            'direction' => 'inbound', 'title' => "PO #{$cleaning->id} {$cleaning->title}", 'status' => 'arrived', 'supplier_id' => $cleaning->supplier_id,
+            'purchase_order_id' => $cleaning->id, 'packages' => 3, 'expected_on' => today()->subDays(6), 'arrived_at' => today()->subDays(6)->setTime(10, 15),
+            'handled_by_id' => $people['Helena Brandt']->id, 'created_by_id' => $people['Helena Brandt']->id,
+        ]);
+    }
+
+    /**
+     * This year's budgets (Facilities is nearly spent, so Tom's radio order
+     * would go over) and invoices: one paid, one that doesn't match its
+     * order, and one overdue without an order.
+     */
+    private function seedInvoicesAndBudgets($people): void
+    {
+        foreach (['Operations' => 25000_00, 'Facilities' => 400_00, 'IT' => 1500_00] as $department => $cents) {
+            Budget::create(['department_id' => Department::where('name', $department)->value('id'), 'year' => (int) today()->format('Y'), 'amount_cents' => $cents]);
+        }
+
+        $order = fn (string $title): PurchaseOrder => PurchaseOrder::where('title', $title)->firstOrFail();
+        $cleaning = $order('Cleaning supplies for Q4');
+        Invoice::create([
+            'supplier_id' => $cleaning->supplier_id, 'purchase_order_id' => $cleaning->id, 'number' => 'CC-20931', 'issued_on' => today()->subDays(20),
+            'due_on' => today()->addDays(10), 'amount_cents' => $cleaning->total_cents, 'status' => 'paid', 'logged_by_id' => $people['Priya Natarajan']->id,
+            'approved_by_id' => $people['Alex Morgan']->id, 'approved_at' => now()->subDays(15), 'paid_on' => today()->subDays(12), 'payment_reference' => 'BACS 88213',
+        ]);
+        $bolts = $order('Anchor bolts for aisle 4');
+        Invoice::create([
+            'supplier_id' => $bolts->supplier_id, 'purchase_order_id' => $bolts->id, 'number' => 'NF-7741', 'issued_on' => today()->subDay(),
+            'due_on' => today()->addDays(29), 'amount_cents' => $bolts->total_cents + 12_50, 'logged_by_id' => $people['Priya Natarajan']->id,
+            'notes' => 'Includes a delivery charge that was not on the order.',
+        ]);
+        Invoice::create([
+            'supplier_id' => Supplier::where('name', 'Brightline IT')->value('id'), 'number' => 'BL-INV-5520', 'issued_on' => today()->subDays(40),
+            'due_on' => today()->subDays(10), 'amount_cents' => 89_00, 'status' => 'approved', 'logged_by_id' => $people['Priya Natarajan']->id,
+            'approved_by_id' => $people['Alex Morgan']->id, 'approved_at' => now()->subDays(30), 'notes' => 'Printer toner, ordered by phone.',
+        ]);
+    }
+
+    /**
+     * Two warehouses and a van, a few items with history, and cable ties
+     * below their minimum so the low-stock tab and reorder have something.
+     */
+    private function seedStock($people): void
+    {
+        $main = Warehouse::create(['name' => 'Main store', 'code' => 'MAIN', 'location' => 'Warehouse B, ground floor']);
+        $plant = Warehouse::create(['name' => 'Plant room store', 'code' => 'PLANT', 'location' => 'Building C, basement']);
+        Warehouse::create(['name' => 'Maintenance van', 'code' => 'VAN1']);
+
+        $supplier = fn (string $name): ?int => Supplier::where('name', $name)->value('id');
+        $doorCloser = WorkOrder::where('title', 'Replace the door closer on the north entrance')->firstOrFail();
+        $items = [
+            ['BOLT-M12', 'M12 anchor bolt', 'each', 100, 200, 'Nordic Fixings', 45, [[$main, 160]]],
+            ['TIE-300', 'Cable ties, 300 mm', 'pack', 10, 20, 'Nordic Fixings', 350, [[$main, 3], [$plant, 1]]],
+            ['GLOVE-L', 'Nitrile gloves, large', 'box', 6, 12, 'SafeGuard Supplies', 899, [[$main, 9]]],
+            ['FILTER-F7', 'Air handling filter F7', 'each', 4, 8, null, null, [[$plant, 6]]],
+            ['TONER-HP', 'Printer toner', 'each', 0, 0, 'Brightline IT', 7900, []],
+        ];
+
+        foreach ($items as [$sku, $name, $unit, $min, $reorder, $from, $price, $levels]) {
+            $item = StockItem::create([
+                'sku' => $sku, 'name' => $name, 'unit' => $unit, 'min_level' => $min, 'reorder_quantity' => $reorder,
+                'supplier_id' => $from === null ? null : $supplier($from), 'unit_price_cents' => $price,
+            ]);
+            foreach ($levels as [$warehouse, $quantity]) {
+                $item->record('in', $warehouse->id, $quantity + 5, null, 'Opening stock', $people['Priya Natarajan']);
+                $item->record('out', $warehouse->id, 5, null, "Work order #{$doorCloser->id}: {$doorCloser->title}", $people['Tom Achebe'], $doorCloser->id);
+            }
+        }
+    }
+
+    /**
+     * Contracts: lift maintenance to decide on within days, one that renewed
+     * by itself, a fixed-term one and one that has ended.
+     */
+    private function seedContracts($people): void
+    {
+        $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
+        $priya = $people['Priya Natarajan']->id;
+
+        Contract::create([
+            'supplier_id' => $supplier('Apex Lifts'), 'title' => 'Lift maintenance', 'reference' => 'AX-SVC-2024-07', 'starts_on' => today()->subYears(2)->addDays(40),
+            'ends_on' => today()->subYears(1)->addDays(40), 'notice_days' => 30, 'auto_renews' => true, 'renewal_months' => 12, 'annual_value_cents' => 6400_00,
+            'owner_id' => $people['Sam Okafor']->id, 'notes' => 'Quarterly service of both goods lifts. Their price goes up 8% at renewal; get a second quote first.',
+        ]);
+        Contract::create([
+            'supplier_id' => $supplier('Brightline IT'), 'title' => 'IT support and printers', 'starts_on' => today()->subMonths(17),
+            'ends_on' => today()->subMonths(5), 'notice_days' => 60, 'auto_renews' => true, 'renewal_months' => 12, 'annual_value_cents' => 9000_00, 'owner_id' => $priya,
+        ]);
+        Contract::create([
+            'supplier_id' => $supplier('CleanCo Facilities'), 'title' => 'Office cleaning', 'starts_on' => today()->subMonths(4),
+            'ends_on' => today()->addMonths(8), 'notice_days' => 30, 'annual_value_cents' => 18000_00, 'owner_id' => $priya,
+        ]);
+        Contract::create([
+            'supplier_id' => $supplier('Cheapo Electrical'), 'title' => 'Electrical consumables', 'starts_on' => today()->subYears(2),
+            'ends_on' => today()->subMonths(2), 'notice_days' => 0, 'notes' => 'Not renewed after the faulty RCD batch.',
+        ]);
+    }
+
+    /**
+     * The equipment register: a generator and forklift tied to their
+     * maintenance, a drill whose warranty ends soon, a pallet truck in
+     * repair with its work order, and a retired scrubber.
+     */
+    private function seedEquipment($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        $items = [
+            ['FV-0001', 'Generator 2', 'plant', 'in_use', 'Power house', null, 'DG-77120-B', null, -2400, null, 'Service generator 2'],
+            ['FV-0012', 'Forklift truck FLT-2', 'vehicles', 'in_use', 'Warehouse B', null, 'TY8FBE-44120', null, -900, 200, 'Inspect forklift chains'],
+            ['FV-0107', 'Cordless drill', 'tools', 'in_use', null, 'Tom Achebe', 'DCD796-5531', 'Nordic Fixings', -335, 30, null],
+            ['FV-0215', 'Laptop', 'it', 'in_use', null, 'Priya Natarajan', 'PF3K29XQ', 'Brightline IT', -120, 610, null],
+            ['FV-0033', 'Pallet truck', 'vehicles', 'in_repair', 'Warehouse B', null, null, null, -1500, null, null],
+            ['FV-0009', 'Floor scrubber', 'plant', 'retired', null, null, null, null, -3650, null, null],
+        ];
+
+        foreach ($items as [$tag, $name, $category, $status, $where, $with, $serial, $from, $boughtDaysAgo, $warrantyInDays, $task]) {
+            $equipment = Equipment::create([
+                'asset_tag' => $tag, 'name' => $name, 'category' => $category, 'status' => $status, 'building_id' => $where === null ? null : $building($where),
+                'assigned_to_id' => $with === null ? null : $people[$with]->id, 'serial' => $serial,
+                'supplier_id' => $from === null ? null : Supplier::where('name', $from)->value('id'),
+                'purchased_on' => today()->addDays($boughtDaysAgo), 'warranty_ends_on' => $warrantyInDays === null ? null : today()->addDays($warrantyInDays),
+            ]);
+            if ($task !== null) {
+                MaintenanceTask::where('name', $task)->update(['equipment_id' => $equipment->id]);
+            }
+            if ($status === 'in_repair') {
+                WorkOrder::create([
+                    'title' => "Repair: {$name}", 'description' => 'The hydraulic pump won’t hold; the forks sink under load.', 'building_id' => $equipment->building_id,
+                    'priority' => 'high', 'status' => 'open', 'requested_by_id' => $people['Priya Natarajan']->id, 'equipment_id' => $equipment->id, 'due_on' => today()->addDays(3),
+                ]);
+            }
+        }
+    }
+
+    private function seedMaintenance($people): void
+    {
+        $tasks = [
+            ['Test the fire alarm', 'Building C', 7, -1, 'Tom Achebe', 'Press the test button at panel C1 and check every sounder on floors 1–3.'],
+            ['Check emergency lighting', 'All buildings', 30, 0, 'Tom Achebe', null],
+            ['Service generator 2', 'Power house', 182, 40, 'Sam Okafor', 'Oil and filter change; log the run hours.'],
+            ['Inspect forklift chains', 'Warehouse B', 30, 5, 'Priya Natarajan', null],
+            ['Calibrate dosimeters', 'Radiation lab', 365, 120, 'Helena Brandt', null],
+        ];
+
+        foreach ($tasks as [$name, $asset, $every, $dueInDays, $assignee, $instructions]) {
+            $task = MaintenanceTask::create([
+                'name' => $name, 'asset' => $asset, 'every_days' => $every, 'next_due_on' => today()->addDays($dueInDays - $every),
+                'assignee_id' => $people[$assignee]->id, 'instructions' => $instructions,
+                'building_id' => Building::where('name', $asset)->value('id'),
+            ]);
+            $task->markDone(today()->addDays($dueInDays - $every), $people[$assignee], null);
+        }
+    }
+
+    /**
+     * An open near miss, one being investigated and a closed injury.
+     */
+    private function seedIncidents($people): void
+    {
+        Incident::create([
+            'title' => 'Pallet slipped off the top rack in aisle 4', 'type' => 'near_miss', 'severity' => 'medium', 'location' => 'Aisle 4', 'building_id' => Building::where('name', 'Warehouse B')->value('id'),
+            'occurred_at' => now()->subHours(3), 'description' => "A pallet of filters slid off the top rack while the forklift was reversing. Nobody was in the aisle.\nThe area is taped off.",
+            'reported_by_id' => $people['Priya Natarajan']->id,
+        ]);
+
+        $gate = Incident::create([
+            'title' => 'North gate found unlocked overnight', 'type' => 'security', 'severity' => 'high', 'location' => 'North gate', 'building_id' => Building::where('name', 'Gatehouse')->value('id'),
+            'occurred_at' => now()->subDays(2)->setTime(5, 40), 'description' => 'Found the north gate unlocked on the morning patrol. Camera 14 was offline, so no footage.',
+            'reported_by_id' => $people['Tom Achebe']->id,
+        ]);
+        $gate->applyChanges(['status' => 'investigating', 'owner_id' => $people['Derek Lamar']->id], $people['Derek Lamar']);
+        $gate->notes()->create(['user_id' => $people['Derek Lamar']->id, 'body' => 'Spoke to the night shift. The lock was checked at 22:00. Waiting for IT about the camera.']);
+
+        $cut = Incident::create([
+            'title' => 'Cut hand on a sheet metal edge', 'type' => 'injury', 'severity' => 'low', 'location' => 'Bench 3', 'building_id' => Building::where('name', 'Workshop')->value('id'),
+            'occurred_at' => now()->subDays(23)->setTime(14, 10), 'description' => 'Minor cut while handling sheet metal without gloves. First aid given on site.',
+            'reported_by_id' => $people['Helena Brandt']->id,
+        ]);
+        $cut->applyChanges(['owner_id' => $people['Alex Morgan']->id], $people['Alex Morgan']);
+        $cut->update(['outcome' => 'Cut-resistant gloves are now kept at the bench, and the toolbox talk covered handling sheet metal.']);
+        $cut->applyChanges(['status' => 'closed'], $people['Alex Morgan']);
+    }
+
+    /**
+     * Five courses with a mix of valid, running-out and expired certificates.
+     */
+    private function seedTraining($people): void
+    {
+        $courses = collect([
+            ['Site induction', null], ['First aid', 36], ['Fire warden', 12], ['Forklift', 60], ['Radiation safety', 12],
+        ])->mapWithKeys(fn (array $course): array => [$course[0] => TrainingCourse::create(['name' => $course[0], 'valid_for_months' => $course[1]])]);
+
+        $completed = [
+            ['Alex Morgan', 'Site induction', 400], ['Alex Morgan', 'First aid', 300], ['Alex Morgan', 'Fire warden', 350],
+            ['Derek Lamar', 'Site induction', 900], ['Derek Lamar', 'First aid', 1100],
+            ['Priya Natarajan', 'Site induction', 200], ['Priya Natarajan', 'Forklift', 500],
+            ['Tom Achebe', 'Site induction', 700], ['Tom Achebe', 'First aid', 100], ['Tom Achebe', 'Fire warden', 340],
+            ['Helena Brandt', 'Site induction', 600], ['Helena Brandt', 'Radiation safety', 380], ['Helena Brandt', 'First aid', 50],
+            ['Sam Okafor', 'Site induction', 150],
+        ];
+
+        foreach ($completed as [$person, $course, $daysAgo]) {
+            $completedOn = today()->subDays($daysAgo);
+            TrainingRecord::create([
+                'user_id' => $people[$person]->id, 'training_course_id' => $courses[$course]->id,
+                'completed_on' => $completedOn, 'expires_on' => $courses[$course]->expiryFor($completedOn),
+            ]);
+        }
+    }
+
+    /**
+     * Last week's and this week's rota, so *Copy last week* has something to copy next week.
+     */
+    private function seedShifts($people): void
+    {
+        $pattern = [
+            ['Tom Achebe', 'Gate', '06:00', '14:00', [0, 1, 2, 3, 4]],
+            ['Helena Brandt', 'Control room', '14:00', '22:00', [0, 1, 2, 3, 4]],
+            ['Sam Okafor', 'IT desk', '08:00', '16:00', [0, 1, 2, 3, 4]],
+            ['Priya Natarajan', 'Control room', '22:00', '06:00', [4, 5, 6]],
+        ];
+
+        foreach ([today()->startOfWeek()->subWeek(), today()->startOfWeek()] as $monday) {
+            foreach ($pattern as [$person, $position, $start, $end, $days]) {
+                foreach ($days as $offset) {
+                    [$startsAt, $endsAt] = Shift::timesFor($monday->copy()->addDays($offset)->toDateString(), $start, $end);
+                    Shift::create(['user_id' => $people[$person]->id, 'starts_at' => $startsAt, 'ends_at' => $endsAt, 'position' => $position]);
+                }
+            }
+        }
+    }
+
+    /**
+     * A day at reception: someone on site, two expected and one who has left.
+     */
+    private function seedVisitors($people): void
+    {
+        $visits = [
+            ['Jo Lindqvist', 'Nordic Boilers', 'Helena Brandt', 'Boiler service', 'V-104', now()->subHours(2), now()->subHours(2), null],
+            ['Marta Ruiz', 'Ruiz Audit Partners', 'Derek Lamar', 'Quality audit, building C', null, now()->addHours(2), null, null],
+            ['Ken Ito', 'Fast Freight', 'Priya Natarajan', 'Collect outbound pallets', null, now()->addDay()->setTime(9, 30), null, null],
+            ['Lena Vogel', null, 'Sam Okafor', 'Laptop handover', 'V-101', now()->subHours(5), now()->subHours(5), now()->subHours(4)],
+        ];
+
+        foreach ($visits as [$name, $company, $host, $purpose, $badge, $expected, $arrived, $left]) {
+            Visitor::create([
+                'name' => $name, 'company' => $company, 'host_id' => $people[$host]->id, 'purpose' => $purpose, 'badge' => $badge,
+                'expected_at' => $expected, 'arrived_at' => $arrived, 'left_at' => $left, 'registered_by_id' => $people['Tom Achebe']->id,
+            ]);
+        }
     }
 
     /**

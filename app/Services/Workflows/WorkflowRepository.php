@@ -36,10 +36,12 @@ class WorkflowRepository
                 continue;
             }
 
-            $signature = filemtime($file).':'.filesize($file);
+            // The content, not the modification time: a file saved twice in the same second must not keep its old version.
+            $yaml = (string) file_get_contents($file);
+            $signature = hash('xxh128', $yaml);
             if ((self::$sharedCache[$file]['signature'] ?? null) !== $signature) {
                 try {
-                    $result = $this->parser->parse((string) file_get_contents($file), Workflow::SHARED, Workflow::SHARED.':'.$slug);
+                    $result = $this->parser->parse($yaml, Workflow::SHARED, Workflow::SHARED.':'.$slug);
                 } catch (InvalidWorkflow $invalid) {
                     $result = $invalid;
                 }

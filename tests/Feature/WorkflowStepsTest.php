@@ -99,6 +99,35 @@ class WorkflowStepsTest extends TestCase
         $this->assertNotNull($sam->id);
     }
 
+    public function test_ticket_steps_set_and_remove_due_dates(): void
+    {
+        $this->travelTo('2026-12-01 09:00:00');
+
+        $outcome = $this->runAction(<<<'YAML'
+            name: Follow up
+            on: { run: }
+            steps:
+              - id: soon
+                uses: ticket/create
+                with: { subject: Soon, due: +3 }
+              - id: fixed
+                uses: ticket/create
+                with: { subject: Fixed, due: 2026-12-24 }
+              - uses: ticket/update
+                with: { ticket: "${{ steps.soon.ticket }}", due: none }
+            YAML);
+
+        $this->assertTrue($outcome->run->succeeded(), json_encode($outcome->run->steps));
+        $this->assertNull(Ticket::where('subject', 'Soon')->sole()->due_on);
+        $this->assertSame('2026-12-24', Ticket::where('subject', 'Fixed')->sole()->due_on->toDateString());
+        $this->assertSame(['removed the due date (4 Dec 2026)'], Ticket::where('subject', 'Soon')->sole()->activities()->where('type', 'due')->get()->map->summary()->all());
+
+        $ticket = Ticket::factory()->create(['requester_id' => $this->alex->id]);
+        $outcome = $this->runAction("name: x\non:\n  run:\n    inputs:\n      when: { required: true }\nsteps:\n  - uses: ticket/update\n    with: { ticket: '{$ticket->id}', due: '\${{ inputs.when }}' }\n", ['when' => 'next week']);
+        $this->assertFalse($outcome->run->succeeded());
+        $this->assertNull($ticket->fresh()->due_on);
+    }
+
     public function test_ticket_steps_default_to_the_triggering_ticket(): void
     {
         $ticket = Ticket::factory()->create(['requester_id' => $this->alex->id]);

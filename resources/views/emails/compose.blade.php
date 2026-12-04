@@ -34,7 +34,7 @@
                     <div class="people-picks">
                         @foreach ($people as $person)
                             <label class="check">
-                                <input type="checkbox" name="people[]" value="{{ $person->id }}" @checked(in_array($person->id, array_map('intval', old('people', [])), true))>
+                                <input type="checkbox" name="people[]" value="{{ $person->id }}" @checked(in_array($person->id, array_map('intval', old('people', $preselected)), true))>
                                 <span>{{ $person->name }}<small>{{ $person->email }}</small></span>
                             </label>
                         @endforeach

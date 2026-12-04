@@ -14,7 +14,7 @@ class TicketCreateStep extends BaseStep
 {
     protected function keys(): array
     {
-        return ['subject' => true, 'description' => false, 'category' => false, 'priority' => false, 'assignee' => false, 'as' => false];
+        return ['subject' => true, 'description' => false, 'category' => false, 'priority' => false, 'assignee' => false, 'due' => false, 'as' => false];
     }
 
     protected function checks(array $with, string $path): array
@@ -24,6 +24,7 @@ class TicketCreateStep extends BaseStep
             ...$this->plainText($with, 'description', $path, 10000),
             ...$this->oneOf($with, 'category', array_keys(Ticket::CATEGORIES), $path),
             ...$this->oneOf($with, 'priority', array_column(TicketPriority::cases(), 'value'), $path),
+            ...$this->dueChecks($with, $path, allowNone: false),
         ];
     }
 
@@ -33,6 +34,8 @@ class TicketCreateStep extends BaseStep
         $priority = $with['priority'] ?? 'normal';
         $this->requireOneOf($category, 'category', array_keys(Ticket::CATEGORIES));
         $this->requireOneOf($priority, 'priority', array_column(TicketPriority::cases(), 'value'));
+
+        $due = isset($with['due']) ? $this->dueDate($with['due'], allowNone: false) : null;
 
         $subject = trim((string) $with['subject']);
         if ($subject === '') {
@@ -46,6 +49,7 @@ class TicketCreateStep extends BaseStep
             'description' => trim((string) ($with['description'] ?? '')) ?: $subject,
             'category' => $category,
             'priority' => $priority,
+            'due_on' => $due,
         ], $requester);
 
         if (! empty($with['assignee'])) {

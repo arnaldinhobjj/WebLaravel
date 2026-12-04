@@ -1,0 +1,73 @@
+@extends('layouts.app')
+
+@section('title', 'Approvals')
+
+@section('content')
+    <div class="page-head">
+        <div>
+            <h2 class="section-title">Approvals <x-icon name="inbox" :size="26" class="title-icon" /></h2>
+            <p class="page-sub">Everything waiting for your decision, oldest first. Things you asked for or logged yourself go to someone else.</p>
+        </div>
+    </div>
+
+    @if (($orders === null || $orders->isEmpty()) && ($invoices === null || $invoices->isEmpty()))
+        <div class="empty-state">
+            <x-icon name="check" :size="28" />
+            <p><strong>Nothing is waiting for you.</strong></p>
+        </div>
+    @endif
+
+    @if ($orders !== null && $orders->isNotEmpty())
+        <h3 class="sub-title">Purchase orders <span class="tab-count">{{ $orders->count() }}</span></h3>
+        <div class="card table-scroll">
+            <table class="access-table">
+                <thead><tr><th>Order</th><th>Supplier</th><th>Requested by</th><th>Waiting since</th><th>Budget</th><th class="num">Total</th></tr></thead>
+                <tbody>
+                    @foreach ($orders as $order)
+                        @php $check = $budgetChecks[$order->id]; @endphp
+                        <tr>
+                            <td><a href="{{ route('purchase-orders.show', $order) }}"><strong>#{{ $order->id }} {{ $order->title }}</strong></a></td>
+                            <td>{{ $order->supplier?->name ?? '—' }}</td>
+                            <td>{{ $order->requester?->name ?? '—' }}</td>
+                            <td class="nowrap">{{ $order->submitted_at?->diffForHumans() ?? '—' }}</td>
+                            <td>
+                                @if ($check === null)
+                                    <span class="muted">—</span>
+                                @elseif ($check['left_after'] < 0)
+                                    <span class="pill pill-fail">{{ \App\Models\PurchaseOrder::money(-$check['left_after']) }} over</span>
+                                @else
+                                    <span class="muted small">{{ \App\Models\PurchaseOrder::money($check['left_after']) }} left after</span>
+                                @endif
+                            </td>
+                            <td class="num nowrap">{{ \App\Models\PurchaseOrder::money($order->total_cents) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    @if ($invoices !== null && $invoices->isNotEmpty())
+        <h3 class="sub-title">Invoices to approve for payment <span class="tab-count">{{ $invoices->count() }}</span></h3>
+        <div class="card table-scroll">
+            <table class="access-table">
+                <thead><tr><th>Invoice</th><th>Supplier</th><th>Order</th><th>Logged by</th><th>Due</th><th class="num">Amount</th></tr></thead>
+                <tbody>
+                    @foreach ($invoices as $invoice)
+                        <tr>
+                            <td><a href="{{ route('invoices.show', $invoice) }}"><strong>{{ $invoice->number }}</strong></a></td>
+                            <td>{{ $invoice->supplier->name }}</td>
+                            <td class="nowrap">
+                                @if ($invoice->purchaseOrder) #{{ $invoice->purchase_order_id }} @else <span class="muted">None</span> @endif
+                                @if ($invoice->matchProblems() !== []) <span class="pill pill-fail">Doesn’t match</span> @endif
+                            </td>
+                            <td>{{ $invoice->loggedBy?->name ?? '—' }}</td>
+                            <td class="nowrap"><span @class(['due-badge', 'is-overdue' => $invoice->isOverdue()])>{{ $invoice->due_on->format('j M Y') }}</span></td>
+                            <td class="num nowrap">{{ \App\Models\PurchaseOrder::money($invoice->amount_cents) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+@endsection

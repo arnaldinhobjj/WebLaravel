@@ -7,6 +7,7 @@ use App\Models\AppSetting;
 use App\Models\EmailTemplate;
 use App\Models\StoredFile;
 use App\Models\Ticket;
+use App\Models\TicketActivity;
 use App\Models\User;
 use App\Services\Email\Mailer;
 
@@ -46,7 +47,7 @@ class SendTicketEmails
 
         $people = match ($type) {
             'created', 'assigned' => [$ticket->assignee],
-            default => [$ticket->requester, $ticket->assignee],
+            default => [$ticket->requester, $ticket->assignee, ...$this->followers($ticket)],
         };
 
         $recipients = [];
@@ -55,6 +56,18 @@ class SendTicketEmails
                 continue;
             }
             $recipients[strtolower($person->email)] = $person->name;
+        }
+
+        // People @mentioned get the mention email instead of the reply email.
+        $mentioned = [];
+        if ($type === 'replied' && ($latest = $ticket->comments()->latest('id')->first()) !== null) {
+            foreach (TicketActivity::mentionedPeople((string) $latest->body, $ticket, $actor) as $person) {
+                $address = strtolower($person->email);
+                unset($recipients[$address]);
+                if ($person->wantsEmail('mentioned')) {
+                    $mentioned[$address] = $person->name;
+                }
+            }
         }
 
         if ($type === 'created') {
@@ -79,5 +92,22 @@ class SendTicketEmails
         $body = $template->body.($attachments > 0 ? "\n\n{$attachments} attached ".str('file')->plural($attachments).'. Open the ticket to see '.($attachments === 1 ? 'it' : 'them').'.' : '');
 
         $this->mailer->send($recipients, $template->subject, $body, $values, 'ticket', $actor, route('tickets.show', $ticket), Mailer::templateAttachments($template));
+
+        $mentionTemplate = $mentioned === [] ? null : EmailTemplate::where('key', EmailTemplate::TICKET_EVENTS['mentioned'])->first();
+        if ($mentionTemplate !== null) {
+            $this->mailer->send($mentioned, $mentionTemplate->subject, $mentionTemplate->body, $values, 'ticket', $actor, route('tickets.show', $ticket), Mailer::templateAttachments($mentionTemplate));
+        }
+    }
+
+    /**
+     * People following the ticket (they get replies and status changes).
+     *
+     * @return list<User>
+     */
+    private function followers(Ticket $ticket): array
+    {
+        $ids = $ticket->followers()->pluck('user_id')->map(fn ($id): int => (int) $id)->all();
+
+        return $ids === [] ? [] : User::whereKey($ids)->get()->all();
     }
 }

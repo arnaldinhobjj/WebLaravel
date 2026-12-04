@@ -141,6 +141,44 @@
         select.addEventListener('change', () => select.form.requestSubmit());
     });
 
+    // Ticket list: tick tickets, then change their status, priority or assignee together.
+    document.querySelectorAll('form[data-bulk]').forEach((form) => {
+        const items = () => [...document.querySelectorAll(`input[data-bulk-item][form="${form.id}"]`)];
+        const all = document.querySelector('input[data-bulk-all]');
+        const count = form.querySelector('[data-bulk-count]');
+        const submit = form.querySelector('[data-bulk-submit]');
+        const idleText = count.textContent;
+        const refresh = () => {
+            const checked = items().filter((item) => item.checked).length;
+            form.classList.toggle('has-selection', checked > 0);
+            count.textContent = checked ? `${checked} selected` : idleText;
+            submit.disabled = checked === 0;
+            if (all) {
+                all.checked = checked > 0 && checked === items().length;
+                all.indeterminate = checked > 0 && checked < items().length;
+            }
+        };
+        items().forEach((item) => item.addEventListener('change', refresh));
+        all?.addEventListener('change', () => { items().forEach((item) => { item.checked = all.checked; }); refresh(); });
+        refresh();
+    });
+
+    // Ticket page: a saved reply goes into the reply box where the cursor is.
+    document.querySelectorAll('select[data-insert-reply]').forEach((select) => {
+        const field = document.getElementById(select.dataset.insertReply);
+        if (!field) return;
+        select.addEventListener('change', () => {
+            const text = select.selectedOptions[0]?.dataset.body;
+            select.value = '';
+            if (!text) return;
+            const start = field.selectionStart ?? field.value.length;
+            const end = field.selectionEnd ?? field.value.length;
+            field.setRangeText(text, start, end, 'end');
+            field.focus();
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    });
+
     // A select's chosen option can explain itself in a hint below it.
     document.querySelectorAll('select[data-describe]').forEach((select) => {
         const hint = document.getElementById(select.dataset.describe);
@@ -385,4 +423,20 @@ document.querySelectorAll('[data-file-picker]').forEach((picker) => {
 // Buttons that really change things ask first.
 document.querySelectorAll('[data-confirm-click]').forEach((button) => {
     button.addEventListener('click', (event) => { if (!window.confirm(button.dataset.confirmClick)) event.preventDefault(); });
+});
+
+// Fields that only apply to some choices: data-show-for="kind:move,count"
+// shows the element (and sends its fields) only for those values of the
+// form's "kind" field.
+document.querySelectorAll('[data-show-for]').forEach((element) => {
+    const [name, values] = element.dataset.showFor.split(':');
+    const field = element.closest('form')?.elements[name];
+    if (!field) return;
+    const sync = () => {
+        const shown = values.split(',').includes(field.value);
+        element.hidden = !shown;
+        element.querySelectorAll('input, select, textarea').forEach((input) => { input.disabled = !shown; });
+    };
+    field.addEventListener('change', sync);
+    sync();
 });

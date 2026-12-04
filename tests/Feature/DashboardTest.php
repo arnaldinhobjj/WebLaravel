@@ -341,6 +341,21 @@ class DashboardTest extends TestCase
         $this->assertStringEndsWith(' (my copy)', $copy->name);
     }
 
+    public function test_the_overdue_tile_counts_open_tickets_past_their_due_date(): void
+    {
+        $everyone = User::factory()->withPermissions(...self::OWN, ...['tickets.view_all'])->create();
+        $mine = $this->dashboardOf($everyone);
+        $mine->addWidget(DashboardWidgetType::TicketSummary, WidgetScope::Everyone);
+
+        Ticket::factory()->create(['due_on' => today()->subDays(2)]);
+        Ticket::factory()->create(['due_on' => today()->subDays(2), 'status' => 'resolved', 'resolved_at' => now()]);
+        Ticket::factory()->create(['due_on' => today()->addDay()]);
+
+        $link = route('tickets.index', ['due' => 'overdue']);
+        $this->actingAs($everyone)->get(route('dashboards.show', $mine))
+            ->assertSeeInOrder(['href="'.e($link).'"', 'dashboard-tile-value">1<', 'Overdue'], false);
+    }
+
     public function test_the_resolved_in_7_days_tile_links_to_exactly_the_tickets_it_counts(): void
     {
         $everyone = User::factory()->withPermissions(...self::OWN, ...['tickets.view_all'])->create();

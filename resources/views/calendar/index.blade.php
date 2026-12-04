@@ -1,0 +1,60 @@
+@extends('layouts.app')
+
+@section('title', 'Calendar')
+
+@section('content')
+    <div class="page-head">
+        <div>
+            <h2 class="section-title">{{ $month->format('F Y') }}</h2>
+            <p class="page-sub">
+                @if ($kinds === [])
+                    Nothing you have access to shows here yet.
+                @else
+                    @foreach ($kinds as $kind => $label)
+                        <span class="cal-legend cal-{{ $kind }}">{{ $label }}</span>
+                    @endforeach
+                @endif
+            </p>
+        </div>
+        <nav class="week-nav" aria-label="Month">
+            <a href="{{ route('calendar.index', ['month' => $month->copy()->subMonth()->format('Y-m')]) }}" class="btn" aria-label="Previous month"><x-icon name="arrow-left" :size="16" /></a>
+            <a href="{{ route('calendar.index') }}" class="btn">Today</a>
+            <a href="{{ route('calendar.index', ['month' => $month->copy()->addMonth()->format('Y-m')]) }}" class="btn" aria-label="Next month"><x-icon name="chevron-right" :size="16" /></a>
+        </nav>
+    </div>
+
+    <div class="calendar card" role="table" aria-label="{{ $month->format('F Y') }}">
+        <div class="cal-row cal-head" role="row">
+            @foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $weekday)
+                <div role="columnheader">{{ $weekday }}</div>
+            @endforeach
+        </div>
+        @foreach ($weeks as $week)
+            <div class="cal-row" role="row">
+                @foreach ($week as $day)
+                    @php $list = $entries[$day->toDateString()] ?? []; @endphp
+                    <div role="cell" @class(['cal-day', 'is-other-month' => ! $day->isSameMonth($month), 'is-today' => $day->isToday(), 'is-empty' => $list === [] && ! $day->isToday()])>
+                        <span class="cal-date">@if ($day->isToday())<span class="sr-only">Today, </span>@endif{{ $day->format('j') }}<span class="cal-date-month">{{ $day->format(' M') }}</span></span>
+                        @foreach (array_slice($list, 0, \App\Http\Controllers\CalendarController::PER_DAY) as $entry)
+                            <a href="{{ $entry['url'] }}" class="cal-entry cal-{{ $entry['kind'] }}" title="{{ $entry['label'] }}{{ $entry['detail'] ? ' · '.$entry['detail'] : '' }}">
+                                @if ($entry['detail'])<span class="cal-detail">{{ $entry['detail'] }}</span>@endif
+                                <span class="cal-label">{{ $entry['label'] }}</span>
+                            </a>
+                        @endforeach
+                        @if (count($list) > \App\Http\Controllers\CalendarController::PER_DAY)
+                            <details class="cal-more">
+                                <summary>+ {{ count($list) - \App\Http\Controllers\CalendarController::PER_DAY }} more</summary>
+                                @foreach (array_slice($list, \App\Http\Controllers\CalendarController::PER_DAY) as $entry)
+                                    <a href="{{ $entry['url'] }}" class="cal-entry cal-{{ $entry['kind'] }}">
+                                        @if ($entry['detail'])<span class="cal-detail">{{ $entry['detail'] }}</span>@endif
+                                        <span class="cal-label">{{ $entry['label'] }}</span>
+                                    </a>
+                                @endforeach
+                            </details>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        @endforeach
+    </div>
+@endsection

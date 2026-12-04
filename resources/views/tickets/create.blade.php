@@ -47,6 +47,12 @@
                 @error('priority') <p class="field-error">{{ $message }}</p> @enderror
             </label>
 
+            <label class="field">
+                <span>Needed by <small>(optional)</small></span>
+                <input type="date" name="due_on" value="{{ old('due_on', $prefill['due_on'] ?? '') }}" min="{{ today()->toDateString() }}" @error('due_on') aria-invalid="true" @enderror>
+                @error('due_on') <p class="field-error">{{ $message }}</p> @enderror
+            </label>
+
             @can('tickets.assign')
             <label class="field">
                 <span>Assignee <small>(optional)</small></span>
