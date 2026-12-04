@@ -45,7 +45,7 @@ class PagePermissions
         'work_orders' => ['label' => 'Work orders', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'teams' => ['label' => 'Teams', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'buildings' => ['label' => 'Buildings', 'abilities' => ['view', 'create', 'edit', 'delete']],
-        'equipment' => ['label' => 'Equipment', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'equipment' => ['label' => 'Equipment', 'abilities' => ['view', 'create', 'edit', 'delete'], 'extras' => ['lend' => 'Lend it out and take it back']],
         'utilities' => ['label' => 'Utilities', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'invoices' => [
             'label' => 'Invoices',

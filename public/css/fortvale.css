@@ -2164,6 +2164,9 @@ a.pill { text-decoration: none; }
 .po-lines td { padding: 6px 8px; vertical-align: top; }
 .po-lines .po-qty { width: 90px; }
 .po-lines .po-price { width: 130px; }
+.po-lines .po-stock { width: 220px; }
+.po-receive { margin-top: 18px; }
+.po-receive .reply-actions { align-items: flex-end; justify-content: space-between; }
 .po-moves { display: grid; gap: 10px; }
 .po-moves form { display: grid; gap: 8px; }
 .po-moves textarea { width: 100%; }

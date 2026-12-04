@@ -8,6 +8,7 @@ use App\Models\PurchaseOrder;
 use App\Models\StockItem;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Models\Warehouse;
 use App\Models\WorkOrder;
 use App\Services\Email\Mailer;
 use App\Support\Csv;
@@ -66,6 +67,7 @@ class PurchaseOrderController extends Controller
             $order->fill(['title' => "Restock: {$item->name}", 'supplier_id' => $item->supplier?->canBeOrderedFrom() ? $item->supplier_id : $order->supplier_id]);
             $prefillLines[] = [
                 'description' => "{$item->name} ({$item->sku})",
+                'stock_item_id' => $item->id,
                 'quantity' => $item->suggestedOrderQuantity(),
                 'unit_price' => $item->unit_price_cents === null ? '' : number_format($item->unit_price_cents / 100, 2, '.', ''),
             ];
@@ -90,11 +92,16 @@ class PurchaseOrderController extends Controller
     {
         $me = CurrentUser::get();
 
+        $order->load(['supplier', 'requester', 'decider', 'workOrder', 'lines.stockItem', 'notes.user', 'shipments', 'invoices']);
+        $canReceive = $order->allows('receive', $me);
+
         return view('purchase-orders.show', [
-            'order' => $order->load(['supplier', 'requester', 'decider', 'workOrder', 'lines', 'notes.user', 'shipments', 'invoices']),
+            'order' => $order,
             'budgetCheck' => $order->status === 'submitted' && ($me->can('purchase_orders.approve') || $me->can('budgets.view')) ? Budget::checkFor($order) : null,
             'me' => $me,
-            'moves' => array_values(array_filter(array_keys(PurchaseOrder::MOVES), fn (string $move): bool => $order->allows($move, $me))),
+            'moves' => array_values(array_filter(array_keys(PurchaseOrder::MOVES), fn (string $move): bool => $move !== 'receive' && $order->allows($move, $me))),
+            'canReceive' => $canReceive,
+            'warehouses' => $canReceive && $order->lines->contains(fn ($line): bool => $line->stock_item_id !== null) ? Warehouse::orderBy('name')->get(['id', 'name', 'code']) : null,
             'canChange' => $order->canBeChangedBy($me),
             'canNote' => $this->canNote($order, $me),
         ]);
@@ -151,6 +158,42 @@ class PurchaseOrderController extends Controller
             'cancel' => 'Cancelled.',
             default => 'Back to draft. You can change it now.',
         });
+    }
+
+    /**
+     * Books in what arrived, line by line, into a warehouse for stock items.
+     * The order is received once every line is complete.
+     */
+    public function receive(Request $request, PurchaseOrder $order): RedirectResponse
+    {
+        $me = CurrentUser::get();
+        abort_unless($order->allows('receive', $me), 403);
+
+        $lines = $order->lines()->get()->keyBy('id');
+        $data = $request->validate([
+            'received' => ['required', 'array'],
+            'received.*' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'warehouse_id' => ['nullable', 'integer', Rule::exists(Warehouse::class, 'id')],
+        ]);
+
+        $quantities = collect($data['received'])->only($lines->keys()->all())->map(fn (mixed $quantity): int => (int) $quantity)->filter();
+        if ($quantities->isEmpty()) {
+            throw ValidationException::withMessages(['received' => 'Fill in how many arrived.']);
+        }
+        foreach ($quantities as $id => $quantity) {
+            if ($quantity > $lines[$id]->outstanding()) {
+                throw ValidationException::withMessages(["received.$id" => "Only {$lines[$id]->outstanding()} still to come."]);
+            }
+        }
+        if (empty($data['warehouse_id']) && $quantities->keys()->contains(fn (int $id): bool => $lines[$id]->stock_item_id !== null)) {
+            throw ValidationException::withMessages(['warehouse_id' => 'Choose the warehouse the stock goes into.']);
+        }
+
+        $units = $order->receiveGoods($quantities->all(), isset($data['warehouse_id']) ? Warehouse::find($data['warehouse_id']) : null, $me);
+
+        return redirect()->route('purchase-orders.show', $order)->with('status', $order->fresh()->status === 'received'
+            ? "Booked in {$units}. Everything has arrived, so the order is received."
+            : "Booked in {$units}. The rest is still to come.");
     }
 
     public function storeNote(Request $request, PurchaseOrder $order): RedirectResponse
@@ -222,7 +265,7 @@ class PurchaseOrderController extends Controller
     /**
      * The order's fields and its non-blank lines, with prices in cents.
      *
-     * @return array{0: array<string, mixed>, 1: list<array{description: string, quantity: int, unit_price_cents: int}>}
+     * @return array{0: array<string, mixed>, 1: list<array{description: string, stock_item_id: ?int, quantity: int, unit_price_cents: int}>}
      */
     private function validated(Request $request, ?PurchaseOrder $order): array
     {
@@ -239,6 +282,7 @@ class PurchaseOrderController extends Controller
             'description' => ['nullable', 'string', 'max:5000'],
             'lines' => ['required', 'array', 'max:'.PurchaseOrder::MAX_LINES],
             'lines.*.description' => ['nullable', 'string', 'max:200'],
+            'lines.*.stock_item_id' => ['nullable', 'integer', Rule::exists(StockItem::class, 'id')],
             'lines.*.quantity' => ['nullable', 'required_with:lines.*.description', 'integer', 'min:1', 'max:1000000'],
             'lines.*.unit_price' => ['nullable', 'required_with:lines.*.description', 'string', 'max:20', 'regex:'.PurchaseOrder::PRICE_PATTERN],
         ], [
@@ -251,6 +295,7 @@ class PurchaseOrderController extends Controller
             ->filter(fn (array $line): bool => trim((string) ($line['description'] ?? '')) !== '')
             ->map(fn (array $line): array => [
                 'description' => trim($line['description']),
+                'stock_item_id' => isset($line['stock_item_id']) ? (int) $line['stock_item_id'] : null,
                 'quantity' => (int) $line['quantity'],
                 'unit_price_cents' => PurchaseOrder::parseCents((string) $line['unit_price']),
             ])
@@ -280,6 +325,7 @@ class PurchaseOrderController extends Controller
             'workOrders' => $me->can('work_orders.view')
                 ? WorkOrder::active()->orWhere('id', $order->work_order_id)->orderByDesc('id')->get(['id', 'title'])
                 : null,
+            'stockItems' => $me->can('stock.view') ? StockItem::orderBy('name')->get(['id', 'sku', 'name']) : null,
         ];
     }
 

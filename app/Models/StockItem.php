@@ -104,13 +104,13 @@ class StockItem extends Model
 
     /**
      * Records a movement and updates the levels it touches, all or nothing,
-     * optionally for a work order.
+     * optionally for a work order or the purchase order it arrived with.
      *
      * @throws ValidationException when it would take out more than is there
      */
-    public function record(string $kind, int $warehouseId, int $quantity, ?int $toWarehouseId, ?string $reason, ?User $by, ?int $workOrderId = null): StockMovement
+    public function record(string $kind, int $warehouseId, int $quantity, ?int $toWarehouseId, ?string $reason, ?User $by, ?int $workOrderId = null, ?int $purchaseOrderId = null): StockMovement
     {
-        return DB::connection($this->getConnectionName())->transaction(function () use ($kind, $warehouseId, $quantity, $toWarehouseId, $reason, $by, $workOrderId): StockMovement {
+        return DB::connection($this->getConnectionName())->transaction(function () use ($kind, $warehouseId, $quantity, $toWarehouseId, $reason, $by, $workOrderId, $purchaseOrderId): StockMovement {
             $level = $this->lockedLevel($warehouseId);
 
             $change = match ($kind) {
@@ -135,6 +135,7 @@ class StockItem extends Model
                 'warehouse_id' => $warehouseId,
                 'to_warehouse_id' => $kind === 'move' ? $toWarehouseId : null,
                 'work_order_id' => $workOrderId,
+                'purchase_order_id' => $purchaseOrderId,
                 'quantity' => $quantity,
                 'change' => $change,
                 'reason' => $reason,

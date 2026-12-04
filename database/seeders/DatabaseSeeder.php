@@ -479,7 +479,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -498,7 +498,7 @@ class DatabaseSeeder extends Seeder
                 'needed_by' => $neededIn === null ? null : today()->addDays($neededIn),
                 'work_order_id' => $workOrder === null ? null : WorkOrder::where('title', $workOrder)->value('id'),
             ]);
-            $order->replaceLines(array_map(fn (array $line): array => ['description' => $line[0], 'quantity' => $line[1], 'unit_price_cents' => $line[2]], $lines));
+            $order->replaceLines(array_map(fn (array $line): array => ['description' => $line[0], 'stock_item_id' => null, 'quantity' => $line[1], 'unit_price_cents' => $line[2]], $lines));
             $order->notes()->create(['user_id' => $people[$requester]->id, 'change' => 'created it']);
             foreach ($moves as [$move, $by, $note]) {
                 $order->move($move, $people[$by], $note);
@@ -602,6 +602,15 @@ class DatabaseSeeder extends Seeder
                 $item->record('out', $warehouse->id, 5, null, "Work order #{$doorCloser->id}: {$doorCloser->title}", $people['Tom Achebe'], $doorCloser->id);
             }
         }
+
+        // An approved restock of cable ties: the first 5 packs have arrived.
+        $ties = StockItem::where('sku', 'TIE-300')->firstOrFail();
+        $restock = PurchaseOrder::create(['title' => 'Restock: Cable ties, 300 mm', 'supplier_id' => $ties->supplier_id, 'requested_by_id' => $people['Priya Natarajan']->id, 'status' => 'draft', 'needed_by' => today()->addDays(5)]);
+        $restock->replaceLines([['description' => 'Cable ties, 300 mm (TIE-300)', 'stock_item_id' => $ties->id, 'quantity' => 20, 'unit_price_cents' => 350]]);
+        $restock->notes()->create(['user_id' => $people['Priya Natarajan']->id, 'change' => 'created it']);
+        $restock->move('submit', $people['Priya Natarajan']);
+        $restock->move('approve', $people['Alex Morgan']);
+        $restock->receiveGoods([$restock->lines()->value('id') => 5], $main, $people['Helena Brandt']);
     }
 
     /**
@@ -643,7 +652,7 @@ class DatabaseSeeder extends Seeder
         $items = [
             ['FV-0001', 'Generator 2', 'plant', 'in_use', 'Power house', null, 'DG-77120-B', null, -2400, null, 'Service generator 2'],
             ['FV-0012', 'Forklift truck FLT-2', 'vehicles', 'in_use', 'Warehouse B', null, 'TY8FBE-44120', null, -900, 200, 'Inspect forklift chains'],
-            ['FV-0107', 'Cordless drill', 'tools', 'in_use', null, 'Tom Achebe', 'DCD796-5531', 'Nordic Fixings', -335, 30, null],
+            ['FV-0107', 'Cordless drill', 'tools', 'in_store', 'Warehouse B', null, 'DCD796-5531', 'Nordic Fixings', -335, 30, null],
             ['FV-0215', 'Laptop', 'it', 'in_use', null, 'Priya Natarajan', 'PF3K29XQ', 'Brightline IT', -120, 610, null],
             ['FV-0033', 'Pallet truck', 'vehicles', 'in_repair', 'Warehouse B', null, null, null, -1500, null, null],
             ['FV-0009', 'Floor scrubber', 'plant', 'retired', null, null, null, null, -3650, null, null],
@@ -666,6 +675,15 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
         }
+
+        // The drill went out to Helena last month and came back; Tom has had it since Monday and is a day late.
+        $drill = Equipment::where('asset_tag', 'FV-0107')->firstOrFail();
+        $drill->loans()->create([
+            'user_id' => $people['Helena Brandt']->id, 'lent_by_id' => $people['Priya Natarajan']->id, 'purpose' => 'Hanging signs in reception', 'due_back_on' => today()->subDays(30),
+            'returned_at' => today()->subDays(31)->setTime(16, 0), 'returned_to_id' => $people['Priya Natarajan']->id, 'created_at' => today()->subDays(33)->setTime(9, 0),
+        ]);
+        $drill->lendTo($people['Tom Achebe'], $people['Priya Natarajan'], today()->subDay()->toDateString(), 'Fitting shelves in aisle 4')
+            ->forceFill(['created_at' => today()->subDays(4)->setTime(8, 30)])->save();
     }
 
     private function seedMaintenance($people): void

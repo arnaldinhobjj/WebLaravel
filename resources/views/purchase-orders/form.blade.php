@@ -4,7 +4,7 @@
 
 @php
     $lines = old('lines', $order->exists
-        ? $order->lines->map(fn ($line) => ['description' => $line->description, 'quantity' => $line->quantity, 'unit_price' => number_format($line->unit_price_cents / 100, 2, '.', '')])->all()
+        ? $order->lines->map(fn ($line) => ['description' => $line->description, 'stock_item_id' => $line->stock_item_id, 'quantity' => $line->quantity, 'unit_price' => number_format($line->unit_price_cents / 100, 2, '.', '')])->all()
         : ($prefillLines ?? []));
     $lines = array_values($lines);
     $rows = min(\App\Models\PurchaseOrder::MAX_LINES, max(5, count($lines) + 2));
@@ -65,14 +65,28 @@
             @error('lines') <p class="field-error">{{ $message }}</p> @enderror
             <div class="table-scroll">
                 <table class="access-table po-lines">
-                    <thead><tr><th>Item</th><th class="po-qty">Quantity</th><th class="po-price">Price each ({{ config('fortvale.currency') }})</th></tr></thead>
+                    <thead><tr><th>Item</th>@if ($stockItems !== null)<th class="po-stock">Stock item <small>(optional)</small></th>@endif<th class="po-qty">Quantity</th><th class="po-price">Price each ({{ config('fortvale.currency') }})</th></tr></thead>
                     <tbody>
                         @for ($i = 0; $i < $rows; $i++)
                             <tr>
                                 <td>
                                     <input type="text" name="lines[{{ $i }}][description]" maxlength="200" value="{{ $lines[$i]['description'] ?? '' }}" aria-label="Item {{ $i + 1 }}" @if ($i === 0 && ! $order->exists) placeholder="e.g. M12 anchor bolt, box of 50" @endif>
                                     @error("lines.$i.description") <p class="field-error">{{ $message }}</p> @enderror
+                                    @if ($stockItems === null && ! empty($lines[$i]['stock_item_id']))
+                                        <input type="hidden" name="lines[{{ $i }}][stock_item_id]" value="{{ $lines[$i]['stock_item_id'] }}">
+                                    @endif
                                 </td>
+                                @if ($stockItems !== null)
+                                    <td>
+                                        <select name="lines[{{ $i }}][stock_item_id]" aria-label="Stock item {{ $i + 1 }}">
+                                            <option value="">Not stock</option>
+                                            @foreach ($stockItems as $stockItem)
+                                                <option value="{{ $stockItem->id }}" @selected((string) ($lines[$i]['stock_item_id'] ?? '') === (string) $stockItem->id)>{{ $stockItem->name }} ({{ $stockItem->sku }})</option>
+                                            @endforeach
+                                        </select>
+                                        @error("lines.$i.stock_item_id") <p class="field-error">{{ $message }}</p> @enderror
+                                    </td>
+                                @endif
                                 <td>
                                     <input type="number" name="lines[{{ $i }}][quantity]" min="1" max="1000000" value="{{ $lines[$i]['quantity'] ?? '' }}" aria-label="Quantity {{ $i + 1 }}">
                                     @error("lines.$i.quantity") <p class="field-error">{{ $message }}</p> @enderror
@@ -86,7 +100,7 @@
                     </tbody>
                 </table>
             </div>
-            <p class="muted small">Empty rows are ignored. Save to get more rows (up to {{ \App\Models\PurchaseOrder::MAX_LINES }}).</p>
+            <p class="muted small">Lines for a stock item go into a warehouse when they arrive. Empty rows are ignored. Save to get more rows (up to {{ \App\Models\PurchaseOrder::MAX_LINES }}).</p>
 
             <label class="field">
                 <span>Notes for the approver <small>(optional)</small></span>

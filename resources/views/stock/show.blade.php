@@ -61,6 +61,8 @@
                                     <td>
                                         @if ($movement->workOrder && $canSeeWorkOrders)
                                             <a href="{{ route('work-orders.show', $movement->workOrder) }}">{{ $movement->reason }}</a>
+                                        @elseif ($movement->purchaseOrder && $canSeePurchaseOrders)
+                                            <a href="{{ route('purchase-orders.show', $movement->purchaseOrder) }}">{{ $movement->reason }}</a>
                                         @else
                                             {{ $movement->reason ?? '—' }}
                                         @endif

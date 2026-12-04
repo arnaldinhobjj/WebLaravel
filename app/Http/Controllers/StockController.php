@@ -65,8 +65,9 @@ class StockController extends Controller
             'item' => $item->load('supplier'),
             'warehouses' => $warehouses,
             'levels' => $warehouses->mapWithKeys(fn (Warehouse $warehouse): array => [$warehouse->id => (int) ($levels[$warehouse->id] ?? 0)]),
-            'movements' => $item->movements()->with(['warehouse', 'toWarehouse', 'user', 'workOrder:id,title'])->limit(100)->get(),
+            'movements' => $item->movements()->with(['warehouse', 'toWarehouse', 'user', 'workOrder:id,title', 'purchaseOrder:id'])->limit(100)->get(),
             'canSeeWorkOrders' => $me->can('work_orders.view'),
+            'canSeePurchaseOrders' => $me->can('purchase_orders.view'),
             'canAdjust' => $me->can('stock.adjust'),
             'canReorder' => $me->can('purchase_orders.create') && $item->isLow(),
         ]);

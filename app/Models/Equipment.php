@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * A piece of equipment worth keeping track of: where it is, who has it,
@@ -29,7 +32,7 @@ class Equipment extends Model
     public const STATUSES = ['in_use' => 'In use', 'in_store' => 'In store', 'in_repair' => 'In repair', 'retired' => 'Retired'];
 
     /** @var array<string, string> */
-    public const TABS = ['all' => 'All', 'mine' => 'With me', 'in_repair' => 'In repair', 'warranty' => 'Warranty ending', 'retired' => 'Retired'];
+    public const TABS = ['all' => 'All', 'mine' => 'With me', 'on_loan' => 'On loan', 'in_repair' => 'In repair', 'warranty' => 'Warranty ending', 'retired' => 'Retired'];
 
     /** Warranties ending within this many days are listed under "Warranty ending". */
     public const WARRANTY_WARNING_DAYS = 60;
@@ -95,12 +98,78 @@ class Equipment extends Model
     }
 
     /**
+     * Every loan, latest first.
+     *
+     * @return HasMany<EquipmentLoan, $this>
+     */
+    public function loans(): HasMany
+    {
+        return $this->hasMany(EquipmentLoan::class)->orderByDesc('id');
+    }
+
+    /**
+     * The loan it is out on, if any.
+     *
+     * @return HasOne<EquipmentLoan, $this>
+     */
+    public function currentLoan(): HasOne
+    {
+        return $this->hasOne(EquipmentLoan::class)->whereNull('returned_at')->latestOfMany();
+    }
+
+    /**
+     * Whether it can go out on loan: not already out, in repair or retired.
+     */
+    public function canBeLent(): bool
+    {
+        return in_array($this->status, ['in_use', 'in_store'], true) && $this->currentLoan === null;
+    }
+
+    /**
+     * Lends it to someone: they hold it and it is in use until it comes back.
+     *
+     * @throws ValidationException when it is already out, in repair or retired
+     */
+    public function lendTo(User $borrower, User $lender, ?string $dueBackOn, ?string $purpose): EquipmentLoan
+    {
+        return DB::connection($this->getConnectionName())->transaction(function () use ($borrower, $lender, $dueBackOn, $purpose): EquipmentLoan {
+            $this->newQuery()->whereKey($this->id)->lockForUpdate()->first();
+            $this->load('currentLoan.borrower');
+            if (! $this->canBeLent()) {
+                throw ValidationException::withMessages(['user_id' => $this->currentLoan !== null
+                    ? "{$this->name} is out with {$this->currentLoan->borrower->name}. Take it back first."
+                    : "{$this->name} is {$this->statusLabel()}, so it can’t be lent out."]);
+            }
+
+            $loan = $this->loans()->create(['user_id' => $borrower->id, 'lent_by_id' => $lender->id, 'due_back_on' => $dueBackOn, 'purpose' => $purpose]);
+            $this->update(['assigned_to_id' => $borrower->id, 'status' => 'in_use']);
+
+            return $loan;
+        });
+    }
+
+    /**
+     * Takes it back into store, or into repair when it came back broken.
+     */
+    public function takeBack(User $receiver, bool $needsRepair, ?string $note): EquipmentLoan
+    {
+        return DB::connection($this->getConnectionName())->transaction(function () use ($receiver, $needsRepair, $note): EquipmentLoan {
+            $loan = $this->loans()->whereNull('returned_at')->lockForUpdate()->firstOrFail();
+            $loan->update(['returned_at' => now(), 'returned_to_id' => $receiver->id, 'return_note' => $note]);
+            $this->update(['assigned_to_id' => null, 'status' => $needsRepair ? 'in_repair' : 'in_store']);
+
+            return $loan;
+        });
+    }
+
+    /**
      * @param  Builder<Equipment>  $query
      */
     public function scopeInTab(Builder $query, string $tab, User $me): void
     {
         match ($tab) {
             'mine' => $query->where('assigned_to_id', $me->id)->where('status', '!=', 'retired'),
+            'on_loan' => $query->whereHas('currentLoan'),
             'in_repair' => $query->where('status', 'in_repair'),
             'warranty' => $query->where('status', '!=', 'retired')->whereNotNull('warranty_ends_on')
                 ->whereBetween('warranty_ends_on', [today(), today()->addDays(self::WARRANTY_WARNING_DAYS)]),

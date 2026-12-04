@@ -286,6 +286,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/edit', 'edit')->middleware('can:equipment.edit')->name('edit');
             Route::put('/', 'update')->middleware('can:equipment.edit')->name('update');
             Route::delete('/', 'destroy')->middleware('can:equipment.delete')->name('destroy');
+            Route::post('/lend', 'lend')->middleware('can:equipment.lend')->name('lend');
+            Route::post('/take-back', 'takeBack')->middleware('can:equipment.lend')->name('take-back');
         });
     });
 
@@ -456,6 +458,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('/', 'destroy')->middleware('can:purchase_orders.delete')->name('destroy');
             Route::post('/move/{move}', 'move')->whereIn('move', array_keys(PurchaseOrder::MOVES))->name('move');
             Route::post('/notes', 'storeNote')->name('notes.store');
+            Route::post('/receive', 'receive')->name('receive');
         });
     });
 
