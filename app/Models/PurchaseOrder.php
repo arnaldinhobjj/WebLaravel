@@ -49,6 +49,9 @@ class PurchaseOrder extends Model
 
     public const TABS = ['open' => 'Open', 'approve' => 'To approve', 'mine' => 'Mine', 'closed' => 'Closed', 'all' => 'All'];
 
+    /** Amounts such as "12", "12.5" or "1,250.00". */
+    public const PRICE_PATTERN = '/^\d{1,3}(,?\d{3}){0,3}(\.\d{1,2})?$/';
+
     /** The most lines one order can have. */
     public const MAX_LINES = 30;
 
@@ -113,6 +116,16 @@ class PurchaseOrder extends Model
     public function lines(): HasMany
     {
         return $this->hasMany(PurchaseOrderLine::class)->orderBy('position')->orderBy('id');
+    }
+
+    /**
+     * The supplier's invoices for this order.
+     *
+     * @return HasMany<Invoice, $this>
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class)->orderBy('id');
     }
 
     /**

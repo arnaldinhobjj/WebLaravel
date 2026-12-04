@@ -6,10 +6,12 @@ use App\Enums\DashboardVisibility;
 use App\Enums\DashboardWidgetType;
 use App\Enums\WidgetScope;
 use App\Models\AccessCredential;
+use App\Models\Budget;
 use App\Models\Building;
 use App\Models\Dashboard;
 use App\Models\Department;
 use App\Models\Incident;
+use App\Models\Invoice;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Meter;
@@ -120,6 +122,7 @@ class DatabaseSeeder extends Seeder
         $this->seedSuppliers();
         $this->seedPurchaseOrders($people);
         $this->seedShipments($people);
+        $this->seedInvoicesAndBudgets($people);
 
         $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
@@ -463,7 +466,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -522,6 +525,37 @@ class DatabaseSeeder extends Seeder
             'direction' => 'inbound', 'title' => "PO #{$cleaning->id} {$cleaning->title}", 'status' => 'arrived', 'supplier_id' => $cleaning->supplier_id,
             'purchase_order_id' => $cleaning->id, 'packages' => 3, 'expected_on' => today()->subDays(6), 'arrived_at' => today()->subDays(6)->setTime(10, 15),
             'handled_by_id' => $people['Helena Brandt']->id, 'created_by_id' => $people['Helena Brandt']->id,
+        ]);
+    }
+
+    /**
+     * This year's budgets (Facilities is nearly spent, so Tom's radio order
+     * would go over) and invoices: one paid, one that doesn't match its
+     * order, and one overdue without an order.
+     */
+    private function seedInvoicesAndBudgets($people): void
+    {
+        foreach (['Operations' => 25000_00, 'Facilities' => 400_00, 'IT' => 1500_00] as $department => $cents) {
+            Budget::create(['department_id' => Department::where('name', $department)->value('id'), 'year' => (int) today()->format('Y'), 'amount_cents' => $cents]);
+        }
+
+        $order = fn (string $title): PurchaseOrder => PurchaseOrder::where('title', $title)->firstOrFail();
+        $cleaning = $order('Cleaning supplies for Q4');
+        Invoice::create([
+            'supplier_id' => $cleaning->supplier_id, 'purchase_order_id' => $cleaning->id, 'number' => 'CC-20931', 'issued_on' => today()->subDays(20),
+            'due_on' => today()->addDays(10), 'amount_cents' => $cleaning->total_cents, 'status' => 'paid', 'logged_by_id' => $people['Priya Natarajan']->id,
+            'approved_by_id' => $people['Alex Morgan']->id, 'approved_at' => now()->subDays(15), 'paid_on' => today()->subDays(12), 'payment_reference' => 'BACS 88213',
+        ]);
+        $bolts = $order('Anchor bolts for aisle 4');
+        Invoice::create([
+            'supplier_id' => $bolts->supplier_id, 'purchase_order_id' => $bolts->id, 'number' => 'NF-7741', 'issued_on' => today()->subDay(),
+            'due_on' => today()->addDays(29), 'amount_cents' => $bolts->total_cents + 12_50, 'logged_by_id' => $people['Priya Natarajan']->id,
+            'notes' => 'Includes a delivery charge that was not on the order.',
+        ]);
+        Invoice::create([
+            'supplier_id' => Supplier::where('name', 'Brightline IT')->value('id'), 'number' => 'BL-INV-5520', 'issued_on' => today()->subDays(40),
+            'due_on' => today()->subDays(10), 'amount_cents' => 89_00, 'status' => 'approved', 'logged_by_id' => $people['Priya Natarajan']->id,
+            'approved_by_id' => $people['Alex Morgan']->id, 'approved_at' => now()->subDays(30), 'notes' => 'Printer toner, ordered by phone.',
         ]);
     }
 

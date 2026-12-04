@@ -2175,3 +2175,11 @@ a.pill { text-decoration: none; }
 .report-figure-label { color: var(--text-muted); font-size: 14px; }
 .report-figure-value { font-size: 32px; line-height: 1.1; }
 .report-figure a { margin-top: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+
+/* Invoices and budgets */
+.match-problems li { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+.budget-input { width: 130px !important; text-align: right; }
+.budget-bar { display: inline-block; vertical-align: middle; width: 90px; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; margin-right: 6px; }
+.budget-bar > span { display: block; height: 100%; background: var(--success); }
+.budget-bar.is-warning > span { background: var(--warning); }
+.budget-bar.is-over > span { background: var(--danger); }

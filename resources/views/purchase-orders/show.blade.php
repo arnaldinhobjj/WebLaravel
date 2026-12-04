@@ -22,6 +22,11 @@
             <p class="page-sub">{{ $order->supplier->name }} · @include('purchase-orders._status') · {{ \App\Models\PurchaseOrder::money($order->total_cents) }}</p>
         </div>
         <div class="page-head-actions">
+            @if (in_array($order->status, ['approved', 'received'], true))
+                @can('invoices.create')
+                    <a href="{{ route('invoices.create', ['purchase_order' => $order->id]) }}" class="btn"><x-icon name="receipt" :size="16" /> Log invoice</a>
+                @endcan
+            @endif
             @if ($order->status === 'approved')
                 @can('shipments.create')
                     <a href="{{ route('shipments.create', ['purchase_order' => $order->id]) }}" class="btn"><x-icon name="truck" :size="16" /> Expected delivery</a>
@@ -35,6 +40,17 @@
 
     @if ($order->status === 'submitted' && $order->isRequestedBy($me) && $me->can('purchase_orders.approve'))
         <p class="notice">You asked for this order, so someone else has to approve it.</p>
+    @endif
+
+    @if ($budgetCheck !== null)
+        <p @class(['notice', 'notice-warning' => $budgetCheck['left_after'] < 0])>
+            {{ $budgetCheck['department'] }} budget {{ $budgetCheck['year'] }}: {{ \App\Models\PurchaseOrder::money($budgetCheck['used']) }} of {{ \App\Models\PurchaseOrder::money($budgetCheck['budget']) }} used.
+            @if ($budgetCheck['left_after'] < 0)
+                <strong>Approving this order goes {{ \App\Models\PurchaseOrder::money(-$budgetCheck['left_after']) }} over budget.</strong>
+            @else
+                {{ \App\Models\PurchaseOrder::money($budgetCheck['left_after']) }} left after this order.
+            @endif
+        </p>
     @endif
 
     <div class="ticket-layout">
@@ -130,6 +146,11 @@
                     @if ($order->workOrder)
                         <dt>Work order</dt><dd>@can('work_orders.view')<a href="{{ route('work-orders.show', $order->workOrder) }}">#{{ $order->workOrder->id }} {{ $order->workOrder->title }}</a>@else #{{ $order->workOrder->id }} @endcan</dd>
                     @endif
+                    @can('invoices.view')
+                        @foreach ($order->invoices as $invoice)
+                            <dt>{{ $loop->first ? 'Invoices' : '' }}</dt><dd><a href="{{ route('invoices.show', $invoice) }}">{{ $invoice->number }}</a> @include('invoices._status')</dd>
+                        @endforeach
+                    @endcan
                     @can('shipments.view')
                         @foreach ($order->shipments as $shipment)
                             <dt>{{ $loop->first ? 'Shipments' : '' }}</dt><dd><a href="{{ route('shipments.index', ['tab' => 'all', 'q' => '#'.$shipment->id]) }}">#{{ $shipment->id }}</a> @include('shipments._status')</dd>

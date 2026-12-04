@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Budget;
 use App\Models\EmailTemplate;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
@@ -27,9 +28,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class PurchaseOrderController extends Controller
 {
     public const PER_PAGE = 25;
-
-    /** Prices such as "12", "12.5" or "1,250.00". */
-    private const PRICE_PATTERN = '/^\d{1,3}(,?\d{3}){0,3}(\.\d{1,2})?$/';
 
     public function index(Request $request): View
     {
@@ -82,7 +80,8 @@ class PurchaseOrderController extends Controller
         $me = CurrentUser::get();
 
         return view('purchase-orders.show', [
-            'order' => $order->load(['supplier', 'requester', 'decider', 'workOrder', 'lines', 'notes.user', 'shipments']),
+            'order' => $order->load(['supplier', 'requester', 'decider', 'workOrder', 'lines', 'notes.user', 'shipments', 'invoices']),
+            'budgetCheck' => $order->status === 'submitted' && ($me->can('purchase_orders.approve') || $me->can('budgets.view')) ? Budget::checkFor($order) : null,
             'me' => $me,
             'moves' => array_values(array_filter(array_keys(PurchaseOrder::MOVES), fn (string $move): bool => $order->allows($move, $me))),
             'canChange' => $order->canBeChangedBy($me),
@@ -230,7 +229,7 @@ class PurchaseOrderController extends Controller
             'lines' => ['required', 'array', 'max:'.PurchaseOrder::MAX_LINES],
             'lines.*.description' => ['nullable', 'string', 'max:200'],
             'lines.*.quantity' => ['nullable', 'required_with:lines.*.description', 'integer', 'min:1', 'max:1000000'],
-            'lines.*.unit_price' => ['nullable', 'required_with:lines.*.description', 'string', 'max:20', 'regex:'.self::PRICE_PATTERN],
+            'lines.*.unit_price' => ['nullable', 'required_with:lines.*.description', 'string', 'max:20', 'regex:'.PurchaseOrder::PRICE_PATTERN],
         ], [
             'lines.*.quantity.required_with' => 'How many?',
             'lines.*.unit_price.required_with' => 'What does one cost?',

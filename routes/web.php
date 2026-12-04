@@ -8,6 +8,7 @@ use App\Http\Controllers\AiController;
 use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
 use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\ComplianceReportController;
@@ -24,6 +25,7 @@ use App\Http\Controllers\FileController;
 use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
+use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
@@ -50,6 +52,7 @@ use App\Http\Controllers\VisitorController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Middleware\EnsureCurrentUser;
 use App\Models\Folder;
+use App\Models\Invoice;
 use App\Models\Material;
 use App\Models\PurchaseOrder;
 use App\Support\Attachables;
@@ -354,6 +357,27 @@ Route::middleware('auth')->group(function () {
             Route::patch('/status', 'updateStatus')->middleware('can:shipments.edit')->name('status');
             Route::delete('/', 'destroy')->middleware('can:shipments.delete')->name('destroy');
         });
+    });
+
+    // Invoices: matched to purchase orders, approved by someone other than whoever logged them, then paid.
+    Route::prefix('invoices')->name('invoices.')->middleware('can:invoices.view')->controller(InvoiceController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/export', 'export')->name('export');
+        Route::get('/create', 'create')->middleware('can:invoices.create')->name('create');
+        Route::post('/', 'store')->middleware('can:invoices.create')->name('store');
+        Route::prefix('{invoice}')->whereNumber('invoice')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:invoices.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:invoices.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:invoices.delete')->name('destroy');
+            Route::post('/move/{move}', 'move')->whereIn('move', array_keys(Invoice::MOVES))->name('move');
+        });
+    });
+
+    // Budgets: each department's yearly budget against its approved purchase orders.
+    Route::prefix('budgets')->name('budgets.')->middleware('can:budgets.view')->controller(BudgetController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::put('/', 'update')->middleware('can:budgets.edit')->name('update');
     });
 
     // Purchase orders: priced lines, approved by someone other than the requester, then received.

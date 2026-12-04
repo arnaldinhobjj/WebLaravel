@@ -46,6 +46,12 @@ class PagePermissions
         'teams' => ['label' => 'Teams', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'buildings' => ['label' => 'Buildings', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'utilities' => ['label' => 'Utilities', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'invoices' => [
+            'label' => 'Invoices',
+            'abilities' => ['view', 'create', 'edit', 'delete'],
+            'extras' => ['approve' => 'Approve invoices for payment'],
+        ],
+        'budgets' => ['label' => 'Budgets', 'abilities' => ['view', 'edit']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'suppliers' => ['label' => 'Suppliers', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'purchase_orders' => [
