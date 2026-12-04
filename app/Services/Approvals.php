@@ -3,13 +3,14 @@
 namespace App\Services;
 
 use App\Models\Invoice;
+use App\Models\LeaveRequest;
 use App\Models\PurchaseOrder;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * What is waiting for someone's decision: purchase orders they may approve
- * and invoices they may approve for payment. Never their own.
+ * What is waiting for someone's decision: purchase orders they may approve,
+ * invoices they may approve for payment and other people's leave. Never their own.
  */
 class Approvals
 {
@@ -18,7 +19,7 @@ class Approvals
      */
     public static function appliesTo(User $person): bool
     {
-        return $person->hasPermission('purchase_orders.approve') || $person->hasPermission('invoices.approve');
+        return $person->hasPermission('purchase_orders.approve') || $person->hasPermission('invoices.approve') || $person->hasPermission('leave.approve');
     }
 
     /**
@@ -52,10 +53,20 @@ class Approvals
     }
 
     /**
+     * Other people's leave waiting for a decision, or null when the person doesn't approve leave.
+     *
+     * @return Builder<LeaveRequest>|null
+     */
+    public static function leave(User $person): ?Builder
+    {
+        return $person->hasPermission('leave.approve') ? LeaveRequest::awaiting($person) : null;
+    }
+
+    /**
      * How many things wait for the person, for the sidebar badge.
      */
     public static function count(User $person): int
     {
-        return (int) self::purchaseOrders($person)?->count() + (int) self::invoices($person)?->count();
+        return (int) self::purchaseOrders($person)?->count() + (int) self::invoices($person)?->count() + (int) self::leave($person)?->count();
     }
 }

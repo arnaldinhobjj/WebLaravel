@@ -2202,3 +2202,23 @@ a.pill { text-decoration: none; }
 /* Contracts on the calendar. */
 .cal-contract { border-left-color: #6b4fbb; }
 .cal-legend.cal-contract::before { background: #6b4fbb; }
+.cal-leave { border-left-color: #c2417a; }
+.cal-legend.cal-leave::before { background: #c2417a; }
+.cal-room { border-left-color: #5a67d8; }
+.cal-legend.cal-room::before { background: #5a67d8; }
+
+/* Leave decisions */
+.leave-decision { margin-bottom: 12px; }
+.leave-decision-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.leave-decision-head p { margin: 6px 0 0; }
+.leave-decision .notice { margin: 10px 0 0; }
+.leave-decision-form { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.leave-decision-form input { flex: 1 1 220px; }
+.tabs + .leave-decision, .tabs + .card, .tabs + .empty-state { margin-top: 16px; }
+
+/* Room bookings */
+.room-day td:first-child { width: 240px; }
+.room-booking { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding: 4px 8px; margin: 2px 0; border-left: 3px solid var(--border); border-radius: 4px; }
+.room-booking.is-mine { border-left-color: var(--accent); background: var(--accent-soft, rgba(36, 86, 214, 0.08)); }
+.room-booking.is-past { opacity: 0.6; }
+.room-booking form { margin-left: auto; }

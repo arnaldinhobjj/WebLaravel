@@ -30,6 +30,7 @@ use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
@@ -37,6 +38,7 @@ use App\Http\Controllers\MaterialFileController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\RoomController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\SavedTicketViewController;
 use App\Http\Controllers\SettingsController;
@@ -277,6 +279,26 @@ Route::middleware('auth')->group(function () {
     });
 
     // Equipment: the register of what Fort Vale owns, with its repairs and maintenance.
+    Route::prefix('leave')->name('leave.')->middleware('can:leave.view')->controller(LeaveController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::post('/{leave}/decide', 'decide')->whereNumber('leave')->name('decide');
+        Route::post('/{leave}/cancel', 'cancel')->whereNumber('leave')->name('cancel');
+    });
+
+    Route::prefix('rooms')->name('rooms.')->middleware('can:rooms.view')->controller(RoomController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/book', 'book')->middleware('can:rooms.book')->name('book');
+        Route::post('/bookings', 'storeBooking')->middleware('can:rooms.book')->name('bookings.store');
+        Route::delete('/bookings/{booking}', 'destroyBooking')->whereNumber('booking')->name('bookings.destroy');
+        Route::get('/create', 'create')->middleware('can:rooms.create')->name('create');
+        Route::post('/', 'store')->middleware('can:rooms.create')->name('store');
+        Route::get('/{room}/edit', 'edit')->whereNumber('room')->middleware('can:rooms.edit')->name('edit');
+        Route::put('/{room}', 'update')->whereNumber('room')->middleware('can:rooms.edit')->name('update');
+        Route::delete('/{room}', 'destroy')->whereNumber('room')->middleware('can:rooms.delete')->name('destroy');
+    });
+
     Route::prefix('equipment')->name('equipment.')->middleware('can:equipment.view')->controller(EquipmentController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/create', 'create')->middleware('can:equipment.create')->name('create');

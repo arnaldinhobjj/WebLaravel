@@ -14,12 +14,14 @@ use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\Incident;
 use App\Models\Invoice;
+use App\Models\LeaveRequest;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Meter;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
 use App\Models\PurchaseOrder;
+use App\Models\Room;
 use App\Models\Shift;
 use App\Models\Shipment;
 use App\Models\StockItem;
@@ -130,6 +132,8 @@ class DatabaseSeeder extends Seeder
         $this->seedStock($people);
         $this->seedContracts($people);
         $this->seedEquipment($people);
+        $this->seedLeave($people);
+        $this->seedRooms($people);
 
         $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
@@ -684,6 +688,58 @@ class DatabaseSeeder extends Seeder
         ]);
         $drill->lendTo($people['Tom Achebe'], $people['Priya Natarajan'], today()->subDay()->toDateString(), 'Fitting shelves in aisle 4')
             ->forceFill(['created_at' => today()->subDays(4)->setTime(8, 30)])->save();
+    }
+
+    /**
+     * Leave: Tom waits for a decision on next week (over two of his shifts),
+     * Helena is away later this month, and Sam's request was declined.
+     */
+    private function seedLeave($people): void
+    {
+        $nextMonday = today()->next('Monday');
+        $requests = [
+            ['Tom Achebe', 'annual', $nextMonday, $nextMonday->copy()->addDays(2), 'Moving house', 'pending', null, null],
+            ['Helena Brandt', 'annual', $nextMonday->copy()->addWeeks(2), $nextMonday->copy()->addWeeks(2)->addDays(4), null, 'approved', 'Alex Morgan', null],
+            ['Sam Okafor', 'annual', $nextMonday->copy()->addWeek(), $nextMonday->copy()->addWeek()->addDays(4), 'Ski trip', 'declined', 'Alex Morgan', 'The server move is that week. Could you take the week after?'],
+            ['Priya Natarajan', 'sick', today()->subDays(10), today()->subDays(9), null, 'approved', 'Alex Morgan', null],
+        ];
+
+        foreach ($requests as [$who, $type, $from, $to, $reason, $status, $decidedBy, $note]) {
+            LeaveRequest::create([
+                'user_id' => $people[$who]->id, 'type' => $type, 'starts_on' => $from, 'ends_on' => $to, 'days' => LeaveRequest::workingDays($from, $to),
+                'reason' => $reason, 'status' => $status, 'decided_by_id' => $decidedBy === null ? null : $people[$decidedBy]->id,
+                'decided_at' => $decidedBy === null ? null : now()->subDay(), 'decision_note' => $note,
+            ]);
+        }
+    }
+
+    /**
+     * Three rooms, with Alex's safety meeting today, Helena's induction
+     * tomorrow morning and a weekly toolbox talk.
+     */
+    private function seedRooms($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        $rooms = [
+            'Board room' => Room::create(['name' => 'Board room', 'building_id' => $building('Building C'), 'capacity' => 12, 'features' => 'Screen, video calls']),
+            'Training room' => Room::create(['name' => 'Training room', 'building_id' => $building('Building C'), 'capacity' => 24, 'features' => 'Projector, whiteboard']),
+            'Gatehouse office' => Room::create(['name' => 'Gatehouse office', 'capacity' => 4]),
+        ];
+
+        // [room, booked by, title, day from today, from, to]
+        $bookings = [
+            ['Board room', 'Alex Morgan', 'Weekly safety meeting', 0, '14:00', '15:00'],
+            ['Board room', 'Priya Natarajan', 'Supplier review: Nordic Fixings', 0, '15:30', '16:30'],
+            ['Training room', 'Helena Brandt', 'New starter induction', 1, '09:00', '12:30'],
+            ['Training room', 'Tom Achebe', 'Toolbox talk: working at height', 3, '07:30', '08:00'],
+            ['Gatehouse office', 'Derek Lamar', 'Contractor sign-in briefing', 1, '08:00', '08:30'],
+        ];
+        foreach ($bookings as [$room, $who, $title, $inDays, $from, $to]) {
+            $rooms[$room]->bookings()->create([
+                'user_id' => $people[$who]->id, 'title' => $title,
+                'starts_at' => today()->addDays($inDays)->setTimeFromTimeString($from), 'ends_at' => today()->addDays($inDays)->setTimeFromTimeString($to),
+            ]);
+        }
     }
 
     private function seedMaintenance($people): void
