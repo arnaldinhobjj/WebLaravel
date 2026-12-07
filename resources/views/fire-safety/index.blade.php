@@ -6,7 +6,7 @@
     <div class="page-head">
         <div>
             <h2 class="section-title">Fire safety</h2>
-            <p class="page-sub">The weekly fire alarm test, using a different call point each time, and fire drills.</p>
+            <p class="page-sub">The weekly fire alarm test, using a different call point each time, fire drills and the extinguisher register.</p>
         </div>
     </div>
 
@@ -32,6 +32,17 @@
                 <strong>Next due by {{ $nextDrillDue->format('j M Y') }}</strong>
             @endif
             @if ($drills->isNotEmpty()) <small class="muted">Last: {{ $drills->first()->held_at->format('j M Y') }}, out in {{ $drills->first()->evacuationTime() }}</small> @endif
+        </div>
+        <div @class(['card', 'stat-card', 'is-bad' => $extinguishersDue > 0])>
+            <span class="muted">Extinguishers, serviced yearly</span>
+            @if ($extinguishers->isEmpty())
+                <strong>None on the register</strong>
+            @elseif ($extinguishersDue > 0)
+                <strong>{{ $extinguishersDue }} overdue a service</strong>
+            @else
+                <strong>All {{ $extinguishers->count() }} in date</strong>
+            @endif
+            <a href="#extinguishers" class="muted small">See the register</a>
         </div>
     </div>
 
@@ -65,6 +76,47 @@
                                                 <button type="submit" class="link-btn danger small">Remove</button>
                                             </form>
                                         </td>
+                                    @endcan
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+
+            <h3 class="sub-title" id="extinguishers">Extinguishers</h3>
+            @if ($extinguishers->isEmpty())
+                <p class="muted">No extinguishers on the register yet.</p>
+            @else
+                <div class="card table-scroll">
+                    <table class="access-table">
+                        <thead><tr><th>Extinguisher</th><th>Where</th><th>Service due</th>@can('fire_safety.edit')<th></th>@endcan</tr></thead>
+                        <tbody>
+                            @foreach ($extinguishers as $extinguisher)
+                                @php $state = $extinguisher->serviceState(); @endphp
+                                <tr>
+                                    <td class="nowrap"><strong>{{ $extinguisher->code }}</strong><br><small class="muted">{{ $extinguisher->typeName() }}</small></td>
+                                    <td class="wide-cell">{{ collect([$extinguisher->building?->name, $extinguisher->location])->filter()->implode(' · ') }}</td>
+                                    <td class="nowrap">
+                                        @if ($extinguisher->last_serviced_on === null)
+                                            <span class="pill pill-fail">Never serviced</span>
+                                        @else
+                                            {{ $extinguisher->serviceDueOn()->format('j M Y') }}
+                                            @if ($state === 'overdue') <span class="pill pill-fail">Overdue</span> @elseif ($state === 'soon') <span class="pill status-waiting">Due</span> @endif
+                                        @endif
+                                    </td>
+                                    @can('fire_safety.edit')
+                                        <td class="nowrap"><div class="row-actions">
+                                            <form method="POST" action="{{ route('fire-safety.extinguishers.serviced', $extinguisher) }}">
+                                                @csrf
+                                                <button type="submit" class="link-btn small" title="Mark as serviced today">Serviced</button>
+                                            </form>
+                                            <form method="POST" action="{{ route('fire-safety.extinguishers.destroy', $extinguisher) }}" data-confirm="Remove extinguisher {{ $extinguisher->code }} from the register?">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="link-btn danger small">Remove</button>
+                                            </form>
+                                        </div></td>
                                     @endcan
                                 </tr>
                             @endforeach
@@ -190,12 +242,12 @@
                     <h3 class="sub-title">Add a call point</h3>
                     <label class="field">
                         <span>Number</span>
-                        <input type="text" name="code" maxlength="20" required value="{{ old('code') }}" placeholder="e.g. CP-07" @error('code') aria-invalid="true" @enderror>
+                        <input type="text" name="code" maxlength="20" required value="{{ $errors->extinguisher->any() ? '' : old('code') }}" placeholder="e.g. CP-07" @error('code') aria-invalid="true" @enderror>
                         @error('code') <p class="field-error">{{ $message }}</p> @enderror
                     </label>
                     <label class="field">
                         <span>Where</span>
-                        <input type="text" name="location" maxlength="160" required value="{{ old('location') }}" placeholder="e.g. Loading bay 2, by the roller door">
+                        <input type="text" name="location" maxlength="160" required value="{{ $errors->extinguisher->any() ? '' : old('location') }}" placeholder="e.g. Loading bay 2, by the roller door">
                     </label>
                     <label class="field">
                         <span>Building</span>
@@ -207,6 +259,43 @@
                         </select>
                     </label>
                     <button type="submit" class="btn">Add call point</button>
+                </form>
+
+                <form method="POST" action="{{ route('fire-safety.extinguishers.store') }}" class="card">
+                    @csrf
+                    <h3 class="sub-title">Add an extinguisher</h3>
+                    <label class="field">
+                        <span>Number</span>
+                        <input type="text" name="code" maxlength="20" required value="{{ $errors->extinguisher->any() ? old('code') : '' }}" placeholder="e.g. FE-12" @error('code', 'extinguisher') aria-invalid="true" @enderror>
+                        @error('code', 'extinguisher') <p class="field-error">{{ $message }}</p> @enderror
+                    </label>
+                    <label class="field">
+                        <span>Type</span>
+                        <select name="type" required>
+                            @foreach (\App\Models\FireExtinguisher::TYPES as $value => $name)
+                                <option value="{{ $value }}" @selected(old('type') === $value)>{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>Where</span>
+                        <input type="text" name="location" maxlength="160" required value="{{ $errors->extinguisher->any() ? old('location') : '' }}" placeholder="e.g. Kitchen, by the back door">
+                    </label>
+                    <label class="field">
+                        <span>Building</span>
+                        <select name="building_id">
+                            <option value="">Not in a building</option>
+                            @foreach ($buildings as $building)
+                                <option value="{{ $building->id }}">{{ $building->name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>Last serviced</span>
+                        <input type="date" name="last_serviced_on" value="{{ old('last_serviced_on') }}" max="{{ today()->toDateString() }}" @error('last_serviced_on', 'extinguisher') aria-invalid="true" @enderror>
+                        @error('last_serviced_on', 'extinguisher') <p class="field-error">{{ $message }}</p> @enderror
+                    </label>
+                    <button type="submit" class="btn">Add extinguisher</button>
                 </form>
             </aside>
         @endcan

@@ -75,6 +75,7 @@ use App\Http\Controllers\TicketDuplicateController;
 use App\Http\Controllers\TicketFollowController;
 use App\Http\Controllers\TicketTimeEntryController;
 use App\Http\Controllers\TrainingController;
+use App\Http\Controllers\TrainingGapsController;
 use App\Http\Controllers\UtilityController;
 use App\Http\Controllers\VehicleCheckController;
 use App\Http\Controllers\VehicleController;
@@ -397,13 +398,16 @@ Route::middleware('auth')->group(function () {
     // The search box: people, keys, parking, permits to work, fleet and policies.
     Route::get('/find', FindController::class)->middleware('throttle:120,1')->name('find');
 
-    // Fire safety: weekly alarm tests by call point, and fire drills.
+    // Fire safety: weekly alarm tests by call point, fire drills and extinguishers.
     Route::prefix('fire-safety')->name('fire-safety.')->middleware('can:fire_safety.view')->controller(FireSafetyController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/tests', 'storeTest')->middleware('can:fire_safety.edit')->name('tests.store');
         Route::post('/drills', 'storeDrill')->middleware('can:fire_safety.edit')->name('drills.store');
         Route::post('/call-points', 'storeCallPoint')->middleware('can:fire_safety.edit')->name('call-points.store');
         Route::delete('/call-points/{callPoint}', 'destroyCallPoint')->whereNumber('callPoint')->middleware('can:fire_safety.edit')->name('call-points.destroy');
+        Route::post('/extinguishers', 'storeExtinguisher')->middleware('can:fire_safety.edit')->name('extinguishers.store');
+        Route::post('/extinguishers/{extinguisher}/serviced', 'serviceExtinguisher')->whereNumber('extinguisher')->middleware('can:fire_safety.edit')->name('extinguishers.serviced');
+        Route::delete('/extinguishers/{extinguisher}', 'destroyExtinguisher')->whereNumber('extinguisher')->middleware('can:fire_safety.edit')->name('extinguishers.destroy');
     });
 
     // Waste: collections by stream, monthly totals and the recycling rate.
@@ -552,6 +556,12 @@ Route::middleware('auth')->group(function () {
     Route::prefix('reports')->name('reports.')->middleware('can:reports.compliance')->controller(ComplianceReportController::class)->group(function () {
         Route::get('/compliance', 'index')->name('compliance');
         Route::get('/compliance/export', 'export')->name('compliance.export');
+    });
+
+    // Reports: who is missing training their teams require.
+    Route::prefix('reports')->name('reports.')->middleware('can:training.view')->controller(TrainingGapsController::class)->group(function () {
+        Route::get('/training-gaps', 'index')->name('training-gaps');
+        Route::get('/training-gaps/export', 'export')->name('training-gaps.export');
     });
 
     // Reports: equipment by category and building, at cost and at book value.

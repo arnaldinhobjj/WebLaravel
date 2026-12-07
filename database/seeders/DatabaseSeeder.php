@@ -18,6 +18,7 @@ use App\Models\ExpenseClaim;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireDrill;
+use App\Models\FireExtinguisher;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidTreatment;
 use App\Models\Incident;
@@ -1075,6 +1076,18 @@ class DatabaseSeeder extends Seeder
             'notes' => 'The power house could not hear the sounder over the compressor.', 'user_id' => $people['Tom Achebe']->id]);
         FireDrill::create(['held_at' => today()->subMonths(2)->setTime(14, 15), 'evacuation_seconds' => 158, 'people_count' => 81,
             'notes' => 'Better. Visitors were slow to leave the meeting rooms.', 'user_id' => $people['Tom Achebe']->id]);
+
+        foreach ([
+            ['FE-01', 'water', 'Main entrance, by reception', 'Building C', 5],
+            ['FE-02', 'co2', 'Server room door', 'Building C', 5],
+            ['FE-03', 'wet_chemical', 'Canteen kitchen', 'Building C', 11],
+            ['FE-04', 'foam', 'Roller door, bay 1', 'Warehouse B', 13],
+            ['FE-05', 'powder', 'By the compressor', 'Power house', 2],
+            ['FE-06', 'co2', 'Gatehouse desk', 'Gatehouse', null],
+        ] as [$code, $type, $location, $buildingName, $monthsAgo]) {
+            FireExtinguisher::create(['code' => $code, 'type' => $type, 'location' => $location, 'building_id' => $building($buildingName),
+                'last_serviced_on' => $monthsAgo === null ? null : today()->subMonths($monthsAgo)->subDays(4)]);
+        }
     }
 
     /**

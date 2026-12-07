@@ -21,6 +21,10 @@ class Exports
         ['label' => 'Purchase orders', 'description' => 'Each order with its supplier, total, status and who decided.', 'route' => 'purchase-orders.export', 'params' => [], 'page' => 'purchase-orders.index', 'can' => 'purchase_orders.view'],
         ['label' => 'Invoices', 'description' => 'Each invoice with its order, due date, approval and payment.', 'route' => 'invoices.export', 'params' => [], 'page' => 'invoices.index', 'can' => 'invoices.view'],
         ['label' => 'Asset report', 'description' => 'Each piece of equipment with its cost, age and value on the books today.', 'route' => 'reports.assets.export', 'params' => [], 'page' => 'reports.assets', 'can' => 'reports.assets'],
+        ['label' => 'Training gaps', 'description' => 'Each person missing, or about to lose, training a team of theirs requires.', 'route' => 'reports.training-gaps.export', 'params' => [], 'page' => 'reports.training-gaps', 'can' => 'training.view'],
+        ['label' => 'Waste', 'description' => 'This year’s collections with stream, weight, contractor and transfer note.', 'route' => 'waste.export', 'params' => [], 'page' => 'waste.index', 'can' => 'waste.view'],
+        ['label' => 'Overtime', 'description' => 'This month’s approved hours per person by rate, for payroll.', 'route' => 'overtime.totals.export', 'params' => [], 'page' => 'overtime.totals', 'can' => 'overtime.approve'],
+        ['label' => 'Expenses', 'description' => 'This month’s approved expense claims, one per line, for payroll.', 'route' => 'expenses.totals.export', 'params' => [], 'page' => 'expenses.totals', 'can' => 'expenses.approve'],
         ['label' => 'Compliance report', 'description' => 'This month’s figures and the twelve-month trend.', 'route' => 'reports.compliance.export', 'params' => [], 'page' => 'reports.compliance', 'can' => 'reports.compliance'],
     ];
 
