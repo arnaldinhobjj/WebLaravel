@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\EmailTemplate;
+use App\Models\ExpenseClaim;
 use App\Models\Material;
 use App\Models\StoredFile;
 use App\Models\Ticket;
@@ -29,6 +30,7 @@ class Attachables
         'email_template' => 'Email template',
         'shared_action' => 'Shared action',
         'material' => 'Material',
+        'expense' => 'Expense claim',
     ];
 
     /**
@@ -42,6 +44,7 @@ class Attachables
             'email_template' => ctype_digit($id) ? EmailTemplate::find((int) $id) : null,
             'shared_action' => app(WorkflowRepository::class)->sharedFilePath($id) !== null ? $id : null,
             'material' => ctype_digit($id) ? Material::find((int) $id) : null,
+            'expense' => ctype_digit($id) ? ExpenseClaim::find((int) $id) : null,
             default => null,
         };
     }
@@ -56,6 +59,7 @@ class Attachables
             'email_template' => $person->can('email_templates.view'),
             'shared_action' => $person->can('shared_actions.view'),
             'material' => $person->can('materials.view'),
+            'expense' => $record->isVisibleTo($person),
         };
     }
 
@@ -70,6 +74,7 @@ class Attachables
             'email_template' => $person->can('email_templates.edit'),
             'shared_action' => $person->can('shared_actions.edit'),
             'material' => $person->can('materials.edit'),
+            'expense' => self::find($type, $id)->canBeCancelledBy($person),
             default => false,
         };
     }
@@ -84,6 +89,11 @@ class Attachables
 
         if (! self::canView($person, $type, $id)) {
             return false;
+        }
+
+        // A decided expense keeps its receipts.
+        if ($type === 'expense') {
+            return self::find($type, $id)->canBeCancelledBy($person);
         }
 
         return $file->created_by === $person->id || match ($type) {
@@ -106,6 +116,7 @@ class Attachables
             'email_template' => route('email-templates.edit', (int) $id),
             'shared_action' => route('actions.shared.show', $id),
             'material' => route('materials.show', (int) $id),
+            'expense' => route('expenses.show', (int) $id),
             default => route('dashboard'),
         };
     }

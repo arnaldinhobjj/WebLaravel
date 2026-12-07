@@ -28,6 +28,7 @@ use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailSettingsController;
 use App\Http\Controllers\EmailTemplateController;
 use App\Http\Controllers\EquipmentController;
+use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FileSettingsController;
@@ -40,6 +41,7 @@ use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\LostItemController;
+use App\Http\Controllers\MailroomController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
@@ -687,6 +689,26 @@ Route::middleware('auth')->group(function () {
         Route::get('/{policy}/edit', 'edit')->whereNumber('policy')->middleware('can:policies.edit')->name('edit');
         Route::put('/{policy}', 'update')->whereNumber('policy')->middleware('can:policies.edit')->name('update');
         Route::delete('/{policy}', 'destroy')->whereNumber('policy')->middleware('can:policies.delete')->name('destroy');
+    });
+
+    // Mailroom: deliveries for people, and who collected them. Anyone sees their own post.
+    Route::get('/mailroom/mine', [MailroomController::class, 'mine'])->name('mailroom.mine');
+    Route::prefix('mailroom')->name('mailroom.')->middleware('can:mailroom.view')->controller(MailroomController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:mailroom.create')->name('store');
+        Route::post('/{parcel}/collect', 'collect')->whereNumber('parcel')->middleware('can:mailroom.edit')->name('collect');
+        Route::delete('/{parcel}', 'destroy')->whereNumber('parcel')->middleware('can:mailroom.edit')->name('destroy');
+    });
+
+    // Expenses: claims with receipts, decisions in the Approvals inbox, and monthly totals.
+    Route::prefix('expenses')->name('expenses.')->middleware('can:expenses.view')->controller(ExpenseController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:expenses.create')->name('store');
+        Route::get('/totals', 'totals')->middleware('can:expenses.approve')->name('totals');
+        Route::get('/totals/export', 'exportTotals')->middleware('can:expenses.approve')->name('totals.export');
+        Route::get('/{claim}', 'show')->whereNumber('claim')->name('show');
+        Route::post('/{claim}/cancel', 'cancel')->whereNumber('claim')->name('cancel');
+        Route::post('/{claim}/decide', 'decide')->whereNumber('claim')->middleware('can:expenses.approve')->name('decide');
     });
 
     // Overtime: claims, decisions in the Approvals inbox, and monthly totals.

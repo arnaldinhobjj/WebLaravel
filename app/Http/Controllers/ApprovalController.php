@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Budget;
+use App\Models\ExpenseClaim;
 use App\Models\PurchaseOrder;
 use App\Services\Approvals;
 use App\Support\CurrentUser;
@@ -19,6 +20,7 @@ class ApprovalController extends Controller
     {
         $me = CurrentUser::get();
         $orders = Approvals::purchaseOrders($me)?->with(['supplier', 'requester'])->orderBy('submitted_at')->orderBy('id')->limit(self::LIMIT)->get();
+        $expenses = Approvals::expenses($me)?->with('user')->orderBy('spent_on')->orderBy('id')->limit(self::LIMIT)->get();
         $invoices = Approvals::invoices($me)?->with(['supplier', 'purchaseOrder', 'loggedBy'])->orderBy('due_on')->orderBy('id')->limit(self::LIMIT)->get();
 
         return view('approvals.index', [
@@ -28,6 +30,8 @@ class ApprovalController extends Controller
             'leave' => Approvals::leave($me)?->with('user')->orderBy('starts_on')->orderBy('id')->limit(self::LIMIT)->get(),
             'permits' => Approvals::permits($me)?->with(['requester', 'building'])->orderBy('starts_at')->orderBy('id')->limit(self::LIMIT)->get(),
             'overtime' => Approvals::overtime($me)?->with('user')->orderBy('worked_on')->orderBy('id')->limit(self::LIMIT)->get(),
+            'expenses' => $expenses,
+            'receiptCounts' => ExpenseClaim::receiptCounts($expenses ?? []),
         ]);
     }
 }

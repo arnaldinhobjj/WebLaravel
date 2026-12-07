@@ -14,6 +14,7 @@ use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
 use App\Models\Department;
 use App\Models\Equipment;
+use App\Models\ExpenseClaim;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireDrill;
@@ -27,6 +28,7 @@ use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Meter;
 use App\Models\OvertimeClaim;
+use App\Models\Parcel;
 use App\Models\ParkingPermit;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
@@ -170,6 +172,8 @@ class DatabaseSeeder extends Seeder
         $this->seedPpe($people);
         $this->seedPolicies($people);
         $this->seedOvertime($people);
+        $this->seedExpenses($people);
+        $this->seedParcels($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1217,6 +1221,59 @@ class DatabaseSeeder extends Seeder
                 'user_id' => $people[$person]->id, 'worked_on' => today()->subDays($daysAgo), 'hours' => $hours, 'rate' => $rate, 'reason' => $reason, 'status' => $status,
                 'decided_by_id' => $status === 'pending' ? null : $alex->id, 'decided_at' => $status === 'pending' ? null : today()->subDays($daysAgo - 1)->setTime(9, 0),
                 'decision_note' => $status === 'rejected' ? 'Office hours work; take the time back instead.' : null,
+            ]);
+        }
+    }
+
+    /**
+     * Expense claims: a month of approved ones and a few waiting. No receipt
+     * files are seeded, so the larger waiting claim shows as needing one.
+     */
+    private function seedExpenses($people): void
+    {
+        $alex = $people['Alex Morgan'];
+        // [person, days ago, category, pence, merchant, description, status]
+        $claims = [
+            ['Tom Achebe', 38, 'travel', 2340, 'Northern Rail', 'Train to the Leeds depot audit', 'approved'],
+            ['Derek Lamar', 35, 'equipment', 1899, 'Screwfix', 'Replacement crimping tool', 'approved'],
+            ['Priya Natarajan', 31, 'meals', 1450, 'Pret', 'Lunch at the supplier review', 'approved'],
+            ['Sam Okafor', 20, 'parking', 850, 'NCP Piccadilly', 'Parking for the customs office visit', 'approved'],
+            ['Derek Lamar', 8, 'training', 3200, null, 'Electrical regulations handbook', 'rejected'],
+            ['Tom Achebe', 3, 'parking', 600, 'Council car park', 'Parking at the Building C contractor meeting', 'pending'],
+            ['Sam Okafor', 2, 'accommodation', 8900, 'Premier Inn', 'Night before the early Hull shipment', 'pending'],
+        ];
+        foreach ($claims as [$person, $daysAgo, $category, $cents, $merchant, $description, $status]) {
+            ExpenseClaim::create([
+                'user_id' => $people[$person]->id, 'spent_on' => today()->subDays($daysAgo), 'category' => $category, 'amount_cents' => $cents,
+                'merchant' => $merchant, 'description' => $description, 'status' => $status,
+                'decided_by_id' => $status === 'pending' ? null : $alex->id, 'decided_at' => $status === 'pending' ? null : today()->subDays($daysAgo - 2)->setTime(10, 0),
+                'decision_note' => $status === 'rejected' ? 'Order it through a purchase order instead.' : null,
+            ]);
+        }
+    }
+
+    /**
+     * The mailroom: a few things waiting (one for days), and some collected.
+     */
+    private function seedParcels($people): void
+    {
+        $reception = $people['Priya Natarajan'];
+        // [for, size, carrier, sender, shelf, hours ago, collected hours ago, collected by]
+        $parcels = [
+            ['Alex Morgan', 'small', 'DPD', 'Screwfix', 'A1', 2, null, null],
+            ['Tom Achebe', 'large', 'DHL', 'RS Components', 'Floor', 5, null, null],
+            ['Derek Lamar', 'letter', 'Royal Mail', 'HMRC', 'Pigeonholes', 100, null, null],
+            ['Sam Okafor', 'small', 'Evri', 'Amazon', 'A3', 30, 26, null],
+            ['Alex Morgan', 'letter', 'Royal Mail', 'NatWest', null, 72, 70, 'Alex Morgan'],
+            ['Derek Lamar', 'pallet', 'Palletways', 'Toolstation Trade', 'Goods in', 50, 47, 'Tom Achebe'],
+        ];
+        foreach ($parcels as [$for, $size, $carrier, $sender, $shelf, $hoursAgo, $collectedHoursAgo, $collectedBy]) {
+            Parcel::create([
+                'user_id' => $people[$for]->id, 'size' => $size, 'carrier' => $carrier, 'sender' => $sender, 'shelf' => $shelf,
+                'received_at' => now()->subHours($hoursAgo), 'received_by_id' => $reception->id,
+                'collected_at' => $collectedHoursAgo === null ? null : now()->subHours($collectedHoursAgo),
+                'collected_by' => $collectedHoursAgo === null ? null : ($collectedBy ?? $for),
+                'handed_over_by_id' => $collectedHoursAgo === null ? null : $reception->id,
             ]);
         }
     }

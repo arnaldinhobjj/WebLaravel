@@ -1,0 +1,1 @@
+<span @class(['pill', 'status-waiting' => $claim->status === 'pending', 'status-resolved' => $claim->status === 'approved', 'pill-fail' => $claim->status === 'rejected', 'status-closed' => $claim->status === 'cancelled'])>{{ $claim->statusLabel() }}</span>

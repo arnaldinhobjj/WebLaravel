@@ -10,7 +10,7 @@
         </div>
     </div>
 
-    @if (($orders === null || $orders->isEmpty()) && ($invoices === null || $invoices->isEmpty()) && ($leave === null || $leave->isEmpty()) && ($permits === null || $permits->isEmpty()) && ($overtime === null || $overtime->isEmpty()))
+    @if (($orders === null || $orders->isEmpty()) && ($invoices === null || $invoices->isEmpty()) && ($leave === null || $leave->isEmpty()) && ($permits === null || $permits->isEmpty()) && ($overtime === null || $overtime->isEmpty()) && ($expenses === null || $expenses->isEmpty()))
         <div class="empty-state">
             <x-icon name="check" :size="28" />
             <p><strong>Nothing is waiting for you.</strong></p>
@@ -138,6 +138,55 @@
                                             <label class="field">
                                                 <span>Why</span>
                                                 <input type="text" name="decision_note" maxlength="200" required placeholder="e.g. Not agreed in advance">
+                                            </label>
+                                            <button type="submit" class="btn btn-sm">Reject</button>
+                                        </form>
+                                    </details>
+                                </span>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    @if ($expenses !== null && $expenses->isNotEmpty())
+        <h3 class="sub-title" id="expenses">Expenses <span class="tab-count">{{ $expenses->count() }}</span></h3>
+        <div class="card table-scroll">
+            <table class="access-table">
+                <thead><tr><th>Who</th><th>Day</th><th>What for</th><th class="num">Amount</th><th>Receipt</th><th></th></tr></thead>
+                <tbody>
+                    @foreach ($expenses as $claim)
+                        <tr id="expense-{{ $claim->id }}">
+                            <td class="nowrap"><strong>{{ $claim->user->name }}</strong></td>
+                            <td class="nowrap">{{ $claim->spent_on->format('D j M') }}</td>
+                            <td><a href="{{ route('expenses.show', $claim) }}">{{ $claim->description }}</a> <span class="muted small">· {{ $claim->categoryLabel() }}</span></td>
+                            <td class="num">{{ $claim->amount() }}</td>
+                            <td class="nowrap">
+                                @if ($claim->isMissingReceipt($receiptCounts))
+                                    <span class="pill pill-fail">Missing</span>
+                                @else
+                                    {{ ($receiptCounts[$claim->id] ?? 0) > 0 ? 'Attached' : 'Not needed' }}
+                                @endif
+                            </td>
+                            <td class="nowrap">
+                                <span class="row-actions">
+                                    @unless ($claim->isMissingReceipt($receiptCounts))
+                                        <form method="POST" action="{{ route('expenses.decide', $claim) }}">
+                                            @csrf
+                                            <input type="hidden" name="decision" value="approve">
+                                            <button type="submit" class="btn btn-sm btn-primary"><x-icon name="check" :size="14" /> Approve</button>
+                                        </form>
+                                    @endunless
+                                    <details class="action-done">
+                                        <summary class="link-btn danger small">Reject</summary>
+                                        <form method="POST" action="{{ route('expenses.decide', $claim) }}" class="action-done-form">
+                                            @csrf
+                                            <input type="hidden" name="decision" value="reject">
+                                            <label class="field">
+                                                <span>Why</span>
+                                                <input type="text" name="decision_note" maxlength="200" required placeholder="e.g. Not a work expense">
                                             </label>
                                             <button type="submit" class="btn btn-sm">Reject</button>
                                         </form>
