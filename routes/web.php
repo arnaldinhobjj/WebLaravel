@@ -40,6 +40,7 @@ use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\ParkingPermitController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\PurchaseOrderController;
@@ -53,6 +54,7 @@ use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\SiteKeyController;
 use App\Http\Controllers\StockController;
+use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TeamController;
@@ -357,6 +359,16 @@ Route::middleware('auth')->group(function () {
         });
     });
 
+    // Parking: permits for vehicles, by registration, holder and car park.
+    Route::prefix('parking')->name('parking.')->middleware('can:parking.view')->controller(ParkingPermitController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:parking.create')->name('create');
+        Route::post('/', 'store')->middleware('can:parking.create')->name('store');
+        Route::get('/{permit}/edit', 'edit')->whereNumber('permit')->middleware('can:parking.edit')->name('edit');
+        Route::put('/{permit}', 'update')->whereNumber('permit')->middleware('can:parking.edit')->name('update');
+        Route::post('/{permit}/revoke', 'revoke')->whereNumber('permit')->middleware('can:parking.edit')->name('revoke');
+    });
+
     Route::prefix('rooms')->name('rooms.')->middleware('can:rooms.view')->controller(RoomController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/book', 'book')->middleware('can:rooms.book')->name('book');
@@ -512,6 +524,14 @@ Route::middleware('auth')->group(function () {
             Route::post('/', 'store')->middleware('can:stock.edit')->name('store');
             Route::put('/{warehouse}', 'update')->whereNumber('warehouse')->middleware('can:stock.edit')->name('update');
             Route::delete('/{warehouse}', 'destroy')->whereNumber('warehouse')->middleware('can:stock.delete')->name('destroy');
+        });
+        Route::prefix('stocktakes')->name('stocktakes.')->controller(StocktakeController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->middleware('can:stock.adjust')->name('store');
+            Route::get('/{stocktake}', 'show')->whereNumber('stocktake')->name('show');
+            Route::put('/{stocktake}', 'update')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('update');
+            Route::post('/{stocktake}/apply', 'apply')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('apply');
+            Route::post('/{stocktake}/cancel', 'cancel')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('cancel');
         });
         Route::controller(StockController::class)->group(function () {
             Route::get('/', 'index')->name('index');

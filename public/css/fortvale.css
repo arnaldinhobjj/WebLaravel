@@ -2284,3 +2284,12 @@ fieldset.permit-checks legend { padding: 0; margin-bottom: 6px; font-weight: 500
 .certificate-remove { display: inline; margin-left: 4px; }
 #certificates details { margin-top: 8px; }
 #certificates summary { cursor: pointer; }
+
+/* Parking */
+.registration { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.04em; background: #f5d547; color: #1a1a1a; padding: 1px 6px; border-radius: 3px; }
+
+/* Stocktakes */
+.stocktake-table .count-input { width: 90px; text-align: right; padding: 4px 6px; }
+.stocktake-table tr.has-variance td { background: rgba(183, 121, 31, 0.08); }
+.variance-down { color: var(--danger); }
+.variance-up { color: var(--success); }

@@ -80,6 +80,7 @@ class PagePermissions
         'visitors' => ['label' => 'Visitors', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'lost_property' => ['label' => 'Lost property', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'keys' => ['label' => 'Keys', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'parking' => ['label' => 'Parking', 'abilities' => ['view', 'create', 'edit']],
         'tags' => ['label' => 'Tags', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'departments' => ['label' => 'Departments', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'people' => ['label' => 'People', 'abilities' => ['view', 'create', 'edit']],

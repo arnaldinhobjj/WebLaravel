@@ -21,6 +21,7 @@ use App\Models\LostItem;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Meter;
+use App\Models\ParkingPermit;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
 use App\Models\PurchaseOrder;
@@ -30,6 +31,7 @@ use App\Models\Shift;
 use App\Models\Shipment;
 use App\Models\SiteKey;
 use App\Models\StockItem;
+use App\Models\Stocktake;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
 use App\Models\SupplierRating;
@@ -149,6 +151,8 @@ class DatabaseSeeder extends Seeder
         $this->seedKeys($people);
         $this->seedPermits($people);
         $this->seedCorrectiveActions($people);
+        $this->seedParking($people);
+        $this->seedStocktake($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -984,6 +988,49 @@ class DatabaseSeeder extends Seeder
         $cut->applyChanges(['owner_id' => $people['Alex Morgan']->id], $people['Alex Morgan']);
         $cut->update(['outcome' => 'Cut-resistant gloves are now kept at the bench, and the toolbox talk covered handling sheet metal.']);
         $cut->applyChanges(['status' => 'closed'], $people['Alex Morgan']);
+    }
+
+    /**
+     * A count of the plant room store, half done: two items checked, one short.
+     */
+    private function seedStocktake($people): void
+    {
+        $plant = Warehouse::where('code', 'PLANT')->sole();
+        $stocktake = Stocktake::start($plant, $people['Sam Okafor']);
+        $counted = 0;
+        foreach ($stocktake->lines()->where('expected', '>', 0)->orderBy('id')->get() as $line) {
+            $line->update(['counted' => $counted === 0 ? max(0, $line->expected - 2) : $line->expected]);
+            if (++$counted === 2) {
+                break;
+            }
+        }
+    }
+
+    /**
+     * Parking permits: staff, a contractor, one expired and one revoked.
+     * Security issues them.
+     */
+    private function seedParking($people): void
+    {
+        $security = Tag::where('name', 'Security')->first();
+        $security?->update(['permissions' => array_values(array_unique([...$security->permissions ?? [], 'parking.view', 'parking.create', 'parking.edit']))]);
+
+        // [registration, vehicle, holder, visitor name, car park, from (days), until (days), revoked because]
+        $permits = [
+            ['AB12CDE', 'Grey VW Golf', 'Alex Morgan', null, 'main', -200, 165, null],
+            ['LK70PRN', 'Blue Ford Transit', 'Tom Achebe', null, 'north', -90, 275, null],
+            ['HN19DEX', 'Red Nissan Leaf', 'Helena Brandt', null, 'accessible', -30, 335, null],
+            ['YD68TRG', 'White Iveco van', null, 'Rosa Ortiz, Apex Lifts', 'visitor', -2, 5, null],
+            ['MX15ABC', 'Silver Toyota Yaris', 'Sam Okafor', null, 'main', -400, -35, null],
+            ['BD61KLM', 'Black BMW 3 Series', 'Priya Natarajan', null, 'main', -150, 215, 'Car sold; new permit to follow'],
+        ];
+        foreach ($permits as [$registration, $vehicle, $holder, $visitor, $carPark, $from, $until, $revoked]) {
+            ParkingPermit::create([
+                'registration' => $registration, 'vehicle' => $vehicle, 'user_id' => $holder ? $people[$holder]->id : null, 'holder_name' => $visitor,
+                'car_park' => $carPark, 'valid_from' => today()->addDays($from), 'valid_until' => today()->addDays($until), 'issued_by_id' => $people['Derek Lamar']->id,
+                'revoked_at' => $revoked ? now()->subDays(3) : null, 'revoked_by_id' => $revoked ? $people['Derek Lamar']->id : null, 'revoke_reason' => $revoked,
+            ]);
+        }
     }
 
     /**
