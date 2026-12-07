@@ -2222,6 +2222,7 @@ a.pill { text-decoration: none; }
 .room-booking.is-mine { border-left-color: var(--accent); background: var(--accent-soft, rgba(36, 86, 214, 0.08)); }
 .room-booking.is-past { opacity: 0.6; }
 .room-booking form { margin-left: auto; }
+.room-booking form + form { margin-left: 0; }
 
 /* Announcements */
 .announcement-list { display: grid; gap: 12px; margin-top: 18px; }

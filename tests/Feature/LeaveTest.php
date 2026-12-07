@@ -54,6 +54,7 @@ class LeaveTest extends TestCase
         $this->post(route('leave.decide', $leave), ['decision' => 'decline'])->assertSessionHasErrors(['decision_note' => 'Say why, so they can ask for other days.']);
         $this->post(route('leave.decide', $leave), ['decision' => 'approve'])->assertSessionHas('status', 'Approved Tom Achebe’s leave for Mon 14 – Tue 15 Dec 2026.');
         $this->assertSame(['approved', $manager->id], [$leave->fresh()->status, $leave->fresh()->decided_by_id]);
+        $this->assertSame('Your leave was approved: Mon 14 – Tue 15 Dec 2026', $tom->notifications->sole()->data['title']);
 
         $this->get(route('leave.index', ['tab' => 'away']))->assertSee('Tom Achebe');
         $this->get(route('calendar.index', ['month' => '2026-12']))->assertSee('Away: Tom Achebe');

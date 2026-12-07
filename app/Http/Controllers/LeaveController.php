@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\LeaveRequest;
+use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -121,6 +122,11 @@ class LeaveController extends Controller
             'decided_at' => now(),
             'decision_note' => $data['decision_note'] ?? null,
         ]);
+        $leave->user->notify(new DueDateReminder(
+            ($leave->status === 'approved' ? 'Your leave was approved: ' : 'Your leave was declined: ').$leave->period(),
+            collect([$me->name, $leave->decision_note])->filter()->implode(' · '),
+            route('leave.index', [], false),
+        ));
 
         return back()->with('status', ($data['decision'] === 'approve' ? 'Approved' : 'Declined')." {$leave->user->name}’s leave for {$leave->period()}.");
     }

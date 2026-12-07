@@ -786,6 +786,15 @@ class DatabaseSeeder extends Seeder
             $rooms[$room]->bookings()->create([
                 'user_id' => $people[$who]->id, 'title' => $title,
                 'starts_at' => today()->addDays($inDays)->setTimeFromTimeString($from), 'ends_at' => today()->addDays($inDays)->setTimeFromTimeString($to),
+                'series_id' => $title === 'Weekly safety meeting' ? 'seed-weekly-safety-meeting' : null,
+            ]);
+        }
+
+        // The safety meeting repeats for the next five weeks.
+        foreach (range(1, 5) as $week) {
+            $rooms['Board room']->bookings()->create([
+                'user_id' => $people['Alex Morgan']->id, 'title' => 'Weekly safety meeting', 'series_id' => 'seed-weekly-safety-meeting',
+                'starts_at' => today()->addWeeks($week)->setTime(14, 0), 'ends_at' => today()->addWeeks($week)->setTime(15, 0),
             ]);
         }
     }

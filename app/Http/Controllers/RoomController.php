@@ -10,6 +10,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -59,6 +60,7 @@ class RoomController extends Controller
             'date' => ['required', 'date_format:Y-m-d'],
             'from' => ['required', 'date_format:H:i'],
             'to' => ['required', 'date_format:H:i', 'after:from'],
+            'weeks' => ['nullable', 'integer', 'between:1,'.RoomBooking::MAX_WEEKS],
         ], ['to.after' => 'It has to end after it starts.']);
 
         $startsAt = CarbonImmutable::parse("{$data['date']} {$data['from']}");
@@ -73,23 +75,57 @@ class RoomController extends Controller
             throw ValidationException::withMessages(['from' => 'Use times on the quarter hour, such as 09:00 or 09:15.']);
         }
 
-        $booking = DB::connection((new RoomBooking)->getConnectionName())->transaction(function () use ($data, $me, $startsAt, $endsAt): RoomBooking {
+        $weeks = (int) ($data['weeks'] ?? 1);
+        $seriesId = $weeks > 1 ? (string) Str::uuid() : null;
+
+        [$booked, $skipped] = DB::connection((new RoomBooking)->getConnectionName())->transaction(function () use ($data, $me, $startsAt, $endsAt, $weeks, $seriesId): array {
             $room = Room::whereKey($data['room_id'])->lockForUpdate()->firstOrFail();
-            $clash = $room->bookings()->overlapping($startsAt, $endsAt)->with('user:id,name')->first();
-            if ($clash !== null) {
-                throw ValidationException::withMessages(['from' => "{$room->name} is booked {$clash->timeRange()} by {$clash->user->name}."]);
+            $booked = [];
+            $skipped = [];
+            for ($week = 0; $week < $weeks; $week++) {
+                $from = $startsAt->addWeeks($week);
+                $to = $endsAt->addWeeks($week);
+                $clash = $room->bookings()->overlapping($from, $to)->with('user:id,name')->first();
+                if ($clash !== null) {
+                    $skipped[] = "{$from->format('D j M')} (booked by {$clash->user->name})";
+
+                    continue;
+                }
+                $booked[] = $room->bookings()->create(['user_id' => $me->id, 'title' => $data['title'], 'starts_at' => $from, 'ends_at' => $to, 'series_id' => $seriesId]);
             }
 
-            return $room->bookings()->create(['user_id' => $me->id, 'title' => $data['title'], 'starts_at' => $startsAt, 'ends_at' => $endsAt]);
+            if ($booked === []) {
+                $clash = $room->bookings()->overlapping($startsAt, $endsAt)->with('user:id,name')->first();
+                throw ValidationException::withMessages(['from' => $weeks === 1
+                    ? "{$room->name} is booked {$clash->timeRange()} by {$clash->user->name}."
+                    : "{$room->name} is already booked at that time every one of those weeks."]);
+            }
+
+            return [$booked, $skipped];
         });
 
-        return redirect()->route('rooms.index', ['date' => $data['date']])
-            ->with('status', "Booked {$booking->room->name}, {$booking->starts_at->format('D j M')} {$booking->timeRange()}.");
+        $first = $booked[0];
+        $more = count($booked) - 1;
+
+        return redirect()->route('rooms.index', ['date' => $first->starts_at->toDateString()])
+            ->with('status', "Booked {$first->room->name}, {$first->starts_at->format('D j M')} {$first->timeRange()}"
+                .($more > 0 ? " and {$more} more ".str('week')->plural($more) : '').'.'
+                .($skipped !== [] ? ' Skipped '.implode(', ', $skipped).'.' : ''));
     }
 
-    public function destroyBooking(RoomBooking $booking): RedirectResponse
+    /**
+     * Cancels one booking, or with ?series=1 this one and the rest of its weekly series still to come.
+     */
+    public function destroyBooking(Request $request, RoomBooking $booking): RedirectResponse
     {
         abort_unless($booking->canBeCancelledBy(CurrentUser::get()), 403);
+
+        if ($request->boolean('series') && $booking->series_id !== null) {
+            $cancelled = RoomBooking::where('series_id', $booking->series_id)->where('starts_at', '>=', $booking->starts_at)->delete();
+
+            return back()->with('status', "Cancelled {$booking->title} in {$booking->room->name}, {$cancelled} ".str('booking')->plural($cancelled).'.');
+        }
+
         $booking->delete();
 
         return back()->with('status', "Cancelled {$booking->title} in {$booking->room->name}.");

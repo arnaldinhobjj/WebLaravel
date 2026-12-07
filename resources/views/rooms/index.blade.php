@@ -44,13 +44,20 @@
                                 @forelse ($room->bookings as $booking)
                                     <div @class(['room-booking', 'is-mine' => $booking->user_id === $me->id, 'is-past' => $booking->ends_at->isPast()])>
                                         <span class="nowrap"><strong>{{ $booking->timeRange() }}</strong></span>
-                                        <span>{{ $booking->title }} <span class="muted">· {{ $booking->user->name }}</span></span>
+                                        <span>{{ $booking->title }} @if ($booking->series_id)<span class="muted" title="Weekly">↻</span>@endif <span class="muted">· {{ $booking->user->name }}</span></span>
                                         @if ($booking->canBeCancelledBy($me))
                                             <form method="POST" action="{{ route('rooms.bookings.destroy', $booking) }}" data-confirm="Cancel {{ $booking->title }} ({{ $booking->timeRange() }})?">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="link-btn danger small">Cancel</button>
                                             </form>
+                                            @if ($booking->series_id)
+                                                <form method="POST" action="{{ route('rooms.bookings.destroy', [$booking, 'series' => 1]) }}" data-confirm="Cancel {{ $booking->title }} this week and every week after?">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="link-btn danger small">Cancel the rest</button>
+                                                </form>
+                                            @endif
                                         @endif
                                     </div>
                                 @empty

@@ -47,6 +47,17 @@
             </div>
             @error('from') <p class="field-error">{{ $message }}</p> @enderror
             @error('to') <p class="field-error">{{ $message }}</p> @enderror
+            <label class="field">
+                <span>Repeat</span>
+                <select name="weeks">
+                    <option value="1">Just this once</option>
+                    @foreach (range(2, \App\Models\RoomBooking::MAX_WEEKS) as $weeks)
+                        <option value="{{ $weeks }}" @selected((int) old('weeks') === $weeks)>Same time every week, {{ $weeks }} weeks</option>
+                    @endforeach
+                </select>
+                <small class="muted">Weeks when the room is already taken are skipped.</small>
+                @error('weeks') <p class="field-error">{{ $message }}</p> @enderror
+            </label>
         </div>
         <div class="form-actions">
             <a href="{{ route('rooms.index', ['date' => $date]) }}" class="btn">Cancel</a>
