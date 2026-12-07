@@ -34,6 +34,7 @@ use App\Http\Controllers\FileController;
 use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\FindController;
 use App\Http\Controllers\FireSafetyController;
+use App\Http\Controllers\FirstAidController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InspectionController;
@@ -64,6 +65,7 @@ use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\SiteKeyController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StocktakeController;
+use App\Http\Controllers\SubstanceController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TeamController;
@@ -689,6 +691,31 @@ Route::middleware('auth')->group(function () {
         Route::get('/{policy}/edit', 'edit')->whereNumber('policy')->middleware('can:policies.edit')->name('edit');
         Route::put('/{policy}', 'update')->whereNumber('policy')->middleware('can:policies.edit')->name('update');
         Route::delete('/{policy}', 'destroy')->whereNumber('policy')->middleware('can:policies.delete')->name('destroy');
+    });
+
+    // First aid: treatments (health data, first aid permission only) and monthly kit checks.
+    Route::prefix('first-aid')->name('first-aid.')->middleware('can:first_aid.view')->controller(FirstAidController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/treatments', 'storeTreatment')->middleware('can:first_aid.create')->name('treatments.store');
+        Route::delete('/treatments/{treatment}', 'destroyTreatment')->whereNumber('treatment')->middleware('can:first_aid.edit')->name('treatments.destroy');
+        Route::post('/kits', 'storeKit')->middleware('can:first_aid.edit')->name('kits.store');
+        Route::post('/kits/{kit}/check', 'checkKit')->whereNumber('kit')->middleware('can:first_aid.edit')->name('kits.check');
+        Route::delete('/kits/{kit}', 'destroyKit')->whereNumber('kit')->middleware('can:first_aid.edit')->name('kits.destroy');
+    });
+
+    // Hazardous substances (COSHH): hazards, storage, handling and reviews.
+    Route::prefix('substances')->name('substances.')->middleware('can:substances.view')->controller(SubstanceController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:substances.create')->name('create');
+        Route::post('/', 'store')->middleware('can:substances.create')->name('store');
+        Route::prefix('{substance}')->whereNumber('substance')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:substances.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:substances.edit')->name('update');
+            Route::post('/reviewed', 'reviewed')->middleware('can:substances.edit')->name('reviewed');
+            Route::post('/archive', 'archive')->middleware('can:substances.edit')->name('archive');
+            Route::delete('/', 'destroy')->middleware('can:substances.delete')->name('destroy');
+        });
     });
 
     // Mailroom: deliveries for people, and who collected them. Anyone sees their own post.

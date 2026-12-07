@@ -31,7 +31,7 @@
                     @endif
                 </dl>
             </div>
-            <x-attachments type="expense" :id="$claim->id" :files="$receipts" title="Receipts" />
+            <x-attachments type="expense" :id="$claim->id" :files="$receipts" title="Receipts" class="attachments-spaced" />
         </div>
 
         <aside class="ticket-sidebar">

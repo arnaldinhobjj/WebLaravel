@@ -2363,3 +2363,14 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 /* My day widget */
 .my-day-date { margin: -4px 0 8px; font-size: 0.875rem; }
 .my-day .dashboard-list-text svg { display: inline-block; vertical-align: -2px; color: var(--text-muted); margin-right: 4px; }
+
+/* Hazardous substances */
+.pill-row { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.pill-hazard { background: #fdf0d5; color: #8a5300; }
+:root[data-theme="dark"] .pill-hazard { background: #3a2a10; color: #f5c46b; }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .pill-hazard { background: #3a2a10; color: #f5c46b; }
+}
+.substance-facts dd { white-space: pre-line; }
+.attachments-spaced { margin-top: 16px; }
+.wide-cell { min-width: 220px; }

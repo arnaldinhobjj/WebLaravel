@@ -6,6 +6,7 @@ use App\Models\EmailTemplate;
 use App\Models\ExpenseClaim;
 use App\Models\Material;
 use App\Models\StoredFile;
+use App\Models\Substance;
 use App\Models\Ticket;
 use App\Models\TicketActivity;
 use App\Models\User;
@@ -31,6 +32,7 @@ class Attachables
         'shared_action' => 'Shared action',
         'material' => 'Material',
         'expense' => 'Expense claim',
+        'substance' => 'Hazardous substance',
     ];
 
     /**
@@ -45,6 +47,7 @@ class Attachables
             'shared_action' => app(WorkflowRepository::class)->sharedFilePath($id) !== null ? $id : null,
             'material' => ctype_digit($id) ? Material::find((int) $id) : null,
             'expense' => ctype_digit($id) ? ExpenseClaim::find((int) $id) : null,
+            'substance' => ctype_digit($id) ? Substance::find((int) $id) : null,
             default => null,
         };
     }
@@ -60,6 +63,7 @@ class Attachables
             'shared_action' => $person->can('shared_actions.view'),
             'material' => $person->can('materials.view'),
             'expense' => $record->isVisibleTo($person),
+            'substance' => $person->can('substances.view'),
         };
     }
 
@@ -75,6 +79,7 @@ class Attachables
             'shared_action' => $person->can('shared_actions.edit'),
             'material' => $person->can('materials.edit'),
             'expense' => self::find($type, $id)->canBeCancelledBy($person),
+            'substance' => $person->can('substances.edit'),
             default => false,
         };
     }
@@ -101,6 +106,7 @@ class Attachables
             'email_template' => $person->can('email_templates.edit'),
             'shared_action' => $person->can('shared_actions.edit'),
             'material' => $person->can('materials.edit'),
+            'substance' => $person->can('substances.edit'),
             default => false,
         };
     }
@@ -117,6 +123,7 @@ class Attachables
             'shared_action' => route('actions.shared.show', $id),
             'material' => route('materials.show', (int) $id),
             'expense' => route('expenses.show', (int) $id),
+            'substance' => route('substances.show', (int) $id),
             default => route('dashboard'),
         };
     }
