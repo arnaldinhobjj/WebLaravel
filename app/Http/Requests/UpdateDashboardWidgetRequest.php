@@ -31,6 +31,9 @@ class UpdateDashboardWidgetRequest extends DashboardWidgetRequest
         if ($this->widget()->type->isAboutTickets()) {
             return [...$rules, 'scope' => ['sometimes', Rule::enum(WidgetScope::class)]];
         }
+        if ($this->widget()->type === DashboardWidgetType::MyDay) {
+            return $rules;
+        }
 
         $rules['source'] = ['sometimes', 'required', Rule::in(array_keys($this->tables()->availableTo($this->editor())))];
         $rules['limit'] = ['sometimes', 'required', 'integer', Rule::in(TableSource::LIMITS)];

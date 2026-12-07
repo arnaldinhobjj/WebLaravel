@@ -2359,3 +2359,7 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .find-results .find-all { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 8px; font-size: 0.875rem; color: var(--accent); }
 .find-results .find-none { padding: 10px 8px; color: var(--text-muted); }
 .find-list li { padding: 8px 0; }
+
+/* My day widget */
+.my-day-date { margin: -4px 0 8px; font-size: 0.875rem; }
+.my-day .dashboard-list-text svg { display: inline-block; vertical-align: -2px; color: var(--text-muted); margin-right: 4px; }

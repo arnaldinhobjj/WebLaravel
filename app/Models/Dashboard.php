@@ -126,12 +126,16 @@ class Dashboard extends Model
     }
 
     /**
-     * A sensible starting set: the viewer's own work on a personal dashboard,
-     * the whole team's on a shared one.
+     * A sensible starting set: My day and the viewer's own work on a personal
+     * dashboard, the whole team's on a shared one.
      */
     public function addRecommendedWidgets(): void
     {
         $scope = $this->isShared() ? WidgetScope::Everyone : WidgetScope::Mine;
+
+        if (! $this->isShared()) {
+            $this->addWidget(DashboardWidgetType::MyDay, $scope);
+        }
 
         foreach ([
             DashboardWidgetType::TicketSummary,

@@ -6,7 +6,12 @@ use App\Enums\DashboardWidgetType;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Enums\WidgetScope;
+use App\Models\CorrectiveAction;
 use App\Models\DashboardWidget;
+use App\Models\KeyIssue;
+use App\Models\PolicyDocument;
+use App\Models\RoomBooking;
+use App\Models\Shift;
 use App\Models\Ticket;
 use App\Models\TicketActivity;
 use App\Models\User;
@@ -41,6 +46,10 @@ class DashboardWidgets
                 ?? ['denied' => 'This table is no longer available.'];
         }
 
+        if ($widget->type === DashboardWidgetType::MyDay) {
+            return $this->myDay();
+        }
+
         if (! $this->viewer->can('tickets.view')) {
             return ['denied' => 'You don’t have access to tickets.'];
         }
@@ -53,7 +62,7 @@ class DashboardWidgets
             DashboardWidgetType::TicketsByCategory => $this->byCategory($widget->scope),
             DashboardWidgetType::ResolvedTrend => $this->resolvedTrend($widget->scope),
             DashboardWidgetType::RecentActivity => $this->recentActivity($widget->scope),
-            DashboardWidgetType::Table => [],
+            DashboardWidgetType::Table, DashboardWidgetType::MyDay => [],
         };
     }
 
@@ -224,5 +233,28 @@ class DashboardWidgets
         $values = array_column($bars, 'value');
 
         return ['bars' => $bars, 'total' => array_sum($values), 'max' => max($values ?: [0])];
+    }
+
+    /**
+     * The viewer's own day, whoever made the dashboard: today's shift and room
+     * bookings, corrective actions due within a week, keys they hold and
+     * policies waiting for them. Each part only when they may see it.
+     *
+     * @return array{shifts: Collection<int, Shift>|null, bookings: Collection<int, RoomBooking>|null, actions: Collection<int, CorrectiveAction>, keys: Collection<int, KeyIssue>, policies: Collection<int, PolicyDocument>|null}
+     */
+    private function myDay(): array
+    {
+        $me = $this->viewer;
+        $today = today();
+        $tomorrow = today()->addDay();
+
+        return [
+            'shifts' => $me->can('shifts.view') ? Shift::where('user_id', $me->id)->overlapping($today, $tomorrow)->orderBy('starts_at')->get() : null,
+            'bookings' => $me->can('rooms.view') ? RoomBooking::where('user_id', $me->id)->overlapping($today, $tomorrow)->with('room')->orderBy('starts_at')->get() : null,
+            'actions' => CorrectiveAction::where('owner_id', $me->id)->whereNull('done_at')
+                ->where('due_on', '<', today()->addDays(8)->toDateString())->orderBy('due_on')->limit(self::LIST_LIMIT)->get(),
+            'keys' => KeyIssue::where('user_id', $me->id)->whereNull('returned_at')->with('siteKey')->orderBy('due_back_on')->get(),
+            'policies' => $me->can('policies.view') ? PolicyDocument::toConfirmBy($me)->orderBy('title')->get() : null,
+        ];
     }
 }

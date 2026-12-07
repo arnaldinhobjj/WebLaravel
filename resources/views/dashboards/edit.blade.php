@@ -43,7 +43,7 @@
                             <h3 id="widget-{{ $widget->id }}" class="sub-title">{{ $widget->displayTitle() }}</h3>
                             @if ($widget->type->isAboutTickets())
                                 <span class="pill">{{ $widget->scope->label() }}</span>
-                            @else
+                            @elseif ($widget->type === \App\Enums\DashboardWidgetType::Table)
                                 <span class="pill">Table</span>
                             @endif
                             <div class="customize-widget-actions">

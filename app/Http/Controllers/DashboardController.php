@@ -133,15 +133,15 @@ class DashboardController extends Controller
     }
 
     /**
-     * What the person may add: the ticket widgets with access to tickets, and
-     * a table widget for each table they may see.
+     * What the person may add: My day, the ticket widgets with access to
+     * tickets, and a table widget for each table they may see.
      *
      * @param  array<string, TableSource>  $tables
      * @return list<array{type: string, source: ?string, label: string, description: string, icon: string}>
      */
     private function library(User $me, array $tables): array
     {
-        $items = [];
+        $items = [['type' => DashboardWidgetType::MyDay->value, 'source' => null, 'label' => DashboardWidgetType::MyDay->label(), 'description' => DashboardWidgetType::MyDay->description(), 'icon' => 'calendar']];
         foreach ($tables as $key => $table) {
             $items[] = ['type' => DashboardWidgetType::Table->value, 'source' => $key, 'label' => "{$table->label()} table", 'description' => $table->description(), 'icon' => 'table'];
         }
