@@ -10,6 +10,7 @@ use App\Models\Announcement;
 use App\Models\Budget;
 use App\Models\Building;
 use App\Models\Contract;
+use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
 use App\Models\Department;
 use App\Models\Equipment;
@@ -30,6 +31,7 @@ use App\Models\Shipment;
 use App\Models\SiteKey;
 use App\Models\StockItem;
 use App\Models\Supplier;
+use App\Models\SupplierCertificate;
 use App\Models\SupplierRating;
 use App\Models\Tag;
 use App\Models\Team;
@@ -146,6 +148,7 @@ class DatabaseSeeder extends Seeder
         $this->seedLostProperty($people);
         $this->seedKeys($people);
         $this->seedPermits($people);
+        $this->seedCorrectiveActions($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -489,6 +492,17 @@ class DatabaseSeeder extends Seeder
                     default => null,
                 },
             ]);
+        }
+
+        // [supplier, kind, reference, runs out in days]: one expired, two running out.
+        $certificates = [
+            ['Nordic Fixings', 'public_liability', 'PL-448812', 210], ['Nordic Fixings', 'iso_9001', 'Q-20931', 18],
+            ['SafeGuard Supplies', 'public_liability', 'PL-100277', 300], ['SafeGuard Supplies', 'iso_45001', 'OHS-5512', 400],
+            ['Brightline IT', 'iso_27001', 'IS-77810', -9], ['Brightline IT', 'public_liability', 'PL-330019', 25],
+            ['CleanCo Facilities', 'employers_liability', 'EL-90021', 150],
+        ];
+        foreach ($certificates as [$supplier, $type, $reference, $days]) {
+            SupplierCertificate::create(['supplier_id' => Supplier::where('name', $supplier)->value('id'), 'type' => $type, 'reference' => $reference, 'expires_on' => today()->addDays($days)]);
         }
     }
 
@@ -961,6 +975,33 @@ class DatabaseSeeder extends Seeder
         $cut->applyChanges(['owner_id' => $people['Alex Morgan']->id], $people['Alex Morgan']);
         $cut->update(['outcome' => 'Cut-resistant gloves are now kept at the bench, and the toolbox talk covered handling sheet metal.']);
         $cut->applyChanges(['status' => 'closed'], $people['Alex Morgan']);
+    }
+
+    /**
+     * Follow-up from the incidents and risks: one overdue, one done.
+     */
+    private function seedCorrectiveActions($people): void
+    {
+        $gate = Incident::where('title', 'North gate found unlocked overnight')->sole();
+        $cut = Incident::where('title', 'Cut hand on a sheet metal edge')->sole();
+        $forklift = Risk::where('title', 'Forklift strikes a pedestrian in the warehouse')->sole();
+
+        // [incident, risk, title, owner, due in days, done note]
+        $actions = [
+            [$gate, null, 'Get camera 14 back online', 'Sam Okafor', -1, null],
+            [$gate, null, 'Add the north gate to the 22:00 lock check sheet', 'Derek Lamar', 5, null],
+            [$cut, null, 'Put cut-resistant gloves at every bench', 'Alex Morgan', -10, 'Two boxes at each bench, restocked from stores.'],
+            [null, $forklift, 'Install barriers in aisle 4', 'Priya Natarajan', 21, null],
+            [null, $forklift, 'Refresher training for forklift drivers', 'Helena Brandt', 10, null],
+        ];
+
+        foreach ($actions as [$incident, $risk, $title, $owner, $dueIn, $doneNote]) {
+            CorrectiveAction::create([
+                'incident_id' => $incident?->id, 'risk_id' => $risk?->id, 'title' => $title, 'owner_id' => $people[$owner]->id,
+                'due_on' => today()->addDays($dueIn), 'created_by_id' => $people['Alex Morgan']->id,
+                'done_at' => $doneNote ? now()->subDays(12) : null, 'done_by_id' => $doneNote ? $people[$owner]->id : null, 'done_note' => $doneNote,
+            ]);
+        }
     }
 
     /**

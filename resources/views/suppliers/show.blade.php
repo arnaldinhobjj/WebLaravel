@@ -177,6 +177,57 @@
                     <button type="submit" class="btn btn-primary">Save rating</button>
                 </form>
             @endif
+            <div class="card" id="certificates">
+                <h3 class="sub-title">Certificates</h3>
+                @if ($certificates->isEmpty())
+                    <p class="muted">None on file.</p>
+                @else
+                    <ul class="plain-list">
+                        @foreach ($certificates as $certificate)
+                            <li>
+                                <strong>{{ $certificate->typeLabel() }}</strong>
+                                @if ($certificate->reference) <small class="muted nowrap">· {{ $certificate->reference }}</small> @endif
+                                <div class="certificate-row">
+                                    @include('suppliers._certificate-state')
+                                    @can('suppliers.edit')
+                                        <form method="POST" action="{{ route('suppliers.certificates.destroy', [$supplier, $certificate]) }}" data-confirm="Remove this certificate?" class="certificate-remove">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="link-btn danger small" aria-label="Remove {{ $certificate->typeLabel() }}">Remove</button>
+                                        </form>
+                                    @endcan
+                                </div>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+                @can('suppliers.edit')
+                    <details @if ($errors->hasAny(['type', 'expires_on'])) open @endif>
+                        <summary class="link-btn">Add or renew a certificate</summary>
+                        <form method="POST" action="{{ route('suppliers.certificates.store', $supplier) }}">
+                            @csrf
+                            <label class="field">
+                                <span>Kind</span>
+                                <select name="type" required>
+                                    @foreach (\App\Models\SupplierCertificate::TYPES as $value => $label)
+                                        <option value="{{ $value }}" @selected(old('type') === $value)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label class="field">
+                                <span>Reference <small>(optional)</small></span>
+                                <input type="text" name="reference" maxlength="100" value="{{ old('reference') }}" placeholder="Policy or certificate number">
+                            </label>
+                            <label class="field">
+                                <span>Valid until</span>
+                                <input type="date" name="expires_on" required value="{{ old('expires_on') }}" @error('expires_on') aria-invalid="true" @enderror>
+                                @error('expires_on') <p class="field-error">{{ $message }}</p> @enderror
+                            </label>
+                            <button type="submit" class="btn btn-sm btn-primary">Save</button>
+                        </form>
+                    </details>
+                @endcan
+            </div>
             <div class="card">
                 <dl class="profile-facts">
                     <dt>Contact</dt><dd>{{ $supplier->contact_name ?? '—' }}</dd>

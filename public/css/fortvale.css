@@ -2265,3 +2265,21 @@ fieldset.permit-checks { border: 0; margin: 0; padding: 0; min-width: 0; }
 fieldset.permit-checks legend { padding: 0; margin-bottom: 6px; font-weight: 500; }
 .permit-check-list li { display: flex; align-items: center; gap: 8px; }
 .permit-check-list li svg { flex: none; color: var(--accent); }
+
+/* Corrective actions */
+.action-list { padding: 0; }
+.action-list li { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding: 10px 16px; }
+.action-list li.is-done strong { text-decoration: line-through; color: var(--text-muted); }
+.action-list p { margin: 4px 0 0; }
+.action-buttons { display: flex; gap: 8px; align-items: flex-start; }
+.action-done summary { cursor: pointer; list-style: none; }
+.action-done summary::-webkit-details-marker { display: none; }
+.action-done-form { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
+.action-add-row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
+@media (max-width: 720px) { .action-add-row { grid-template-columns: 1fr; } .action-list li { flex-direction: column; } }
+
+/* Supplier certificates */
+.certificate-row { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-top: 4px; }
+.certificate-remove { display: inline; margin-left: 4px; }
+#certificates details { margin-top: 8px; }
+#certificates summary { cursor: pointer; }

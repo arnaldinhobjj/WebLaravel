@@ -16,6 +16,7 @@ use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\ComplianceReportController;
 use App\Http\Controllers\ContractController;
+use App\Http\Controllers\CorrectiveActionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
@@ -452,6 +453,8 @@ Route::middleware('auth')->group(function () {
             Route::put('/', 'update')->middleware('can:suppliers.edit')->name('update');
             Route::delete('/', 'destroy')->middleware('can:suppliers.delete')->name('destroy');
             Route::post('/ratings', 'rate')->middleware('can:suppliers.rate')->name('rate');
+            Route::post('/certificates', 'storeCertificate')->middleware('can:suppliers.edit')->name('certificates.store');
+            Route::delete('/certificates/{certificate}', 'destroyCertificate')->whereNumber('certificate')->middleware('can:suppliers.edit')->name('certificates.destroy');
             Route::delete('/ratings/{rating}', 'destroyRating')->whereNumber('rating')->middleware('can:suppliers.rate')->name('ratings.destroy');
         });
     });
@@ -573,6 +576,13 @@ Route::middleware('auth')->group(function () {
         Route::patch('/{incident}', 'update')->whereNumber('incident')->middleware('can:incidents.edit')->name('update');
         Route::post('/{incident}/notes', 'storeNote')->whereNumber('incident')->name('notes.store');
     });
+
+    // Corrective actions: follow-up work from incidents and risks, with an owner and a due date.
+    Route::get('/corrective-actions', [CorrectiveActionController::class, 'index'])->middleware('can:corrective-actions')->name('corrective-actions.index');
+    Route::post('/incidents/{incident}/actions', [CorrectiveActionController::class, 'storeForIncident'])->whereNumber('incident')->middleware(['can:incidents.view', 'can:incidents.edit'])->name('incidents.actions.store');
+    Route::post('/risks/{risk}/actions', [CorrectiveActionController::class, 'storeForRisk'])->whereNumber('risk')->middleware(['can:risks.view', 'can:risks.edit'])->name('risks.actions.store');
+    Route::post('/corrective-actions/{action}/done', [CorrectiveActionController::class, 'complete'])->whereNumber('action')->name('corrective-actions.done');
+    Route::delete('/corrective-actions/{action}', [CorrectiveActionController::class, 'destroy'])->whereNumber('action')->name('corrective-actions.destroy');
 
     // Training: courses, who completed them and which certificates run out.
     Route::prefix('training')->name('training.')->middleware('can:training.view')->controller(TrainingController::class)->group(function () {

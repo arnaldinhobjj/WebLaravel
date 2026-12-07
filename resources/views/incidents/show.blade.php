@@ -37,6 +37,8 @@
                 </div>
             @endif
 
+            @include('corrective-actions._section', ['actions' => $incident->correctiveActions, 'canManage' => $canInvestigate, 'storeUrl' => route('incidents.actions.store', $incident), 'people' => $investigators])
+
             <h3 class="sub-title" id="timeline">Timeline</h3>
             @if ($incident->notes->isEmpty())
                 <p class="muted">Nothing yet.</p>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
+use App\Models\SupplierCertificate;
 use App\Models\SupplierRating;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,7 +27,11 @@ class SupplierController extends Controller
         $status = array_key_exists($chosen = (string) $request->string('status'), Supplier::STATUSES) ? $chosen : null;
 
         $suppliers = Supplier::query()
-            ->withCount(['purchaseOrders as open_orders_count' => fn (Builder $query) => $query->open(), 'ratings'])
+            ->withCount([
+                'purchaseOrders as open_orders_count' => fn (Builder $query) => $query->open(), 'ratings',
+                'certificates as expired_certificates_count' => fn (Builder $query) => $query->expired(),
+                'certificates as expiring_certificates_count' => fn (Builder $query) => $query->expiring(),
+            ])
             ->withAvg('ratings', 'quality')->withAvg('ratings', 'delivery')->withAvg('ratings', 'price')
             ->when($term !== '', function (Builder $query) use ($term): void {
                 $like = '%'.mb_strtolower($term).'%';
@@ -65,6 +70,7 @@ class SupplierController extends Controller
                 : null,
             'shipments' => $me->can('shipments.view') ? $supplier->shipments()->limit(20)->get() : null,
             'contracts' => $me->can('contracts.view') ? $supplier->contracts()->orderByDesc('starts_on')->get() : null,
+            'certificates' => $supplier->certificates()->get(),
             'scorecard' => $supplier->scorecard(),
             'ratings' => $supplier->ratings()->with(['user', 'purchaseOrder'])->latest('id')->limit(20)->get(),
             'ordersToRate' => $canRate ? $this->ordersToRate($supplier) : null,
@@ -134,6 +140,33 @@ class SupplierController extends Controller
      * Removes a supplier nobody has ordered from. One with orders is kept for
      * the record; block it instead.
      */
+    /**
+     * Adds a certificate, or renews the one of that kind the supplier already has.
+     */
+    public function storeCertificate(Request $request, Supplier $supplier): RedirectResponse
+    {
+        $data = $request->validate([
+            'type' => ['required', Rule::in(array_keys(SupplierCertificate::TYPES))],
+            'reference' => ['nullable', 'string', 'max:100'],
+            'expires_on' => ['required', 'date'],
+        ]);
+
+        $certificate = $supplier->certificates()->updateOrCreate(['type' => $data['type']], [
+            'reference' => $data['reference'] ?? null, 'expires_on' => $data['expires_on'], 'added_by_id' => CurrentUser::get()->id,
+        ]);
+
+        return redirect()->to(route('suppliers.show', $supplier).'#certificates')
+            ->with('status', ($certificate->wasRecentlyCreated ? 'Added ' : 'Renewed ').$certificate->typeLabel().'.');
+    }
+
+    public function destroyCertificate(Supplier $supplier, SupplierCertificate $certificate): RedirectResponse
+    {
+        abort_unless($certificate->supplier_id === $supplier->id, 404);
+        $certificate->delete();
+
+        return redirect()->to(route('suppliers.show', $supplier).'#certificates')->with('status', "Removed {$certificate->typeLabel()}.");
+    }
+
     public function destroy(Supplier $supplier): RedirectResponse
     {
         $orders = $supplier->purchaseOrders()->count();

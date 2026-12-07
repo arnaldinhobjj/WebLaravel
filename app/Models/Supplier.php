@@ -61,6 +61,14 @@ class Supplier extends Model
     }
 
     /**
+     * @return HasMany<SupplierCertificate, $this>
+     */
+    public function certificates(): HasMany
+    {
+        return $this->hasMany(SupplierCertificate::class)->orderBy('expires_on');
+    }
+
+    /**
      * @return HasMany<SupplierRating, $this>
      */
     public function ratings(): HasMany
