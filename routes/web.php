@@ -31,6 +31,7 @@ use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FileSettingsController;
+use App\Http\Controllers\FindController;
 use App\Http\Controllers\FireSafetyController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
@@ -43,6 +44,7 @@ use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\ParkingPermitController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
@@ -386,6 +388,9 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{inspection}', 'destroy')->whereNumber('inspection')->middleware('can:inspections.delete')->name('destroy');
     });
 
+    // The search box: people, keys, parking, permits to work, fleet and policies.
+    Route::get('/find', FindController::class)->middleware('throttle:120,1')->name('find');
+
     // Fire safety: weekly alarm tests by call point, and fire drills.
     Route::prefix('fire-safety')->name('fire-safety.')->middleware('can:fire_safety.view')->controller(FireSafetyController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -682,6 +687,16 @@ Route::middleware('auth')->group(function () {
         Route::get('/{policy}/edit', 'edit')->whereNumber('policy')->middleware('can:policies.edit')->name('edit');
         Route::put('/{policy}', 'update')->whereNumber('policy')->middleware('can:policies.edit')->name('update');
         Route::delete('/{policy}', 'destroy')->whereNumber('policy')->middleware('can:policies.delete')->name('destroy');
+    });
+
+    // Overtime: claims, decisions in the Approvals inbox, and monthly totals.
+    Route::prefix('overtime')->name('overtime.')->middleware('can:overtime.view')->controller(OvertimeController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:overtime.create')->name('store');
+        Route::get('/totals', 'totals')->middleware('can:overtime.approve')->name('totals');
+        Route::get('/totals/export', 'exportTotals')->middleware('can:overtime.approve')->name('totals.export');
+        Route::post('/{claim}/cancel', 'cancel')->whereNumber('claim')->name('cancel');
+        Route::post('/{claim}/decide', 'decide')->whereNumber('claim')->middleware('can:overtime.approve')->name('decide');
     });
 
     // Training: courses, who completed them and which certificates run out.

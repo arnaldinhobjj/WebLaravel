@@ -2347,3 +2347,15 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .policy-confirmed { display: flex; gap: 8px; align-items: center; color: var(--success); margin-top: 16px; }
 .checkbox-row { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .checkbox-row input { margin-top: 3px; }
+
+/* Search across registers */
+.search-form { position: relative; width: min(280px, 100%); }
+.search-form .search { width: 100%; }
+.find-results { position: absolute; right: 0; top: calc(100% + 6px); width: min(380px, calc(100vw - 32px)); max-height: 70vh; overflow-y: auto; z-index: 60; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16); padding: 6px; }
+.find-results h4 { margin: 8px 8px 4px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.find-results a { display: block; padding: 6px 8px; border-radius: 6px; color: var(--text); text-decoration: none; }
+.find-results a:hover, .find-results a.is-active { background: var(--surface-2); }
+.find-results a small { display: block; color: var(--text-muted); }
+.find-results .find-all { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 8px; font-size: 0.875rem; color: var(--accent); }
+.find-results .find-none { padding: 10px 8px; color: var(--text-muted); }
+.find-list li { padding: 8px 0; }

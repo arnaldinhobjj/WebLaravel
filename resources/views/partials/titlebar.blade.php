@@ -70,11 +70,14 @@
     @hasSection('search')
         @yield('search')
     @else
-        <label class="search">
-            <x-icon name="search" :size="16" />
-            <span class="sr-only">Search</span>
-            <input type="search" placeholder="Search" autocomplete="off" data-search-input>
-            <kbd>Ctrl K</kbd>
-        </label>
+        <form method="GET" action="{{ route('find') }}" class="search-form" role="search">
+            <label class="search">
+                <x-icon name="search" :size="16" />
+                <span class="sr-only">Search</span>
+                <input type="search" name="q" value="{{ request()->routeIs('find') ? request('q') : '' }}" placeholder="Search" autocomplete="off" data-search-input data-find-url="{{ route('find') }}" aria-controls="find-results" aria-expanded="false">
+                <kbd>Ctrl K</kbd>
+            </label>
+            <div class="find-results" id="find-results" role="listbox" hidden></div>
+        </form>
     @endif
 </div>

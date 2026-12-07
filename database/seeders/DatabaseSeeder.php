@@ -26,6 +26,7 @@ use App\Models\LostItem;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Meter;
+use App\Models\OvertimeClaim;
 use App\Models\ParkingPermit;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
@@ -168,6 +169,7 @@ class DatabaseSeeder extends Seeder
         $this->seedWaste($people);
         $this->seedPpe($people);
         $this->seedPolicies($people);
+        $this->seedOvertime($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1190,6 +1192,33 @@ class DatabaseSeeder extends Seeder
 
         $keys = new PolicyDocument(['title' => 'Key handling', 'summary' => 'Issuing and returning site keys.', 'tag_id' => Tag::where('name', 'Security')->value('id'), 'owner_id' => $people['Tom Achebe']->id]);
         $keys->publish('Every key out is signed for in the key register. Master keys never leave the site and are never lent on.', null, $people['Tom Achebe']);
+    }
+
+    /**
+     * Overtime: last month approved for payroll, two claims this week waiting,
+     * one rejected.
+     */
+    private function seedOvertime($people): void
+    {
+        $alex = $people['Alex Morgan'];
+        // [person, days ago, hours, rate, reason, status]
+        $claims = [
+            ['Tom Achebe', 40, 4, '1.5', 'Covered the night shift for Sam', 'approved'],
+            ['Tom Achebe', 33, 2.5, '1.5', 'Stayed for the late delivery', 'approved'],
+            ['Sam Okafor', 36, 8, '2.0', 'Sunday stocktake in the plant room', 'approved'],
+            ['Derek Lamar', 30, 3, '1.5', 'Boiler breakdown callout', 'approved'],
+            ['Derek Lamar', 12, 1.5, '1.5', 'Finished the bay 6 racking', 'approved'],
+            ['Priya Natarajan', 9, 2, '1.0', 'Year-end supplier review', 'rejected'],
+            ['Tom Achebe', 2, 3.5, '1.5', 'Covered the gatehouse after the drill', 'pending'],
+            ['Sam Okafor', 1, 6, '2.0', 'Sunday: shutdown of the compressor', 'pending'],
+        ];
+        foreach ($claims as [$person, $daysAgo, $hours, $rate, $reason, $status]) {
+            OvertimeClaim::create([
+                'user_id' => $people[$person]->id, 'worked_on' => today()->subDays($daysAgo), 'hours' => $hours, 'rate' => $rate, 'reason' => $reason, 'status' => $status,
+                'decided_by_id' => $status === 'pending' ? null : $alex->id, 'decided_at' => $status === 'pending' ? null : today()->subDays($daysAgo - 1)->setTime(9, 0),
+                'decision_note' => $status === 'rejected' ? 'Office hours work; take the time back instead.' : null,
+            ]);
+        }
     }
 
     /**
