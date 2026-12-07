@@ -25,6 +25,8 @@ use App\Models\Inspection;
 use App\Models\InspectionTemplate;
 use App\Models\Invoice;
 use App\Models\LeaveRequest;
+use App\Models\Locker;
+use App\Models\LockerBank;
 use App\Models\LostItem;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
@@ -179,6 +181,8 @@ class DatabaseSeeder extends Seeder
         $this->seedParcels($people);
         $this->seedSubstances($people);
         $this->seedFirstAid($people);
+        $this->seedLockers($people);
+        $this->seedVehicleChecks($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1341,6 +1345,44 @@ class DatabaseSeeder extends Seeder
                 'occurred_at' => now()->subDays($daysAgo)->setTime(11, 15), 'user_id' => $visitor === null ? $people[$who]->id : null, 'patient_name' => $visitor,
                 'location' => $where, 'injury' => $injury, 'treatment' => $treatment, 'outcome' => $outcome, 'treated_by_id' => $priya->id,
             ]);
+        }
+    }
+
+    /**
+     * Two banks of lockers, a few held and one out of order.
+     */
+    private function seedLockers($people): void
+    {
+        $changing = LockerBank::create(['name' => 'Changing room B', 'location' => 'Warehouse B, ground floor', 'prefix' => 'B']);
+        $changing->lockers()->createMany(collect(range(1, 24))->map(fn (int $number): array => ['number' => $number])->all());
+        $office = LockerBank::create(['name' => 'Gatehouse', 'location' => 'Gatehouse, by the staff door', 'prefix' => 'G']);
+        $office->lockers()->createMany(collect(range(1, 8))->map(fn (int $number): array => ['number' => $number])->all());
+
+        foreach ([['B', 3, 'Tom Achebe', 210], ['B', 4, 'Sam Okafor', 160], ['B', 11, 'Derek Lamar', 400], ['G', 1, 'Priya Natarajan', 90]] as [$prefix, $number, $person, $daysAgo]) {
+            Locker::whereBelongsTo($prefix === 'B' ? $changing : $office, 'bank')->where('number', $number)
+                ->update(['user_id' => $people[$person]->id, 'assigned_on' => today()->subDays($daysAgo)]);
+        }
+        Locker::whereBelongsTo($changing, 'bank')->where('number', 7)->update(['out_of_order' => true, 'note' => 'Lock jammed; locksmith booked']);
+    }
+
+    /**
+     * Walkaround checks on the vehicles in use: mostly fine, one with a
+     * defect still safe to drive.
+     */
+    private function seedVehicleChecks($people): void
+    {
+        $drivers = [$people['Tom Achebe'], $people['Sam Okafor'], $people['Derek Lamar']];
+        foreach (Vehicle::where('status', 'active')->orderBy('id')->get() as $index => $vehicle) {
+            foreach ([6, 3, 1] as $daysAgo) {
+                $defect = $index === 0 && $daysAgo === 1;
+                $vehicle->checks()->create([
+                    'user_id' => ($vehicle->user_id !== null ? $vehicle->driver : $drivers[($index + $daysAgo) % 3])->id,
+                    'checked_at' => now()->subDays($daysAgo)->setTime(7, 40),
+                    'defects' => $defect ? ['wipers'] : [],
+                    'note' => $defect ? 'Screenwash empty; topped up from the store but the nearside blade is split.' : null,
+                    'safe_to_drive' => true,
+                ]);
+            }
         }
     }
 

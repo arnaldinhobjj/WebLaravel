@@ -40,6 +40,7 @@ use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LeaveController;
+use App\Http\Controllers\LockerController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\LostItemController;
 use App\Http\Controllers\MailroomController;
@@ -75,6 +76,7 @@ use App\Http\Controllers\TicketFollowController;
 use App\Http\Controllers\TicketTimeEntryController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\UtilityController;
+use App\Http\Controllers\VehicleCheckController;
 use App\Http\Controllers\VehicleController;
 use App\Http\Controllers\VisitorController;
 use App\Http\Controllers\WarehouseController;
@@ -423,6 +425,8 @@ Route::middleware('auth')->group(function () {
             Route::put('/', 'update')->middleware('can:fleet.edit')->name('update');
             Route::delete('/', 'destroy')->middleware('can:fleet.delete')->name('destroy');
             Route::post('/readings', 'storeReading')->middleware('can:fleet.edit')->name('readings.store');
+            Route::get('/check', [VehicleCheckController::class, 'create'])->middleware('can:fleet.check')->name('checks.create');
+            Route::post('/checks', [VehicleCheckController::class, 'store'])->middleware('can:fleet.check')->name('checks.store');
         });
     });
 
@@ -691,6 +695,17 @@ Route::middleware('auth')->group(function () {
         Route::get('/{policy}/edit', 'edit')->whereNumber('policy')->middleware('can:policies.edit')->name('edit');
         Route::put('/{policy}', 'update')->whereNumber('policy')->middleware('can:policies.edit')->name('update');
         Route::delete('/{policy}', 'destroy')->whereNumber('policy')->middleware('can:policies.delete')->name('destroy');
+    });
+
+    // Lockers: banks of lockers and who has each one.
+    Route::prefix('lockers')->name('lockers.')->middleware('can:lockers.view')->controller(LockerController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'storeBank')->middleware('can:lockers.edit')->name('banks.store');
+        Route::get('/{bank}', 'show')->whereNumber('bank')->name('show');
+        Route::delete('/{bank}', 'destroyBank')->whereNumber('bank')->middleware('can:lockers.edit')->name('banks.destroy');
+        Route::post('/locker/{locker}/assign', 'assign')->whereNumber('locker')->middleware('can:lockers.edit')->name('assign');
+        Route::post('/locker/{locker}/release', 'release')->whereNumber('locker')->middleware('can:lockers.edit')->name('release');
+        Route::post('/locker/{locker}/repair', 'repair')->whereNumber('locker')->middleware('can:lockers.edit')->name('repair');
     });
 
     // First aid: treatments (health data, first aid permission only) and monthly kit checks.

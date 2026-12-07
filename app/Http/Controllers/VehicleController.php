@@ -63,6 +63,7 @@ class VehicleController extends Controller
             'vehicle' => $vehicle,
             'readings' => $readings->take(20),
             'milesThisYear' => $this->distanceSince($readings, today()->startOfYear()),
+            'checks' => $vehicle->checks()->with('user')->limit(10)->get(),
         ]);
     }
 
