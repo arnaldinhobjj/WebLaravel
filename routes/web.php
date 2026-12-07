@@ -50,6 +50,7 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SharedActionController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\ShipmentController;
+use App\Http\Controllers\SiteKeyController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TagController;
@@ -63,6 +64,7 @@ use App\Http\Controllers\UtilityController;
 use App\Http\Controllers\VisitorController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WorkOrderController;
+use App\Http\Controllers\WorkPermitController;
 use App\Http\Middleware\EnsureCurrentUser;
 use App\Models\Folder;
 use App\Models\Invoice;
@@ -326,6 +328,32 @@ Route::middleware('auth')->group(function () {
         Route::get('/{item}', 'show')->whereNumber('item')->name('show');
         Route::post('/{item}/close', 'close')->whereNumber('item')->middleware('can:lost_property.edit')->name('close');
         Route::delete('/{item}', 'destroy')->whereNumber('item')->middleware('can:lost_property.delete')->name('destroy');
+    });
+
+    // Permits to work: dangerous work approved by someone else and closed out when safe.
+    Route::prefix('permits')->name('permits.')->middleware('can:work_permits.view')->controller(WorkPermitController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:work_permits.create')->name('create');
+        Route::post('/', 'store')->middleware('can:work_permits.create')->name('store');
+        Route::get('/{permit}', 'show')->whereNumber('permit')->name('show');
+        Route::post('/{permit}/decide', 'decide')->whereNumber('permit')->middleware('can:work_permits.approve')->name('decide');
+        Route::post('/{permit}/close', 'close')->whereNumber('permit')->name('close');
+        Route::post('/{permit}/cancel', 'cancel')->whereNumber('permit')->name('cancel');
+    });
+
+    // Keys: the physical keys and who has a copy.
+    Route::prefix('keys')->name('keys.')->middleware('can:keys.view')->controller(SiteKeyController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:keys.create')->name('create');
+        Route::post('/', 'store')->middleware('can:keys.create')->name('store');
+        Route::prefix('{key}')->whereNumber('key')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:keys.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:keys.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:keys.delete')->name('destroy');
+            Route::post('/issue', 'issue')->middleware('can:keys.edit')->name('issue');
+            Route::post('/issues/{issue}/return', 'return')->whereNumber('issue')->middleware('can:keys.edit')->name('return');
+        });
     });
 
     Route::prefix('rooms')->name('rooms.')->middleware('can:rooms.view')->controller(RoomController::class)->group(function () {

@@ -2259,3 +2259,9 @@ a.pill { text-decoration: none; }
 .risk-grid td a { display: block; line-height: 40px; color: inherit; text-decoration: none; }
 .risk-grid td.is-selected { outline: 2px solid var(--accent); }
 .risk-grid-axes { margin: 6px 0 0; }
+
+/* Permits to work: the precautions checklist. */
+fieldset.permit-checks { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.permit-checks legend { padding: 0; margin-bottom: 6px; font-weight: 500; }
+.permit-check-list li { display: flex; align-items: center; gap: 8px; }
+.permit-check-list li svg { flex: none; color: var(--accent); }

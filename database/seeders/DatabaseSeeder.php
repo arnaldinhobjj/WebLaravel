@@ -27,6 +27,7 @@ use App\Models\Risk;
 use App\Models\Room;
 use App\Models\Shift;
 use App\Models\Shipment;
+use App\Models\SiteKey;
 use App\Models\StockItem;
 use App\Models\Supplier;
 use App\Models\SupplierRating;
@@ -39,6 +40,7 @@ use App\Models\User;
 use App\Models\Visitor;
 use App\Models\Warehouse;
 use App\Models\WorkOrder;
+use App\Models\WorkPermit;
 use App\Services\Workflows\Workflow;
 use App\Services\Workflows\WorkflowParser;
 use App\Support\PagePermissions;
@@ -142,6 +144,8 @@ class DatabaseSeeder extends Seeder
         $this->seedAnnouncements($people);
         $this->seedRisks($people);
         $this->seedLostProperty($people);
+        $this->seedKeys($people);
+        $this->seedPermits($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -850,6 +854,62 @@ class DatabaseSeeder extends Seeder
                 'found_where' => $where, 'found_at' => now()->subDays($daysAgo)->setTime(9, 30), 'logged_by_id' => $people['Derek Lamar']->id,
                 'kept_in' => 'Gatehouse cabinet', 'status' => $status, 'returned_to' => $returnedTo,
                 'closed_by_id' => $status === 'held' ? null : $people['Derek Lamar']->id, 'closed_at' => $status === 'held' ? null : now()->subDays($daysAgo - 1),
+            ]);
+        }
+    }
+
+    /**
+     * The key cabinet: Security gives keys out; a plant room copy is out
+     * with Tom and late, the server room key is restricted.
+     */
+    private function seedKeys($people): void
+    {
+        $security = Tag::where('name', 'Security')->first();
+        $security?->update(['permissions' => array_values(array_unique([...$security->permissions ?? [], 'keys.view', 'keys.create', 'keys.edit']))]);
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+
+        // [code, opens, building, copies, restricted, kept in]
+        $keys = [
+            ['K-001', 'Main gate padlock', null, 3, false, 'Gatehouse key safe, hook 1'],
+            ['K-014', 'Plant room, door C0.04', 'Building C', 2, false, 'Gatehouse key safe, hook 14'],
+            ['K-020', 'Server room', 'Building C', 1, true, 'Facilities manager’s safe'],
+            ['K-031', 'Warehouse B roller shutter', 'Warehouse B', 2, false, 'Gatehouse key safe, hook 31'],
+            ['K-045', 'Generator enclosure', 'Power house', 1, false, 'Gatehouse key safe, hook 45'],
+        ];
+        foreach ($keys as [$code, $opens, $where, $copies, $restricted, $keptIn]) {
+            SiteKey::create(['code' => $code, 'opens' => $opens, 'building_id' => $where === null ? null : $building($where), 'copies' => $copies, 'restricted' => $restricted, 'kept_in' => $keptIn]);
+        }
+
+        $key = fn (string $code): SiteKey => SiteKey::where('code', $code)->sole();
+        $key('K-014')->issues()->create(['user_id' => $people['Tom Achebe']->id, 'issued_by_id' => $people['Derek Lamar']->id, 'due_back_on' => today()->subDay(), 'purpose' => 'Pump repair', 'created_at' => now()->subDays(3)]);
+        $key('K-001')->issues()->create(['user_id' => $people['Sam Okafor']->id, 'issued_by_id' => $people['Derek Lamar']->id, 'purpose' => 'Early shift opening']);
+        $key('K-020')->issues()->create(['user_id' => $people['Sam Okafor']->id, 'issued_by_id' => $people['Derek Lamar']->id, 'purpose' => 'Switch replacement',
+            'created_at' => now()->subDays(20), 'returned_at' => now()->subDays(19), 'received_by_id' => $people['Derek Lamar']->id]);
+    }
+
+    /**
+     * Permits to work: hot work going on now, a confined space entry waiting
+     * for approval, one left open past its end, and a closed one.
+     */
+    private function seedPermits($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [type, title, building, location, done by, starts in hours, hours, status, requester, decider, closed note]
+        $permits = [
+            ['hot_work', 'Weld new bracket on conveyor 3', 'Warehouse B', 'Bay 2, conveyor 3', 'Tom Achebe', -2, 8, 'approved', 'Tom Achebe', 'Priya Natarajan', null],
+            ['confined_space', 'Inspect the inside of water tank 2', 'Power house', 'Water tank 2', 'Hydro Repairs Ltd', 22, 6, 'requested', 'Sam Okafor', null, null],
+            ['electrical', 'Replace distribution board DB-4', 'Building C', 'Riser cupboard, floor 2', 'Brightline IT', -30, 6, 'approved', 'Sam Okafor', 'Alex Morgan', null],
+            ['height', 'Clear the gutters on the north roof', 'Warehouse B', 'North roof', 'CleanCo Facilities', -170, 5, 'closed', 'Helena Brandt', 'Alex Morgan', 'Harness returned, area reopened.'],
+        ];
+        foreach ($permits as [$type, $title, $where, $location, $doneBy, $startsIn, $hours, $status, $requester, $decider, $closeNote]) {
+            $startsAt = now()->startOfHour()->addHours($startsIn);
+            WorkPermit::create([
+                'type' => $type, 'title' => $title, 'building_id' => $building($where), 'location' => $location, 'done_by' => $doneBy,
+                'starts_at' => $startsAt, 'ends_at' => $startsAt->copy()->addHours($hours), 'checks' => WorkPermit::TYPES[$type]['checks'], 'status' => $status,
+                'requested_by_id' => $people[$requester]->id, 'created_at' => $startsAt->copy()->subDay(),
+                'decided_by_id' => $decider === null ? null : $people[$decider]->id, 'decided_at' => $decider === null ? null : $startsAt->copy()->subHours(3),
+                'closed_by_id' => $closeNote === null ? null : $people[$requester]->id, 'closed_at' => $closeNote === null ? null : $startsAt->copy()->addHours($hours),
+                'close_note' => $closeNote,
             ]);
         }
     }

@@ -6,6 +6,7 @@ use App\Models\Invoice;
 use App\Models\LeaveRequest;
 use App\Models\PurchaseOrder;
 use App\Models\User;
+use App\Models\WorkPermit;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -19,7 +20,7 @@ class Approvals
      */
     public static function appliesTo(User $person): bool
     {
-        return $person->hasPermission('purchase_orders.approve') || $person->hasPermission('invoices.approve') || $person->hasPermission('leave.approve');
+        return $person->hasPermission('purchase_orders.approve') || $person->hasPermission('invoices.approve') || $person->hasPermission('leave.approve') || $person->hasPermission('work_permits.approve');
     }
 
     /**
@@ -63,10 +64,20 @@ class Approvals
     }
 
     /**
+     * Other people's permits to work waiting for approval, or null when the person doesn't approve them.
+     *
+     * @return Builder<WorkPermit>|null
+     */
+    public static function permits(User $person): ?Builder
+    {
+        return $person->hasPermission('work_permits.approve') ? WorkPermit::awaiting($person) : null;
+    }
+
+    /**
      * How many things wait for the person, for the sidebar badge.
      */
     public static function count(User $person): int
     {
-        return (int) self::purchaseOrders($person)?->count() + (int) self::invoices($person)?->count() + (int) self::leave($person)?->count();
+        return (int) self::purchaseOrders($person)?->count() + (int) self::invoices($person)?->count() + (int) self::leave($person)?->count() + (int) self::permits($person)?->count();
     }
 }
