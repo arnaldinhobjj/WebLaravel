@@ -2293,3 +2293,10 @@ fieldset.permit-checks legend { padding: 0; margin-bottom: 6px; font-weight: 500
 .stocktake-table tr.has-variance td { background: rgba(183, 121, 31, 0.08); }
 .variance-down { color: var(--danger); }
 .variance-up { color: var(--success); }
+
+/* Calendar subscription */
+.calendar-subscribe { margin-top: 20px; }
+.calendar-subscribe .sub-title { display: flex; align-items: center; gap: 8px; }
+.feed-link { display: flex; gap: 8px; margin: 10px 0; }
+.feed-link input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.feed-actions { display: flex; gap: 16px; }

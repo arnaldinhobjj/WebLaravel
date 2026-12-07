@@ -14,6 +14,7 @@ use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
+use App\Http\Controllers\CalendarFeedController;
 use App\Http\Controllers\ComplianceReportController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\CorrectiveActionController;
@@ -82,6 +83,9 @@ Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store']);
 });
+
+// A person's private calendar subscription: the secret link is the key, so no sign-in.
+Route::get('/calendar/feed/{token}.ics', [CalendarFeedController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:60,1')->name('calendar.feed');
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
@@ -292,6 +296,8 @@ Route::middleware('auth')->group(function () {
     Route::prefix('leave')->name('leave.')->middleware('can:leave.view')->controller(LeaveController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/create', 'create')->name('create');
+        Route::get('/balances', 'balances')->middleware('can:leave.approve')->name('balances');
+        Route::get('/balances/export', 'exportBalances')->middleware('can:leave.approve')->name('balances.export');
         Route::post('/', 'store')->name('store');
         Route::post('/{leave}/decide', 'decide')->whereNumber('leave')->name('decide');
         Route::post('/{leave}/cancel', 'cancel')->whereNumber('leave')->name('cancel');
@@ -616,6 +622,8 @@ Route::middleware('auth')->group(function () {
 
     // Calendar: due tickets, expected visitors and your shifts, a month at a time.
     Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
+    Route::post('/calendar/feed', [CalendarFeedController::class, 'reset'])->name('calendar.feed.reset');
+    Route::delete('/calendar/feed', [CalendarFeedController::class, 'destroy'])->name('calendar.feed.destroy');
 
     // The bell: reminders sent to you.
     Route::prefix('notifications')->name('notifications.')->controller(NotificationController::class)->group(function () {

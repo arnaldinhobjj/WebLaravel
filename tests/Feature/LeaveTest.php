@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\LeaveRequest;
 use App\Models\Shift;
+use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -62,5 +63,24 @@ class LeaveTest extends TestCase
 
         $this->post(route('leave.cancel', $leave))->assertSessionHas('status', 'Cancelled your leave for Mon 14 – Tue 15 Dec 2026.');
         $this->post(route('leave.cancel', $own))->assertForbidden();
+    }
+
+    public function test_approvers_see_everyones_balances_and_export_them(): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $manager = User::factory()->withPermissions('leave.view', 'leave.approve')->create(['name' => 'Alex Morgan']);
+        $tom = User::factory()->withPermissions('leave.view')->create(['name' => 'Tom Achebe']);
+        LeaveRequest::factory()->create(['user_id' => $tom->id, 'status' => 'approved', 'starts_on' => '2026-06-01', 'ends_on' => '2026-06-05', 'days' => 5]);
+        LeaveRequest::factory()->create(['user_id' => $tom->id, 'status' => 'pending', 'starts_on' => '2026-12-30', 'ends_on' => '2027-01-05', 'days' => 5]);
+        LeaveRequest::factory()->create(['user_id' => $tom->id, 'status' => 'declined', 'starts_on' => '2026-08-03', 'ends_on' => '2026-08-07', 'days' => 5]);
+        LeaveRequest::factory()->create(['user_id' => $tom->id, 'type' => 'sick', 'status' => 'approved', 'starts_on' => '2026-03-02', 'ends_on' => '2026-03-03', 'days' => 2]);
+
+        $this->actingAs($tom)->get(route('leave.balances'))->assertForbidden();
+
+        $this->actingAs($manager)->get(route('leave.balances'))->assertOk()->assertSeeInOrder(['Tom Achebe', '5', '2', '18', '2']);
+        $csv = $this->get(route('leave.balances.export', ['year' => 2027]))->assertOk()->streamedContent();
+        $rows = collect(explode("\n", trim($csv)))->map(fn (string $line): array => str_getcsv($line, escape: ''));
+        $this->assertSame(['Tom Achebe', $tom->email, '25', '0', '3', '22', '0'], $rows->firstWhere(0, 'Tom Achebe'));
     }
 }

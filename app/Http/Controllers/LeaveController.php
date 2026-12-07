@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\LeaveRequest;
 use App\Notifications\DueDateReminder;
+use App\Support\Csv;
 use App\Support\CurrentUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Leave: everyone asks for days off and sees who is away; people who
@@ -48,6 +50,43 @@ class LeaveController extends Controller
             'approves' => $approves,
             'annualTaken' => LeaveRequest::annualDaysTaken($me, today()->year),
         ]);
+    }
+
+    /**
+     * Annual leave taken, waiting and left, and sick days, for everyone in a year.
+     */
+    public function balances(Request $request): View
+    {
+        $year = $this->balanceYear($request);
+
+        return view('leave.balances', ['year' => $year, 'balances' => LeaveRequest::balances($year)]);
+    }
+
+    public function exportBalances(Request $request): StreamedResponse
+    {
+        $year = $this->balanceYear($request);
+        $balances = LeaveRequest::balances($year);
+
+        return response()->streamDownload(function () use ($balances) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Name', 'Email', 'Allowance', 'Annual taken', 'Annual waiting', 'Annual left', 'Sick days'], escape: '');
+            foreach ($balances as $row) {
+                fputcsv($out, array_map(Csv::safe(...), [
+                    $row['user']->name, $row['user']->email, LeaveRequest::ANNUAL_ALLOWANCE, $row['taken'], $row['waiting'], $row['left'], $row['sick'],
+                ]), escape: '');
+            }
+            fclose($out);
+        }, "leave-balances-{$year}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * The year asked for, within a few years of now; this year otherwise.
+     */
+    private function balanceYear(Request $request): int
+    {
+        $year = $request->integer('year', today()->year);
+
+        return $year >= today()->year - 5 && $year <= today()->year + 1 ? $year : today()->year;
     }
 
     public function create(): View

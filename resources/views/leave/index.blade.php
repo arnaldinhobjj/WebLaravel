@@ -12,6 +12,9 @@
             </p>
         </div>
         <div class="page-head-actions">
+            @if ($approves)
+                <a href="{{ route('leave.balances') }}" class="btn">Balances</a>
+            @endif
             <a href="{{ route('leave.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> Ask for leave</a>
         </div>
     </div>

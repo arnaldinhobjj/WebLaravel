@@ -57,4 +57,33 @@
             </div>
         @endforeach
     </div>
+
+    @php $calendarToken = auth()->user()->calendar_token; @endphp
+    <section class="card calendar-subscribe" id="subscribe">
+        <h3 class="sub-title"><x-icon name="calendar" :size="18" /> Subscribe in your own calendar</h3>
+        <p class="muted">A private link to your shifts, approved leave and room bookings, for Outlook, Google Calendar or your phone. Your calendar app checks it for changes every hour or so. Anyone with the link can see these, so keep it to yourself.</p>
+        @if ($calendarToken)
+            @php $feedUrl = route('calendar.feed', $calendarToken); @endphp
+            <div class="feed-link">
+                <input type="text" readonly value="{{ $feedUrl }}" aria-label="Your calendar link" onclick="this.select()">
+                <button type="button" class="btn" data-copy="{{ $feedUrl }}">Copy link</button>
+            </div>
+            <div class="feed-actions">
+                <form method="POST" action="{{ route('calendar.feed.reset') }}" data-confirm="Make a new link? The old one stops working, so you will need to subscribe again.">
+                    @csrf
+                    <button type="submit" class="link-btn">Make a new link</button>
+                </form>
+                <form method="POST" action="{{ route('calendar.feed.destroy') }}" data-confirm="Turn off your calendar link?">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit" class="link-btn danger">Turn it off</button>
+                </form>
+            </div>
+        @else
+            <form method="POST" action="{{ route('calendar.feed.reset') }}">
+                @csrf
+                <button type="submit" class="btn btn-primary">Get my link</button>
+            </form>
+        @endif
+    </section>
 @endsection

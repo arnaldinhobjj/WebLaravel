@@ -264,7 +264,7 @@
             } catch (e) {
                 toast('Could not copy to clipboard');
             }
-            button.closest('details').removeAttribute('open');
+            button.closest('details')?.removeAttribute('open');
         });
     });
 
