@@ -14,6 +14,9 @@ use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
 use App\Models\Department;
 use App\Models\Equipment;
+use App\Models\FireAlarmTest;
+use App\Models\FireCallPoint;
+use App\Models\FireDrill;
 use App\Models\Incident;
 use App\Models\Invoice;
 use App\Models\LeaveRequest;
@@ -41,6 +44,7 @@ use App\Models\Ticket;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
 use App\Models\User;
+use App\Models\Vehicle;
 use App\Models\Visitor;
 use App\Models\Warehouse;
 use App\Models\WorkOrder;
@@ -153,6 +157,8 @@ class DatabaseSeeder extends Seeder
         $this->seedCorrectiveActions($people);
         $this->seedParking($people);
         $this->seedStocktake($people);
+        $this->seedFleet($people);
+        $this->seedFireSafety($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -988,6 +994,63 @@ class DatabaseSeeder extends Seeder
         $cut->applyChanges(['owner_id' => $people['Alex Morgan']->id], $people['Alex Morgan']);
         $cut->update(['outcome' => 'Cut-resistant gloves are now kept at the bench, and the toolbox talk covered handling sheet metal.']);
         $cut->applyChanges(['status' => 'closed'], $people['Alex Morgan']);
+    }
+
+    /**
+     * Five vehicles: one with its service overdue, one with its MOT coming up,
+     * one off the road; mileage for the vans.
+     */
+    private function seedFleet($people): void
+    {
+        // [registration, make and model, kind, status, driver, MOT in days, service in days, odometer readings (days ago => miles)]
+        $vehicles = [
+            ['LK70PRN', 'Ford Transit Custom', 'van', 'active', 'Tom Achebe', 140, -6, [330 => 41200, 180 => 47950, 30 => 52300, 2 => 53110]],
+            ['HN19DEX', 'Nissan Leaf', 'car', 'active', null, 12, 75, [300 => 18200, 60 => 24110]],
+            ['YD68TRG', 'VW Caddy', 'van', 'active', 'Sam Okafor', 210, 95, [200 => 88400, 10 => 96015]],
+            ['FL-03', 'Linde H25 forklift', 'forklift', 'active', 'Priya Natarajan', null, 20, []],
+            ['MX15ABC', 'Toyota Hilux', 'truck', 'off_road', null, -40, -70, [400 => 120400]],
+        ];
+        foreach ($vehicles as [$registration, $makeModel, $kind, $status, $driver, $motIn, $serviceIn, $readings]) {
+            $vehicle = Vehicle::create([
+                'registration' => ParkingPermit::normaliseRegistration($registration), 'make_model' => $makeModel, 'kind' => $kind, 'status' => $status,
+                'user_id' => $driver ? $people[$driver]->id : null, 'mot_due_on' => $motIn === null ? null : today()->addDays($motIn),
+                'service_due_on' => today()->addDays($serviceIn), 'notes' => $status === 'off_road' ? 'Gearbox fault; waiting for a quote.' : null,
+            ]);
+            foreach ($readings as $daysAgo => $odometer) {
+                $vehicle->readings()->create(['read_on' => today()->subDays($daysAgo), 'odometer' => $odometer, 'user_id' => $people['Alex Morgan']->id]);
+            }
+        }
+    }
+
+    /**
+     * Six call points tested in turn each week, one failed test since fixed,
+     * and two drills, the older one slow.
+     */
+    private function seedFireSafety($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        $points = collect([
+            ['CP-01', 'Main entrance, by reception', 'Building C'],
+            ['CP-02', 'First floor, top of the east stairs', 'Building C'],
+            ['CP-03', 'Canteen fire exit', 'Building C'],
+            ['CP-04', 'Roller door, bay 1', 'Warehouse B'],
+            ['CP-05', 'Rear fire exit by the compressor', 'Power house'],
+            ['CP-06', 'Inside the gatehouse door', 'Gatehouse'],
+        ])->map(fn (array $point): FireCallPoint => FireCallPoint::create(['code' => $point[0], 'location' => $point[1], 'building_id' => $building($point[2])]));
+
+        foreach (range(9, 1) as $weeksAgo) {
+            $point = $points[(9 - $weeksAgo) % $points->count()];
+            $failed = $weeksAgo === 9;
+            FireAlarmTest::create([
+                'fire_call_point_id' => $point->id, 'tested_at' => today()->subWeeks($weeksAgo)->addDays(2)->setTime(10, 0),
+                'passed' => ! $failed, 'note' => $failed ? 'Sounder by reception too quiet; replaced the next day.' : null, 'user_id' => $people['Tom Achebe']->id,
+            ]);
+        }
+
+        FireDrill::create(['held_at' => today()->subMonths(8)->setTime(11, 30), 'evacuation_seconds' => 214, 'people_count' => 76,
+            'notes' => 'The power house could not hear the sounder over the compressor.', 'user_id' => $people['Tom Achebe']->id]);
+        FireDrill::create(['held_at' => today()->subMonths(2)->setTime(14, 15), 'evacuation_seconds' => 158, 'people_count' => 81,
+            'notes' => 'Better. Visitors were slow to leave the meeting rooms.', 'user_id' => $people['Tom Achebe']->id]);
     }
 
     /**

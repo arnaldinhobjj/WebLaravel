@@ -31,6 +31,7 @@ use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FileSettingsController;
+use App\Http\Controllers\FireSafetyController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InvoiceController;
@@ -65,6 +66,7 @@ use App\Http\Controllers\TicketFollowController;
 use App\Http\Controllers\TicketTimeEntryController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\UtilityController;
+use App\Http\Controllers\VehicleController;
 use App\Http\Controllers\VisitorController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WorkOrderController;
@@ -362,6 +364,29 @@ Route::middleware('auth')->group(function () {
             Route::delete('/', 'destroy')->middleware('can:keys.delete')->name('destroy');
             Route::post('/issue', 'issue')->middleware('can:keys.edit')->name('issue');
             Route::post('/issues/{issue}/return', 'return')->whereNumber('issue')->middleware('can:keys.edit')->name('return');
+        });
+    });
+
+    // Fire safety: weekly alarm tests by call point, and fire drills.
+    Route::prefix('fire-safety')->name('fire-safety.')->middleware('can:fire_safety.view')->controller(FireSafetyController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/tests', 'storeTest')->middleware('can:fire_safety.edit')->name('tests.store');
+        Route::post('/drills', 'storeDrill')->middleware('can:fire_safety.edit')->name('drills.store');
+        Route::post('/call-points', 'storeCallPoint')->middleware('can:fire_safety.edit')->name('call-points.store');
+        Route::delete('/call-points/{callPoint}', 'destroyCallPoint')->whereNumber('callPoint')->middleware('can:fire_safety.edit')->name('call-points.destroy');
+    });
+
+    // Fleet: company vehicles, MOT and service dates, mileage.
+    Route::prefix('fleet')->name('fleet.')->middleware('can:fleet.view')->controller(VehicleController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:fleet.create')->name('create');
+        Route::post('/', 'store')->middleware('can:fleet.create')->name('store');
+        Route::prefix('{vehicle}')->whereNumber('vehicle')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:fleet.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:fleet.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:fleet.delete')->name('destroy');
+            Route::post('/readings', 'storeReading')->middleware('can:fleet.edit')->name('readings.store');
         });
     });
 

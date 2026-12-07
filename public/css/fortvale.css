@@ -2300,3 +2300,11 @@ fieldset.permit-checks legend { padding: 0; margin-bottom: 6px; font-weight: 500
 .feed-link { display: flex; gap: 8px; margin: 10px 0; }
 .feed-link input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 .feed-actions { display: flex; gap: 16px; }
+
+/* Fire safety */
+.fire-status { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.fire-status .stat-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-left: 4px solid var(--success); }
+.fire-status .stat-card.is-bad { border-left-color: var(--danger); }
+.fire-status .stat-card.is-bad strong { color: var(--danger); }
+.padded-list { padding: 4px 16px; }
+tr.is-next td { background: rgba(36, 86, 214, 0.05); }

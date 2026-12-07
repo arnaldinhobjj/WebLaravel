@@ -81,6 +81,8 @@ class PagePermissions
         'lost_property' => ['label' => 'Lost property', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'keys' => ['label' => 'Keys', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'parking' => ['label' => 'Parking', 'abilities' => ['view', 'create', 'edit']],
+        'fleet' => ['label' => 'Fleet', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'fire_safety' => ['label' => 'Fire safety', 'abilities' => ['view', 'edit']],
         'tags' => ['label' => 'Tags', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'departments' => ['label' => 'Departments', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'people' => ['label' => 'People', 'abilities' => ['view', 'create', 'edit']],
