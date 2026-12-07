@@ -7,7 +7,10 @@ use App\Models\CorrectiveAction;
 use App\Models\Equipment;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
+use App\Models\FireExtinguisher;
+use App\Models\Parcel;
 use App\Models\PpeIssue;
+use App\Models\Substance;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
 use App\Models\TrainingCourse;
@@ -113,5 +116,37 @@ class DueDateReminderTest extends TestCase
         $this->artisan('reminders:send');
         $this->assertSame('Tom Achebe’s Hi-vis vest or jacket should be replaced today', $tom->fresh()->unreadNotifications->sortByDesc('created_at')->first()->data['title']);
         $this->assertCount(1, $fireWarden->fresh()->notifications);
+    }
+
+    public function test_substance_reviews_waiting_post_and_extinguisher_services_are_reminded(): void
+    {
+        $this->travelTo('2026-12-07 07:00:00');
+        $safetyLead = User::factory()->withPermissions('substances.view', 'substances.edit')->create();
+        $owner = User::factory()->withPermissions('substances.view')->create();
+        $fireWarden = User::factory()->withPermissions('fire_safety.view', 'fire_safety.edit')->create();
+        $tom = User::factory()->create();
+
+        Substance::factory()->create(['name' => 'Thick bleach', 'reviewed_on' => '2025-12-20', 'owner_id' => $owner->id, 'archived_at' => null]);
+        Substance::factory()->create(['name' => 'Old degreaser', 'reviewed_on' => '2025-12-20', 'archived_at' => now()]);
+        Substance::factory()->create(['name' => 'Fresh paint', 'reviewed_on' => '2026-11-01', 'archived_at' => null]);
+        Parcel::create(['user_id' => $tom->id, 'size' => 'small', 'sender' => 'Screwfix', 'received_at' => '2026-12-03 09:00:00']);
+        Parcel::create(['user_id' => $tom->id, 'size' => 'letter', 'received_at' => '2026-12-06 09:00:00']);
+        Parcel::create(['user_id' => $tom->id, 'size' => 'large', 'received_at' => '2026-11-20 09:00:00', 'collected_at' => '2026-11-21 09:00:00']);
+        FireExtinguisher::create(['code' => 'FE-01', 'type' => 'co2', 'location' => 'Server room', 'last_serviced_on' => '2025-12-07']);
+        FireExtinguisher::create(['code' => 'FE-02', 'type' => 'foam', 'location' => 'Bay 1', 'last_serviced_on' => '2026-06-01']);
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 4 reminders.')->assertSuccessful();
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+
+        $this->assertSame('The assessment for Thick bleach is due a review 20 Dec 2026', $safetyLead->notifications->sole()->data['title']);
+        $this->assertCount(1, $owner->notifications);
+        $this->assertSame('Your post is still waiting at reception', $tom->notifications->sole()->data['title']);
+        $this->assertSame('Small parcel from Screwfix, in since 3 Dec.', $tom->notifications->sole()->data['detail']);
+        $this->assertSame('Extinguisher FE-01 is due a service today', $fireWarden->notifications->sole()->data['title']);
+
+        $this->travelTo('2026-12-20 07:00:00');
+        $this->artisan('reminders:send');
+        $this->assertSame('The assessment for Thick bleach is due a review today', $safetyLead->fresh()->notifications->sortByDesc('created_at')->first()->data['title']);
+        $this->assertCount(2, $tom->fresh()->notifications);
     }
 }
