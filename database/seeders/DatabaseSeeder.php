@@ -18,6 +18,8 @@ use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireDrill;
 use App\Models\Incident;
+use App\Models\Inspection;
+use App\Models\InspectionTemplate;
 use App\Models\Invoice;
 use App\Models\LeaveRequest;
 use App\Models\LostItem;
@@ -47,6 +49,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\Visitor;
 use App\Models\Warehouse;
+use App\Models\WasteCollection;
 use App\Models\WorkOrder;
 use App\Models\WorkPermit;
 use App\Services\Workflows\Workflow;
@@ -159,6 +162,8 @@ class DatabaseSeeder extends Seeder
         $this->seedStocktake($people);
         $this->seedFleet($people);
         $this->seedFireSafety($people);
+        $this->seedInspections($people);
+        $this->seedWaste($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1051,6 +1056,70 @@ class DatabaseSeeder extends Seeder
             'notes' => 'The power house could not hear the sounder over the compressor.', 'user_id' => $people['Tom Achebe']->id]);
         FireDrill::create(['held_at' => today()->subMonths(2)->setTime(14, 15), 'evacuation_seconds' => 158, 'people_count' => 81,
             'notes' => 'Better. Visitors were slow to leave the meeting rooms.', 'user_id' => $people['Tom Achebe']->id]);
+    }
+
+    /**
+     * Three checklists; a finished warehouse walk with a failure and an action
+     * raised for it, a clean first aid check, and one still being done.
+     */
+    private function seedInspections($people): void
+    {
+        $warehouse = InspectionTemplate::create(['name' => 'Weekly warehouse walk', 'description' => 'Aisles, racking and fire points in the stores.', 'items' => [
+            'Aisles and walkways clear', 'Racking undamaged, no bent uprights', 'Pallets stacked within the marked height',
+            'Fire extinguishers in place and in date', 'Fire exits unlocked and clear', 'Spill kit stocked', 'Lighting working',
+        ]]);
+        $firstAid = InspectionTemplate::create(['name' => 'Monthly first aid kit check', 'items' => [
+            'Kit in its marked place', 'Contents match the list in the lid', 'Nothing past its date', 'Eye wash bottles sealed',
+        ]]);
+        InspectionTemplate::create(['name' => 'Ladder pre-use check', 'description' => 'Before every use of a ladder or step.', 'items' => [
+            'Feet present and not worn', 'Stiles straight and undamaged', 'Rungs or treads firm', 'Locking bars work',
+        ]]);
+
+        $walk = Inspection::start($warehouse, $people['Sam Okafor'], ['building_id' => Building::where('name', 'Warehouse B')->value('id')]);
+        foreach ($walk->items as $item) {
+            $failed = in_array($item->position, [2, 4], true);
+            $item->update(['result' => $failed ? 'fail' : 'pass', 'note' => match ($item->position) {
+                2 => 'Upright in bay 6 bent at forklift height.', 4 => 'Extinguisher by door 3 last serviced 14 months ago.', default => null,
+            }]);
+        }
+        $walk->update(['completed_at' => now()->subDays(3)->setTime(9, 40), 'created_at' => now()->subDays(3)->setTime(9, 5)]);
+        CorrectiveAction::create([
+            'inspection_item_id' => $walk->items[1]->id, 'title' => 'Get bay 6 racking inspected and the upright replaced',
+            'owner_id' => $people['Derek Lamar']->id, 'due_on' => today()->addDays(4), 'created_by_id' => $people['Priya Natarajan']->id,
+        ]);
+
+        $kit = Inspection::start($firstAid, $people['Helena Brandt'], ['building_id' => Building::where('name', 'Building C')->value('id'), 'location' => 'Ground floor kitchen']);
+        $kit->items()->update(['result' => 'pass']);
+        $kit->update(['completed_at' => now()->subDays(12)->setTime(15, 0)]);
+
+        $ongoing = Inspection::start($firstAid, $people['Tom Achebe'], ['building_id' => Building::where('name', 'Gatehouse')->value('id')]);
+        $ongoing->items()->where('position', '<=', 2)->update(['result' => 'pass']);
+    }
+
+    /**
+     * Fourteen months of collections: general waste and food weekly, cardboard
+     * fortnightly, mixed recycling monthly and scrap metal now and then, with
+     * recycling slowly improving.
+     */
+    private function seedWaste($people): void
+    {
+        // [stream, every so many days, kg around, contractor]
+        $streams = [
+            ['general', 7, 420, 'Northside Waste'], ['food', 7, 60, 'Northside Waste'], ['cardboard', 14, 380, 'GreenCycle'],
+            ['mixed', 28, 520, 'GreenCycle'], ['metal', 56, 900, 'Lamar & Sons Metals'], ['wood', 42, 650, 'GreenCycle'], ['electrical', 120, 140, 'GreenCycle'],
+        ];
+        $start = today()->subMonths(14)->startOfMonth();
+        $note = 1000;
+        foreach ($streams as [$stream, $every, $around, $contractor]) {
+            for ($day = $start->copy()->addDays(crc32($stream) % $every); $day->lte(today()); $day->addDays($every)) {
+                $wobble = (crc32($stream.$day->toDateString()) % 41 - 20) / 100;
+                $trend = $stream === 'general' ? 1.15 - 0.3 * $start->diffInDays($day) / $start->diffInDays(today()) : 1;
+                WasteCollection::create([
+                    'collected_on' => $day->copy(), 'stream' => $stream, 'weight_kg' => round($around * (1 + $wobble) * $trend, 1),
+                    'contractor' => $contractor, 'transfer_note' => 'WTN-'.++$note, 'user_id' => $people['Priya Natarajan']->id,
+                ]);
+            }
+        }
     }
 
     /**

@@ -6,7 +6,7 @@
     <div class="page-head">
         <div>
             <h2 class="section-title">Corrective actions <x-icon name="check" :size="26" class="title-icon" /></h2>
-            <p class="page-sub">Follow-up work from incidents and risks: who does it, by when, and how it was done.</p>
+            <p class="page-sub">Follow-up work from incidents, risks and inspections: who does it, by when, and how it was done.</p>
         </div>
     </div>
 

@@ -83,6 +83,8 @@ class PagePermissions
         'parking' => ['label' => 'Parking', 'abilities' => ['view', 'create', 'edit']],
         'fleet' => ['label' => 'Fleet', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'fire_safety' => ['label' => 'Fire safety', 'abilities' => ['view', 'edit']],
+        'waste' => ['label' => 'Waste', 'abilities' => ['view', 'create', 'delete']],
+        'inspections' => ['label' => 'Inspections', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'tags' => ['label' => 'Tags', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'departments' => ['label' => 'Departments', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'people' => ['label' => 'People', 'abilities' => ['view', 'create', 'edit']],
@@ -129,6 +131,7 @@ class PagePermissions
         'utilities.view', 'suppliers.view', 'shipments.view', 'stock.view',
         'work_orders.view', 'work_orders.create',
         'work_permits.view', 'work_permits.create',
+        'inspections.view', 'inspections.create',
         'my_files.view', 'my_files.create', 'my_files.edit', 'my_files.delete',
         'ai.chat', 'ai.web',
     ];

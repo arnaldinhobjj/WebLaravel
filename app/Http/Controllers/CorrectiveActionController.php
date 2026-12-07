@@ -28,7 +28,7 @@ class CorrectiveActionController extends Controller
             'me' => $me,
             'tab' => $tab,
             'counts' => collect(CorrectiveAction::TABS)->map(fn (string $label, string $key): int => $visible()->inTab($key, $me)->count())->all(),
-            'actions' => $visible()->inTab($tab, $me)->with(['owner', 'incident', 'risk', 'doneBy'])
+            'actions' => $visible()->inTab($tab, $me)->with(['owner', 'incident', 'risk', 'inspectionItem.inspection', 'doneBy'])
                 ->when($tab === 'done', fn ($query) => $query->latest('done_at'), fn ($query) => $query->orderBy('due_on'))
                 ->paginate(30)->withQueryString(),
         ]);

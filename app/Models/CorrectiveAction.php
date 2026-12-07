@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Something to do so an incident doesn't happen again or a risk gets
  * smaller: who does it and by when, and how it was done.
  */
-#[Fillable(['incident_id', 'risk_id', 'title', 'owner_id', 'due_on', 'created_by_id', 'done_at', 'done_by_id', 'done_note'])]
+#[Fillable(['incident_id', 'risk_id', 'inspection_item_id', 'title', 'owner_id', 'due_on', 'created_by_id', 'done_at', 'done_by_id', 'done_note'])]
 class CorrectiveAction extends Model
 {
     /** @use HasFactory<CorrectiveActionFactory> */
@@ -32,7 +32,7 @@ class CorrectiveAction extends Model
      */
     protected function casts(): array
     {
-        return ['incident_id' => 'integer', 'risk_id' => 'integer', 'owner_id' => 'integer', 'created_by_id' => 'integer', 'done_by_id' => 'integer', 'due_on' => 'date', 'done_at' => 'datetime'];
+        return ['incident_id' => 'integer', 'risk_id' => 'integer', 'inspection_item_id' => 'integer', 'owner_id' => 'integer', 'created_by_id' => 'integer', 'done_by_id' => 'integer', 'due_on' => 'date', 'done_at' => 'datetime'];
     }
 
     /**
@@ -49,6 +49,14 @@ class CorrectiveAction extends Model
     public function risk(): BelongsTo
     {
         return $this->belongsTo(Risk::class);
+    }
+
+    /**
+     * @return BelongsTo<InspectionItem, $this>
+     */
+    public function inspectionItem(): BelongsTo
+    {
+        return $this->belongsTo(InspectionItem::class);
     }
 
     /**
@@ -83,6 +91,9 @@ class CorrectiveAction extends Model
             if ($person->hasPermission('risks.view')) {
                 $visible->orWhereNotNull('risk_id');
             }
+            if ($person->hasPermission('inspections.view')) {
+                $visible->orWhereNotNull('inspection_item_id');
+            }
         });
     }
 
@@ -110,7 +121,11 @@ class CorrectiveAction extends Model
      */
     public function isManagedBy(User $person): bool
     {
-        return $this->incident_id !== null ? $person->hasPermission('incidents.edit') : $person->hasPermission('risks.edit');
+        return match (true) {
+            $this->incident_id !== null => $person->hasPermission('incidents.edit'),
+            $this->risk_id !== null => $person->hasPermission('risks.edit'),
+            default => $person->hasPermission('inspections.edit'),
+        };
     }
 
     /**
@@ -122,11 +137,16 @@ class CorrectiveAction extends Model
     }
 
     /**
-     * "Incident #12" or "Risk: Forklift strikes a pedestrian", for lists.
+     * "Incident #12", "Risk: Forklift strikes a pedestrian" or
+     * "Inspection #4: Monthly first aid check", for lists.
      */
     public function sourceLabel(): string
     {
-        return $this->incident_id !== null ? "Incident #{$this->incident_id}".($this->incident ? ": {$this->incident->title}" : '') : 'Risk: '.($this->risk?->title ?? '—');
+        return match (true) {
+            $this->incident_id !== null => "Incident #{$this->incident_id}".($this->incident ? ": {$this->incident->title}" : ''),
+            $this->risk_id !== null => 'Risk: '.($this->risk?->title ?? '—'),
+            default => 'Inspection #'.($this->inspectionItem?->inspection_id ?? '—').($this->inspectionItem?->inspection ? ": {$this->inspectionItem->inspection->title}" : ''),
+        };
     }
 
     public function sourceUrl(): ?string
@@ -134,6 +154,7 @@ class CorrectiveAction extends Model
         return match (true) {
             $this->incident_id !== null => route('incidents.show', $this->incident_id),
             $this->risk_id !== null => route('risks.show', $this->risk_id),
+            $this->inspectionItem !== null => route('inspections.show', $this->inspectionItem->inspection_id),
             default => null,
         };
     }
