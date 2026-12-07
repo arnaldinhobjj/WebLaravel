@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Announcement;
 use App\Models\CorrectiveAction;
+use App\Models\PolicyDocument;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Approvals;
@@ -39,7 +40,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('workspace', fn (User $user): bool => $user->hasPermission('files.view') || $user->hasPermission('my_files.view'));
         Gate::define('actions-page', fn (User $user): bool => $user->hasPermission('actions.view') || $user->hasPermission('shared_actions.view'));
         Gate::define('approvals', fn (User $user): bool => Approvals::appliesTo($user));
-        Gate::define('corrective-actions', fn (User $user): bool => $user->hasPermission('incidents.view_all') || $user->hasPermission('risks.view') || CorrectiveAction::where('owner_id', $user->id)->exists());
+        Gate::define('corrective-actions', fn (User $user): bool => $user->hasPermission('incidents.view_all') || $user->hasPermission('risks.view') || $user->hasPermission('inspections.view') || CorrectiveAction::where('owner_id', $user->id)->exists());
         Gate::define('exports-page', fn (User $user): bool => Exports::for($user) !== []);
         Gate::define('tags-page', fn (User $user): bool => $user->hasPermission('tags.view') || $user->hasPermission('departments.view') || $user->hasPermission('people.view'));
 
@@ -51,6 +52,7 @@ class AppServiceProvider extends ServiceProvider
                 'my_tickets' => Ticket::active()->where('assignee_id', $me->id)->count(),
                 'approvals' => Approvals::count($me),
                 'announcements' => $me->can('announcements.view') ? Announcement::unreadBy($me)->count() : 0,
+                'policies' => $me->can('policies.view') ? PolicyDocument::toConfirmBy($me)->count() : 0,
             ];
 
             $view->with([

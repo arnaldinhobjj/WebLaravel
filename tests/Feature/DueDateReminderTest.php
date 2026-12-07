@@ -5,11 +5,15 @@ namespace Tests\Feature;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
 use App\Models\Equipment;
+use App\Models\FireAlarmTest;
+use App\Models\FireCallPoint;
+use App\Models\PpeIssue;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
 use App\Models\User;
+use App\Models\Vehicle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -74,5 +78,40 @@ class DueDateReminderTest extends TestCase
         ], $tom->notifications->pluck('data.title')->all());
         $this->assertCount(0, $sam->notifications);
         $this->assertSame('Acme Filters’s ISO 9001 (quality) runs out 1 Jan 2027', $buyer->notifications->sole()->data['title']);
+    }
+
+    public function test_vehicles_fire_alarm_tests_and_ppe_are_reminded(): void
+    {
+        $this->travelTo('2026-12-07 07:00:00');
+        $fleetManager = User::factory()->withPermissions('fleet.view', 'fleet.edit')->create();
+        $driver = User::factory()->withPermissions('fleet.view')->create();
+        $fireWarden = User::factory()->withPermissions('fire_safety.view', 'fire_safety.edit')->create();
+        $storeman = User::factory()->withPermissions('ppe.view', 'ppe.edit')->create();
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+
+        Vehicle::factory()->create(['registration' => 'FV21ABC', 'user_id' => $driver->id, 'mot_due_on' => '2026-12-14', 'service_due_on' => '2026-12-01']);
+        Vehicle::factory()->create(['registration' => 'FV19OLD', 'status' => 'off_road', 'mot_due_on' => '2026-12-08']);
+        $callPoint = FireCallPoint::create(['code' => 'CP-01', 'location' => 'Reception']);
+        FireAlarmTest::create(['fire_call_point_id' => $callPoint->id, 'tested_at' => '2026-11-27 10:00:00', 'passed' => true]);
+        PpeIssue::create(['user_id' => $tom->id, 'kind' => 'hi_vis', 'quantity' => 1, 'issued_on' => '2026-06-01', 'replace_by' => '2026-12-20']);
+        PpeIssue::create(['user_id' => $tom->id, 'kind' => 'hi_vis', 'quantity' => 1, 'issued_on' => '2026-06-01', 'replace_by' => '2026-12-10', 'returned_on' => '2026-12-01']);
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 7 reminders.')->assertSuccessful();
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+
+        $this->assertEqualsCanonicalizing([
+            'The MOT on FV21ABC is due 14 Dec 2026',
+            'The service on FV21ABC is overdue',
+        ], $fleetManager->notifications->pluck('data.title')->all());
+        $this->assertCount(2, $driver->notifications);
+        $this->assertSame('The weekly fire alarm test is overdue', $fireWarden->notifications->sole()->data['title']);
+        $this->assertSame('Tom Achebe’s Hi-vis vest or jacket should be replaced 20 Dec 2026', $tom->notifications->sole()->data['title']);
+        $this->assertCount(1, $storeman->notifications);
+
+        $this->travelTo('2026-12-20 07:00:00');
+        FireAlarmTest::create(['fire_call_point_id' => $callPoint->id, 'tested_at' => '2026-12-18 10:00:00', 'passed' => true]);
+        $this->artisan('reminders:send');
+        $this->assertSame('Tom Achebe’s Hi-vis vest or jacket should be replaced today', $tom->fresh()->unreadNotifications->sortByDesc('created_at')->first()->data['title']);
+        $this->assertCount(1, $fireWarden->fresh()->notifications);
     }
 }

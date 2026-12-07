@@ -14,16 +14,24 @@ use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
 use App\Models\Department;
 use App\Models\Equipment;
+use App\Models\FireAlarmTest;
+use App\Models\FireCallPoint;
+use App\Models\FireDrill;
 use App\Models\Incident;
+use App\Models\Inspection;
+use App\Models\InspectionTemplate;
 use App\Models\Invoice;
 use App\Models\LeaveRequest;
 use App\Models\LostItem;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Meter;
+use App\Models\OvertimeClaim;
 use App\Models\ParkingPermit;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
+use App\Models\PolicyDocument;
+use App\Models\PpeIssue;
 use App\Models\PurchaseOrder;
 use App\Models\Risk;
 use App\Models\Room;
@@ -41,8 +49,10 @@ use App\Models\Ticket;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
 use App\Models\User;
+use App\Models\Vehicle;
 use App\Models\Visitor;
 use App\Models\Warehouse;
+use App\Models\WasteCollection;
 use App\Models\WorkOrder;
 use App\Models\WorkPermit;
 use App\Services\Workflows\Workflow;
@@ -153,6 +163,13 @@ class DatabaseSeeder extends Seeder
         $this->seedCorrectiveActions($people);
         $this->seedParking($people);
         $this->seedStocktake($people);
+        $this->seedFleet($people);
+        $this->seedFireSafety($people);
+        $this->seedInspections($people);
+        $this->seedWaste($people);
+        $this->seedPpe($people);
+        $this->seedPolicies($people);
+        $this->seedOvertime($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -988,6 +1005,220 @@ class DatabaseSeeder extends Seeder
         $cut->applyChanges(['owner_id' => $people['Alex Morgan']->id], $people['Alex Morgan']);
         $cut->update(['outcome' => 'Cut-resistant gloves are now kept at the bench, and the toolbox talk covered handling sheet metal.']);
         $cut->applyChanges(['status' => 'closed'], $people['Alex Morgan']);
+    }
+
+    /**
+     * Five vehicles: one with its service overdue, one with its MOT coming up,
+     * one off the road; mileage for the vans.
+     */
+    private function seedFleet($people): void
+    {
+        // [registration, make and model, kind, status, driver, MOT in days, service in days, odometer readings (days ago => miles)]
+        $vehicles = [
+            ['LK70PRN', 'Ford Transit Custom', 'van', 'active', 'Tom Achebe', 140, -6, [330 => 41200, 180 => 47950, 30 => 52300, 2 => 53110]],
+            ['HN19DEX', 'Nissan Leaf', 'car', 'active', null, 12, 75, [300 => 18200, 60 => 24110]],
+            ['YD68TRG', 'VW Caddy', 'van', 'active', 'Sam Okafor', 210, 95, [200 => 88400, 10 => 96015]],
+            ['FL-03', 'Linde H25 forklift', 'forklift', 'active', 'Priya Natarajan', null, 20, []],
+            ['MX15ABC', 'Toyota Hilux', 'truck', 'off_road', null, -40, -70, [400 => 120400]],
+        ];
+        foreach ($vehicles as [$registration, $makeModel, $kind, $status, $driver, $motIn, $serviceIn, $readings]) {
+            $vehicle = Vehicle::create([
+                'registration' => ParkingPermit::normaliseRegistration($registration), 'make_model' => $makeModel, 'kind' => $kind, 'status' => $status,
+                'user_id' => $driver ? $people[$driver]->id : null, 'mot_due_on' => $motIn === null ? null : today()->addDays($motIn),
+                'service_due_on' => today()->addDays($serviceIn), 'notes' => $status === 'off_road' ? 'Gearbox fault; waiting for a quote.' : null,
+            ]);
+            foreach ($readings as $daysAgo => $odometer) {
+                $vehicle->readings()->create(['read_on' => today()->subDays($daysAgo), 'odometer' => $odometer, 'user_id' => $people['Alex Morgan']->id]);
+            }
+        }
+    }
+
+    /**
+     * Six call points tested in turn each week, one failed test since fixed,
+     * and two drills, the older one slow.
+     */
+    private function seedFireSafety($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        $points = collect([
+            ['CP-01', 'Main entrance, by reception', 'Building C'],
+            ['CP-02', 'First floor, top of the east stairs', 'Building C'],
+            ['CP-03', 'Canteen fire exit', 'Building C'],
+            ['CP-04', 'Roller door, bay 1', 'Warehouse B'],
+            ['CP-05', 'Rear fire exit by the compressor', 'Power house'],
+            ['CP-06', 'Inside the gatehouse door', 'Gatehouse'],
+        ])->map(fn (array $point): FireCallPoint => FireCallPoint::create(['code' => $point[0], 'location' => $point[1], 'building_id' => $building($point[2])]));
+
+        foreach (range(9, 1) as $weeksAgo) {
+            $point = $points[(9 - $weeksAgo) % $points->count()];
+            $failed = $weeksAgo === 9;
+            FireAlarmTest::create([
+                'fire_call_point_id' => $point->id, 'tested_at' => today()->subWeeks($weeksAgo)->addDays(2)->setTime(10, 0),
+                'passed' => ! $failed, 'note' => $failed ? 'Sounder by reception too quiet; replaced the next day.' : null, 'user_id' => $people['Tom Achebe']->id,
+            ]);
+        }
+
+        FireDrill::create(['held_at' => today()->subMonths(8)->setTime(11, 30), 'evacuation_seconds' => 214, 'people_count' => 76,
+            'notes' => 'The power house could not hear the sounder over the compressor.', 'user_id' => $people['Tom Achebe']->id]);
+        FireDrill::create(['held_at' => today()->subMonths(2)->setTime(14, 15), 'evacuation_seconds' => 158, 'people_count' => 81,
+            'notes' => 'Better. Visitors were slow to leave the meeting rooms.', 'user_id' => $people['Tom Achebe']->id]);
+    }
+
+    /**
+     * Three checklists; a finished warehouse walk with a failure and an action
+     * raised for it, a clean first aid check, and one still being done.
+     */
+    private function seedInspections($people): void
+    {
+        $warehouse = InspectionTemplate::create(['name' => 'Weekly warehouse walk', 'description' => 'Aisles, racking and fire points in the stores.', 'items' => [
+            'Aisles and walkways clear', 'Racking undamaged, no bent uprights', 'Pallets stacked within the marked height',
+            'Fire extinguishers in place and in date', 'Fire exits unlocked and clear', 'Spill kit stocked', 'Lighting working',
+        ]]);
+        $firstAid = InspectionTemplate::create(['name' => 'Monthly first aid kit check', 'items' => [
+            'Kit in its marked place', 'Contents match the list in the lid', 'Nothing past its date', 'Eye wash bottles sealed',
+        ]]);
+        InspectionTemplate::create(['name' => 'Ladder pre-use check', 'description' => 'Before every use of a ladder or step.', 'items' => [
+            'Feet present and not worn', 'Stiles straight and undamaged', 'Rungs or treads firm', 'Locking bars work',
+        ]]);
+
+        $walk = Inspection::start($warehouse, $people['Sam Okafor'], ['building_id' => Building::where('name', 'Warehouse B')->value('id')]);
+        foreach ($walk->items as $item) {
+            $failed = in_array($item->position, [2, 4], true);
+            $item->update(['result' => $failed ? 'fail' : 'pass', 'note' => match ($item->position) {
+                2 => 'Upright in bay 6 bent at forklift height.', 4 => 'Extinguisher by door 3 last serviced 14 months ago.', default => null,
+            }]);
+        }
+        $walk->update(['completed_at' => now()->subDays(3)->setTime(9, 40), 'created_at' => now()->subDays(3)->setTime(9, 5)]);
+        CorrectiveAction::create([
+            'inspection_item_id' => $walk->items[1]->id, 'title' => 'Get bay 6 racking inspected and the upright replaced',
+            'owner_id' => $people['Derek Lamar']->id, 'due_on' => today()->addDays(4), 'created_by_id' => $people['Priya Natarajan']->id,
+        ]);
+
+        $kit = Inspection::start($firstAid, $people['Helena Brandt'], ['building_id' => Building::where('name', 'Building C')->value('id'), 'location' => 'Ground floor kitchen']);
+        $kit->items()->update(['result' => 'pass']);
+        $kit->update(['completed_at' => now()->subDays(12)->setTime(15, 0)]);
+
+        $ongoing = Inspection::start($firstAid, $people['Tom Achebe'], ['building_id' => Building::where('name', 'Gatehouse')->value('id')]);
+        $ongoing->items()->where('position', '<=', 2)->update(['result' => 'pass']);
+    }
+
+    /**
+     * Fourteen months of collections: general waste and food weekly, cardboard
+     * fortnightly, mixed recycling monthly and scrap metal now and then, with
+     * recycling slowly improving.
+     */
+    private function seedWaste($people): void
+    {
+        // [stream, every so many days, kg around, contractor]
+        $streams = [
+            ['general', 7, 420, 'Northside Waste'], ['food', 7, 60, 'Northside Waste'], ['cardboard', 14, 380, 'GreenCycle'],
+            ['mixed', 28, 520, 'GreenCycle'], ['metal', 56, 900, 'Lamar & Sons Metals'], ['wood', 42, 650, 'GreenCycle'], ['electrical', 120, 140, 'GreenCycle'],
+        ];
+        $start = today()->subMonths(14)->startOfMonth();
+        $note = 1000;
+        foreach ($streams as [$stream, $every, $around, $contractor]) {
+            for ($day = $start->copy()->addDays(crc32($stream) % $every); $day->lte(today()); $day->addDays($every)) {
+                $wobble = (crc32($stream.$day->toDateString()) % 41 - 20) / 100;
+                $trend = $stream === 'general' ? 1.15 - 0.3 * $start->diffInDays($day) / $start->diffInDays(today()) : 1;
+                WasteCollection::create([
+                    'collected_on' => $day->copy(), 'stream' => $stream, 'weight_kg' => round($around * (1 + $wobble) * $trend, 1),
+                    'contractor' => $contractor, 'transfer_note' => 'WTN-'.++$note, 'user_id' => $people['Priya Natarajan']->id,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * PPE for the people on the floor: boots and hi-vis for everyone in
+     * operations, some due soon, gloves overdue, one old pair of boots replaced.
+     */
+    private function seedPpe($people): void
+    {
+        // [person, kind, make, size, quantity, issued days ago]
+        $issues = [
+            ['Tom Achebe', 'boots', 'Dewalt Titanium S3', '9', 1, 340], ['Tom Achebe', 'hi_vis', 'Class 2 vest', 'L', 2, 200], ['Tom Achebe', 'gloves', 'Cut level C', '9', 6, 120],
+            ['Sam Okafor', 'boots', 'Caterpillar Holton', '10', 1, 90], ['Sam Okafor', 'hard_hat', 'JSP EVO3', null, 1, 700], ['Sam Okafor', 'ear', '3M Peltor X4', null, 1, 400],
+            ['Derek Lamar', 'boots', 'Dewalt Titanium S3', '11', 1, 355], ['Derek Lamar', 'harness', 'Kratos full body', 'M/L', 1, 1500], ['Derek Lamar', 'glasses', null, null, 2, 30],
+            ['Priya Natarajan', 'hi_vis', 'Class 2 jacket', 'M', 1, 380], ['Helena Brandt', 'mask', 'FFP3', null, 10, 60],
+        ];
+        foreach ($issues as [$person, $kind, $make, $size, $quantity, $daysAgo]) {
+            $issuedOn = today()->subDays($daysAgo);
+            PpeIssue::create([
+                'user_id' => $people[$person]->id, 'kind' => $kind, 'description' => $make, 'size' => $size, 'quantity' => $quantity,
+                'issued_on' => $issuedOn, 'replace_by' => PpeIssue::suggestedReplaceBy($kind, $issuedOn), 'issued_by_id' => $people['Priya Natarajan']->id,
+            ]);
+        }
+        PpeIssue::create([
+            'user_id' => $people['Sam Okafor']->id, 'kind' => 'boots', 'description' => 'Caterpillar Holton', 'size' => '10', 'quantity' => 1,
+            'issued_on' => today()->subDays(455), 'replace_by' => today()->subDays(90), 'returned_on' => today()->subDays(90),
+            'note' => 'Sole split.', 'issued_by_id' => $people['Priya Natarajan']->id,
+        ]);
+    }
+
+    /**
+     * Three policies: lone working at version 2 (most people confirmed only
+     * version 1), IT acceptable use confirmed by most, and key handling for
+     * Security.
+     */
+    private function seedPolicies($people): void
+    {
+        $helena = $people['Helena Brandt'];
+        $loneWorking = new PolicyDocument(['title' => 'Lone working', 'summary' => 'Working on your own on site, out of hours or away from the site.', 'owner_id' => $helena->id]);
+        $loneWorking->publish(implode("\n\n", [
+            'This policy covers anyone who works without a colleague close by: night security, early starts in the workshop, and site visits on your own.',
+            'Before you start, tell the gatehouse where you will be and when you expect to finish. Check in with the gatehouse every 4 hours by radio or phone.',
+            'Do not work at height, in a confined space or on live electrical equipment on your own. These need a permit to work and a second person.',
+            'If you miss a check-in, the gatehouse will call you, then come and find you after 15 minutes.',
+        ]), null, $helena);
+        $loneWorking->versions()->update(['published_at' => now()->subMonths(5)]);
+        foreach (['Alex Morgan', 'Tom Achebe', 'Sam Okafor', 'Derek Lamar', 'Priya Natarajan'] as $name) {
+            $loneWorking->acknowledgements()->create(['user_id' => $people[$name]->id, 'version' => 1, 'acknowledged_at' => now()->subMonths(5)->addDays(strlen($name))]);
+        }
+        $loneWorking->publish(str_replace('every 4 hours', 'every 2 hours', $loneWorking->body), 'Check in every 2 hours instead of every 4.', $helena);
+        $loneWorking->versions()->where('version', 2)->update(['published_at' => now()->subDays(6)]);
+        foreach (['Tom Achebe', 'Helena Brandt'] as $name) {
+            $loneWorking->acknowledgements()->create(['user_id' => $people[$name]->id, 'version' => 2, 'acknowledged_at' => now()->subDays(4)]);
+        }
+
+        $it = new PolicyDocument(['title' => 'IT acceptable use', 'summary' => 'Using company laptops, phones, email and the internet.', 'owner_id' => $people['Alex Morgan']->id]);
+        $it->publish(implode("\n\n", [
+            'Company devices are for work. Light personal use is fine if it doesn\u{2019}t get in the way of your job.',
+            'Lock your screen when you step away. Never share your password, and never write it down by your desk.',
+            'Report a lost device or a suspicious email to the helpdesk straight away; don\u{2019}t forward it to colleagues.',
+        ]), null, $people['Alex Morgan']);
+        foreach (['Tom Achebe', 'Sam Okafor', 'Derek Lamar', 'Priya Natarajan', 'Helena Brandt'] as $name) {
+            $it->acknowledgements()->create(['user_id' => $people[$name]->id, 'version' => 1, 'acknowledged_at' => now()->subDays(20 + strlen($name))]);
+        }
+
+        $keys = new PolicyDocument(['title' => 'Key handling', 'summary' => 'Issuing and returning site keys.', 'tag_id' => Tag::where('name', 'Security')->value('id'), 'owner_id' => $people['Tom Achebe']->id]);
+        $keys->publish('Every key out is signed for in the key register. Master keys never leave the site and are never lent on.', null, $people['Tom Achebe']);
+    }
+
+    /**
+     * Overtime: last month approved for payroll, two claims this week waiting,
+     * one rejected.
+     */
+    private function seedOvertime($people): void
+    {
+        $alex = $people['Alex Morgan'];
+        // [person, days ago, hours, rate, reason, status]
+        $claims = [
+            ['Tom Achebe', 40, 4, '1.5', 'Covered the night shift for Sam', 'approved'],
+            ['Tom Achebe', 33, 2.5, '1.5', 'Stayed for the late delivery', 'approved'],
+            ['Sam Okafor', 36, 8, '2.0', 'Sunday stocktake in the plant room', 'approved'],
+            ['Derek Lamar', 30, 3, '1.5', 'Boiler breakdown callout', 'approved'],
+            ['Derek Lamar', 12, 1.5, '1.5', 'Finished the bay 6 racking', 'approved'],
+            ['Priya Natarajan', 9, 2, '1.0', 'Year-end supplier review', 'rejected'],
+            ['Tom Achebe', 2, 3.5, '1.5', 'Covered the gatehouse after the drill', 'pending'],
+            ['Sam Okafor', 1, 6, '2.0', 'Sunday: shutdown of the compressor', 'pending'],
+        ];
+        foreach ($claims as [$person, $daysAgo, $hours, $rate, $reason, $status]) {
+            OvertimeClaim::create([
+                'user_id' => $people[$person]->id, 'worked_on' => today()->subDays($daysAgo), 'hours' => $hours, 'rate' => $rate, 'reason' => $reason, 'status' => $status,
+                'decided_by_id' => $status === 'pending' ? null : $alex->id, 'decided_at' => $status === 'pending' ? null : today()->subDays($daysAgo - 1)->setTime(9, 0),
+                'decision_note' => $status === 'rejected' ? 'Office hours work; take the time back instead.' : null,
+            ]);
+        }
     }
 
     /**

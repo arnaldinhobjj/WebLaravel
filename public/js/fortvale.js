@@ -236,6 +236,73 @@
         });
     }
 
+    // Search across registers: on pages with nothing of their own to filter,
+    // typing shows matching people, keys, permits and so on; Enter opens the full list.
+    const findInput = document.querySelector('[data-find-url]');
+    const findResults = document.getElementById('find-results');
+    if (findInput && findResults && !document.querySelector('[data-search-section]')) {
+        let timer = null;
+        let latest = 0;
+        const close = () => { findResults.hidden = true; findInput.setAttribute('aria-expanded', 'false'); };
+        const element = (tag, text, className) => {
+            const node = document.createElement(tag);
+            if (text) node.textContent = text;
+            if (className) node.className = className;
+            return node;
+        };
+        const show = (groups, term) => {
+            findResults.replaceChildren();
+            if (!groups.length) {
+                findResults.append(element('p', `Nothing found for “${term}”.`, 'find-none'));
+            }
+            groups.forEach((group) => {
+                findResults.append(element('h4', group.label));
+                group.items.forEach((item) => {
+                    const link = element('a');
+                    link.href = item.url;
+                    link.setAttribute('role', 'option');
+                    link.append(element('strong', item.title));
+                    if (item.detail) link.append(element('small', item.detail));
+                    findResults.append(link);
+                });
+            });
+            const all = element('a', 'See all results', 'find-all');
+            all.href = `${findInput.dataset.findUrl}?q=${encodeURIComponent(term)}`;
+            findResults.append(all);
+            findResults.hidden = false;
+            findInput.setAttribute('aria-expanded', 'true');
+        };
+        findInput.addEventListener('input', () => {
+            clearTimeout(timer);
+            const term = findInput.value.trim();
+            if (term.length < 2) { close(); return; }
+            timer = setTimeout(async () => {
+                const ticket = ++latest;
+                try {
+                    const response = await fetch(`${findInput.dataset.findUrl}?q=${encodeURIComponent(term)}`, { headers: { Accept: 'application/json' } });
+                    if (!response.ok || ticket !== latest) return;
+                    show((await response.json()).groups, term);
+                } catch (error) { /* offline: Enter still opens the results page */ }
+            }, 200);
+        });
+        findInput.addEventListener('keydown', (event) => {
+            const links = [...findResults.querySelectorAll('a')];
+            if (findResults.hidden || !links.length || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+            event.preventDefault();
+            const current = links.findIndex((link) => link.classList.contains('is-active'));
+            const next = event.key === 'ArrowDown' ? (current + 1) % links.length : (current <= 0 ? links.length - 1 : current - 1);
+            links.forEach((link) => link.classList.remove('is-active'));
+            links[next].classList.add('is-active');
+            links[next].scrollIntoView({ block: 'nearest' });
+        });
+        findInput.form?.addEventListener('submit', (event) => {
+            const active = findResults.hidden ? null : findResults.querySelector('a.is-active');
+            if (active) { event.preventDefault(); window.location.href = active.href; }
+        });
+        document.addEventListener('click', (event) => { if (!findInput.form?.contains(event.target)) close(); });
+        findInput.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
+    }
+
     // Dialogs.
     document.querySelectorAll('[data-dialog-open]').forEach((button) => {
         button.addEventListener('click', () => document.getElementById(button.dataset.dialogOpen)?.showModal());

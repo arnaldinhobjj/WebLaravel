@@ -27,6 +27,7 @@ class ApprovalController extends Controller
             'invoices' => $invoices,
             'leave' => Approvals::leave($me)?->with('user')->orderBy('starts_on')->orderBy('id')->limit(self::LIMIT)->get(),
             'permits' => Approvals::permits($me)?->with(['requester', 'building'])->orderBy('starts_at')->orderBy('id')->limit(self::LIMIT)->get(),
+            'overtime' => Approvals::overtime($me)?->with('user')->orderBy('worked_on')->orderBy('id')->limit(self::LIMIT)->get(),
         ]);
     }
 }

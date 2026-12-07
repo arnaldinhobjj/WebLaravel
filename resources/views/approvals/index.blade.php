@@ -10,7 +10,7 @@
         </div>
     </div>
 
-    @if (($orders === null || $orders->isEmpty()) && ($invoices === null || $invoices->isEmpty()) && ($leave === null || $leave->isEmpty()) && ($permits === null || $permits->isEmpty()))
+    @if (($orders === null || $orders->isEmpty()) && ($invoices === null || $invoices->isEmpty()) && ($leave === null || $leave->isEmpty()) && ($permits === null || $permits->isEmpty()) && ($overtime === null || $overtime->isEmpty()))
         <div class="empty-state">
             <x-icon name="check" :size="28" />
             <p><strong>Nothing is waiting for you.</strong></p>
@@ -103,6 +103,47 @@
                             <td>{{ $permit->place() }}</td>
                             <td class="nowrap">{{ $permit->starts_at->format('D j M, H:i') }}</td>
                             <td>{{ $permit->requester?->name ?? '—' }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    @if ($overtime !== null && $overtime->isNotEmpty())
+        <h3 class="sub-title" id="overtime">Overtime <span class="tab-count">{{ $overtime->count() }}</span></h3>
+        <div class="card table-scroll">
+            <table class="access-table">
+                <thead><tr><th>Who</th><th>Day</th><th class="num">Hours</th><th>Rate</th><th>What for</th><th></th></tr></thead>
+                <tbody>
+                    @foreach ($overtime as $claim)
+                        <tr id="overtime-{{ $claim->id }}">
+                            <td class="nowrap"><strong>{{ $claim->user->name }}</strong></td>
+                            <td class="nowrap">{{ $claim->worked_on->format('D j M') }}</td>
+                            <td class="num">{{ \App\Models\OvertimeClaim::formatHours($claim->hours) }}</td>
+                            <td class="nowrap">{{ $claim->rateLabel() }}</td>
+                            <td>{{ $claim->reason }}</td>
+                            <td class="nowrap">
+                                <span class="row-actions">
+                                    <form method="POST" action="{{ route('overtime.decide', $claim) }}">
+                                        @csrf
+                                        <input type="hidden" name="decision" value="approve">
+                                        <button type="submit" class="btn btn-sm btn-primary"><x-icon name="check" :size="14" /> Approve</button>
+                                    </form>
+                                    <details class="action-done">
+                                        <summary class="link-btn danger small">Reject</summary>
+                                        <form method="POST" action="{{ route('overtime.decide', $claim) }}" class="action-done-form">
+                                            @csrf
+                                            <input type="hidden" name="decision" value="reject">
+                                            <label class="field">
+                                                <span>Why</span>
+                                                <input type="text" name="decision_note" maxlength="200" required placeholder="e.g. Not agreed in advance">
+                                            </label>
+                                            <button type="submit" class="btn btn-sm">Reject</button>
+                                        </form>
+                                    </details>
+                                </span>
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>

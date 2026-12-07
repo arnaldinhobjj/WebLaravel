@@ -5,9 +5,12 @@ namespace App\Console\Commands;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
 use App\Models\Equipment;
+use App\Models\FireAlarmTest;
+use App\Models\PpeIssue;
 use App\Models\SupplierCertificate;
 use App\Models\TrainingRecord;
 use App\Models\User;
+use App\Models\Vehicle;
 use App\Notifications\DueDateReminder;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
@@ -18,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
 #[Signature('reminders:send')]
-#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions and supplier certificates')]
+#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests and PPE')]
 class SendDueDateReminders extends Command
 {
     /** Days before a contract's notice-by date to remind its owner. */
@@ -36,10 +39,17 @@ class SendDueDateReminders extends Command
     /** Days before a supplier certificate runs out to remind supplier managers. */
     public const SUPPLIER_CERTIFICATE_MILESTONES = [30, 7];
 
+    /** Days before a vehicle's MOT or service to remind fleet managers and the driver. */
+    public const VEHICLE_MILESTONES = [30, 7, 0];
+
+    /** Days before PPE should be replaced to remind the person and PPE managers. */
+    public const PPE_MILESTONES = [14, 0];
+
     public function handle(): int
     {
         $sent = $this->remindContractOwners() + $this->remindAboutWarranties() + $this->remindAboutTraining()
-            + $this->remindActionOwners() + $this->remindAboutSupplierCertificates();
+            + $this->remindActionOwners() + $this->remindAboutSupplierCertificates() + $this->remindAboutVehicles()
+            + $this->remindAboutFireAlarmTest() + $this->remindAboutPpe();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -182,6 +192,98 @@ class SendDueDateReminders extends Command
         }
 
         return $sent;
+    }
+
+    /**
+     * MOTs and services coming up, and once more when one is missed.
+     */
+    private function remindAboutVehicles(): int
+    {
+        $managers = null;
+        $sent = 0;
+        $limit = today()->addDays(max(self::VEHICLE_MILESTONES) + 1)->toDateString();
+        $vehicles = Vehicle::with(['driver.tags', 'driver.department.tags'])->where('status', 'active')
+            ->where(fn ($due) => $due->where('mot_due_on', '<', $limit)->orWhere('service_due_on', '<', $limit))->get();
+
+        foreach ($vehicles as $vehicle) {
+            foreach (['mot_due_on' => 'MOT', 'service_due_on' => 'service'] as $column => $what) {
+                $date = $vehicle->{$column};
+                $milestone = $date === null ? null : ($date->lt(today()) ? 'overdue' : $this->milestone($date, self::VEHICLE_MILESTONES));
+                if ($milestone === null) {
+                    continue;
+                }
+
+                $managers ??= $this->peopleWhoCan('fleet.edit');
+                $driver = $vehicle->driver?->hasPermission('fleet.view') ? [$vehicle->driver] : [];
+                $title = match ($milestone) {
+                    'overdue' => "The {$what} on {$vehicle->registration} is overdue",
+                    0 => "The {$what} on {$vehicle->registration} is due today",
+                    default => "The {$what} on {$vehicle->registration} is due {$date->format('j M Y')}",
+                };
+                $sent += $this->sendOnce(
+                    "vehicle-{$what}:{$vehicle->id}:{$date->toDateString()}:{$milestone}",
+                    $managers->concat($driver)->unique('id')->values(),
+                    new DueDateReminder($title, $milestone === 'overdue' ? "It was due {$date->format('j M Y')}. Keep the vehicle off the road until it is done." : $vehicle->make_model, route('fleet.show', $vehicle, false)),
+                );
+            }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * The weekly fire alarm test, once it has been missed.
+     */
+    private function remindAboutFireAlarmTest(): int
+    {
+        $due = FireAlarmTest::nextDue();
+        if ($due === null || ! $due->lt(today())) {
+            return 0;
+        }
+
+        return $this->sendOnce(
+            "fire-alarm-test:{$due->toDateString()}",
+            $this->peopleWhoCan('fire_safety.edit'),
+            new DueDateReminder('The weekly fire alarm test is overdue', "It was due {$due->format('j M Y')}.", route('fire-safety.index', [], false)),
+        );
+    }
+
+    /**
+     * Protective equipment still with someone and coming up for replacement.
+     */
+    private function remindAboutPpe(): int
+    {
+        $managers = null;
+        $sent = 0;
+        $due = PpeIssue::with('person')->whereNull('returned_on')
+            ->whereBetween('replace_by', [today()->toDateString(), today()->addDays(max(self::PPE_MILESTONES))->toDateString()])->get();
+
+        foreach ($due as $issue) {
+            $milestone = $this->milestone($issue->replace_by, self::PPE_MILESTONES);
+            if ($milestone === null || $issue->person === null) {
+                continue;
+            }
+
+            $managers ??= $this->peopleWhoCan('ppe.edit');
+            $when = $milestone === 0 ? 'today' : $issue->replace_by->format('j M Y');
+            $sent += $this->sendOnce(
+                "ppe:{$issue->id}:{$issue->replace_by->toDateString()}:{$milestone}",
+                $managers->concat([$issue->person])->unique('id')->values(),
+                new DueDateReminder("{$issue->person->name}’s {$issue->kindLabel()} should be replaced {$when}", $issue->label(), route('ppe.person', $issue->user_id, false)),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Everyone with a permission.
+     *
+     * @return Collection<int, User>
+     */
+    private function peopleWhoCan(string $permission): Collection
+    {
+        return User::with(['tags', 'department.tags'])->get()->filter(fn (User $user): bool => $user->hasPermission($permission))->values();
     }
 
     /**

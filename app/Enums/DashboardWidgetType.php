@@ -12,6 +12,7 @@ enum DashboardWidgetType: string
     case ResolvedTrend = 'resolved_trend';
     case RecentActivity = 'recent_activity';
     case Table = 'table';
+    case MyDay = 'my_day';
 
     public function label(): string
     {
@@ -24,6 +25,7 @@ enum DashboardWidgetType: string
             self::ResolvedTrend => 'Resolved per day',
             self::RecentActivity => 'Recent activity',
             self::Table => 'Table',
+            self::MyDay => 'My day',
         };
     }
 
@@ -38,6 +40,7 @@ enum DashboardWidgetType: string
             self::ResolvedTrend => 'Tickets resolved or closed each day for the last 14 days.',
             self::RecentActivity => 'The latest replies and changes on tickets.',
             self::Table => 'Rows from a table you choose, with your own columns and filters.',
+            self::MyDay => 'Your shift and room bookings today, actions due, keys you hold and policies to confirm.',
         };
     }
 
@@ -50,6 +53,6 @@ enum DashboardWidgetType: string
     /** Whether the widget shows tickets, and so needs the tickets.view permission and has a scope. */
     public function isAboutTickets(): bool
     {
-        return $this !== self::Table;
+        return ! in_array($this, [self::Table, self::MyDay], true);
     }
 }

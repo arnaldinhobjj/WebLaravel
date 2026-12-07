@@ -31,8 +31,11 @@ use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FileSettingsController;
+use App\Http\Controllers\FindController;
+use App\Http\Controllers\FireSafetyController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
+use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LoginController;
@@ -41,9 +44,12 @@ use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\ParkingPermitController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
+use App\Http\Controllers\PolicyController;
+use App\Http\Controllers\PpeController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\RiskController;
 use App\Http\Controllers\RoomController;
@@ -65,8 +71,10 @@ use App\Http\Controllers\TicketFollowController;
 use App\Http\Controllers\TicketTimeEntryController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\UtilityController;
+use App\Http\Controllers\VehicleController;
 use App\Http\Controllers\VisitorController;
 use App\Http\Controllers\WarehouseController;
+use App\Http\Controllers\WasteController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\WorkPermitController;
 use App\Http\Middleware\EnsureCurrentUser;
@@ -365,6 +373,55 @@ Route::middleware('auth')->group(function () {
         });
     });
 
+    // Inspections: checklists, inspections carried out against them, and actions for failed items.
+    Route::prefix('inspections')->name('inspections.')->middleware('can:inspections.view')->controller(InspectionController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:inspections.create')->name('store');
+        Route::get('/checklists', 'templates')->middleware('can:inspections.edit')->name('templates');
+        Route::post('/checklists', 'storeTemplate')->middleware('can:inspections.edit')->name('templates.store');
+        Route::get('/checklists/{template}/edit', 'editTemplate')->whereNumber('template')->middleware('can:inspections.edit')->name('templates.edit');
+        Route::put('/checklists/{template}', 'updateTemplate')->whereNumber('template')->middleware('can:inspections.edit')->name('templates.update');
+        Route::delete('/checklists/{template}', 'destroyTemplate')->whereNumber('template')->middleware('can:inspections.edit')->name('templates.destroy');
+        Route::post('/items/{item}/actions', 'storeAction')->whereNumber('item')->middleware('can:inspections.edit')->name('items.actions.store');
+        Route::get('/{inspection}', 'show')->whereNumber('inspection')->name('show');
+        Route::put('/{inspection}', 'update')->whereNumber('inspection')->middleware('can:inspections.create')->name('update');
+        Route::delete('/{inspection}', 'destroy')->whereNumber('inspection')->middleware('can:inspections.delete')->name('destroy');
+    });
+
+    // The search box: people, keys, parking, permits to work, fleet and policies.
+    Route::get('/find', FindController::class)->middleware('throttle:120,1')->name('find');
+
+    // Fire safety: weekly alarm tests by call point, and fire drills.
+    Route::prefix('fire-safety')->name('fire-safety.')->middleware('can:fire_safety.view')->controller(FireSafetyController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/tests', 'storeTest')->middleware('can:fire_safety.edit')->name('tests.store');
+        Route::post('/drills', 'storeDrill')->middleware('can:fire_safety.edit')->name('drills.store');
+        Route::post('/call-points', 'storeCallPoint')->middleware('can:fire_safety.edit')->name('call-points.store');
+        Route::delete('/call-points/{callPoint}', 'destroyCallPoint')->whereNumber('callPoint')->middleware('can:fire_safety.edit')->name('call-points.destroy');
+    });
+
+    // Waste: collections by stream, monthly totals and the recycling rate.
+    Route::prefix('waste')->name('waste.')->middleware('can:waste.view')->controller(WasteController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/export', 'export')->name('export');
+        Route::post('/', 'store')->middleware('can:waste.create')->name('store');
+        Route::delete('/{collection}', 'destroy')->whereNumber('collection')->middleware('can:waste.delete')->name('destroy');
+    });
+
+    // Fleet: company vehicles, MOT and service dates, mileage.
+    Route::prefix('fleet')->name('fleet.')->middleware('can:fleet.view')->controller(VehicleController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:fleet.create')->name('create');
+        Route::post('/', 'store')->middleware('can:fleet.create')->name('store');
+        Route::prefix('{vehicle}')->whereNumber('vehicle')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:fleet.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:fleet.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:fleet.delete')->name('destroy');
+            Route::post('/readings', 'storeReading')->middleware('can:fleet.edit')->name('readings.store');
+        });
+    });
+
     // Parking: permits for vehicles, by registration, holder and car park.
     Route::prefix('parking')->name('parking.')->middleware('can:parking.view')->controller(ParkingPermitController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -609,6 +666,38 @@ Route::middleware('auth')->group(function () {
     Route::post('/risks/{risk}/actions', [CorrectiveActionController::class, 'storeForRisk'])->whereNumber('risk')->middleware(['can:risks.view', 'can:risks.edit'])->name('risks.actions.store');
     Route::post('/corrective-actions/{action}/done', [CorrectiveActionController::class, 'complete'])->whereNumber('action')->name('corrective-actions.done');
     Route::delete('/corrective-actions/{action}', [CorrectiveActionController::class, 'destroy'])->whereNumber('action')->name('corrective-actions.destroy');
+
+    // PPE: protective equipment issued to people and when to replace it.
+    Route::get('/ppe/people/{person}', [PpeController::class, 'person'])->whereNumber('person')->name('ppe.person');
+    Route::prefix('ppe')->name('ppe.')->middleware('can:ppe.view')->controller(PpeController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:ppe.create')->name('store');
+        Route::post('/{issue}/returned', 'returned')->whereNumber('issue')->middleware('can:ppe.edit')->name('returned');
+        Route::post('/{issue}/replace', 'replace')->whereNumber('issue')->middleware(['can:ppe.create', 'can:ppe.edit'])->name('replace');
+        Route::delete('/{issue}', 'destroy')->whereNumber('issue')->middleware('can:ppe.edit')->name('destroy');
+    });
+
+    // Policies: people read and confirm them; a new version asks again.
+    Route::prefix('policies')->name('policies.')->middleware('can:policies.view')->controller(PolicyController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:policies.create')->name('create');
+        Route::post('/', 'store')->middleware('can:policies.create')->name('store');
+        Route::get('/{policy}', 'show')->whereNumber('policy')->name('show');
+        Route::post('/{policy}/confirm', 'confirm')->whereNumber('policy')->name('confirm');
+        Route::get('/{policy}/edit', 'edit')->whereNumber('policy')->middleware('can:policies.edit')->name('edit');
+        Route::put('/{policy}', 'update')->whereNumber('policy')->middleware('can:policies.edit')->name('update');
+        Route::delete('/{policy}', 'destroy')->whereNumber('policy')->middleware('can:policies.delete')->name('destroy');
+    });
+
+    // Overtime: claims, decisions in the Approvals inbox, and monthly totals.
+    Route::prefix('overtime')->name('overtime.')->middleware('can:overtime.view')->controller(OvertimeController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:overtime.create')->name('store');
+        Route::get('/totals', 'totals')->middleware('can:overtime.approve')->name('totals');
+        Route::get('/totals/export', 'exportTotals')->middleware('can:overtime.approve')->name('totals.export');
+        Route::post('/{claim}/cancel', 'cancel')->whereNumber('claim')->name('cancel');
+        Route::post('/{claim}/decide', 'decide')->whereNumber('claim')->middleware('can:overtime.approve')->name('decide');
+    });
 
     // Training: courses, who completed them and which certificates run out.
     Route::prefix('training')->name('training.')->middleware('can:training.view')->controller(TrainingController::class)->group(function () {

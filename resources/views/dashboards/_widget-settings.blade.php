@@ -58,6 +58,8 @@
                     </select>
                     <small class="muted">“Just mine” shows each viewer the tickets assigned to them.</small>
                 </label>
+            @elseif ($widget->type === \App\Enums\DashboardWidgetType::MyDay)
+                <p class="muted">Everyone who opens the dashboard sees their own day here.</p>
             @elseif ($tables === [])
                 <p class="notice">You don’t have access to any tables, so you can only change the title and width.</p>
             @else

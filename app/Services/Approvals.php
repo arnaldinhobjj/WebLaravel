@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Invoice;
 use App\Models\LeaveRequest;
+use App\Models\OvertimeClaim;
 use App\Models\PurchaseOrder;
 use App\Models\User;
 use App\Models\WorkPermit;
@@ -11,7 +12,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * What is waiting for someone's decision: purchase orders they may approve,
- * invoices they may approve for payment and other people's leave. Never their own.
+ * invoices they may approve for payment, and other people's leave, permits
+ * to work and overtime. Never their own.
  */
 class Approvals
 {
@@ -20,7 +22,7 @@ class Approvals
      */
     public static function appliesTo(User $person): bool
     {
-        return $person->hasPermission('purchase_orders.approve') || $person->hasPermission('invoices.approve') || $person->hasPermission('leave.approve') || $person->hasPermission('work_permits.approve');
+        return $person->hasPermission('purchase_orders.approve') || $person->hasPermission('invoices.approve') || $person->hasPermission('leave.approve') || $person->hasPermission('work_permits.approve') || $person->hasPermission('overtime.approve');
     }
 
     /**
@@ -74,10 +76,20 @@ class Approvals
     }
 
     /**
+     * Other people's overtime claims waiting for a decision, or null when the person doesn't approve overtime.
+     *
+     * @return Builder<OvertimeClaim>|null
+     */
+    public static function overtime(User $person): ?Builder
+    {
+        return $person->hasPermission('overtime.approve') ? OvertimeClaim::awaiting($person) : null;
+    }
+
+    /**
      * How many things wait for the person, for the sidebar badge.
      */
     public static function count(User $person): int
     {
-        return (int) self::purchaseOrders($person)?->count() + (int) self::invoices($person)?->count() + (int) self::leave($person)?->count() + (int) self::permits($person)?->count();
+        return (int) self::purchaseOrders($person)?->count() + (int) self::invoices($person)?->count() + (int) self::leave($person)?->count() + (int) self::permits($person)?->count() + (int) self::overtime($person)?->count();
     }
 }
