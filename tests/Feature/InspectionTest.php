@@ -46,7 +46,7 @@ class InspectionTest extends TestCase
         $this->put(route('inspections.update', $inspection), ['items' => [$second->id => ['result' => 'pass']]])->assertForbidden();
         $this->assertSame(InspectionItem::FAIL, $second->fresh()->result);
 
-        $this->get(route('inspections.index', ['tab' => 'failed']))->assertSee('1 failed');
+        $this->get(route('inspections.index', ['tab' => 'failed']))->assertOk()->assertSee('1 failed');
     }
 
     public function test_failed_items_raise_corrective_actions(): void
@@ -67,7 +67,7 @@ class InspectionTest extends TestCase
         $action = CorrectiveAction::sole();
         $this->assertSame($failed->id, $action->inspection_item_id);
         $this->assertSame("Inspection #{$inspection->id}: Warehouse walk", $action->sourceLabel());
-        $this->get(route('inspections.show', $inspection))->assertSee('Replace the extinguisher')->assertSee('Due 14 Dec 2026');
+        $this->get(route('inspections.show', $inspection))->assertOk()->assertSee('Replace the extinguisher')->assertSee('Due 14 Dec 2026');
 
         $this->actingAs($owner)->get(route('corrective-actions.index'))->assertOk()->assertSee('Replace the extinguisher')->assertSee('Inspection #'.$inspection->id);
         $this->post(route('corrective-actions.done', $action), ['done_note' => 'Swapped'])->assertSessionHasNoErrors();

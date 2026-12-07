@@ -32,10 +32,10 @@ class FireSafetyTest extends TestCase
         $this->post(route('fire-safety.tests.store'), ['fire_call_point_id' => $first->id, 'passed' => '1'])
             ->assertSessionHas('status', 'Alarm test from CP-01 recorded: passed.');
 
-        $this->get(route('fire-safety.index'))->assertSee('Next due Mon 14 Dec')->assertSee('Use CP-02');
+        $this->get(route('fire-safety.index'))->assertOk()->assertSee('Next due Mon 14 Dec')->assertSee('Use CP-02');
 
         $this->travelTo('2026-12-16 10:00:00');
-        $this->get(route('fire-safety.index'))->assertSee('Overdue since 14 Dec');
+        $this->get(route('fire-safety.index'))->assertOk()->assertSee('Overdue since 14 Dec');
 
         $this->delete(route('fire-safety.call-points.destroy', $first))->assertSessionHas('status', 'Removed call point CP-01 and its tests.');
         $this->assertSame(0, FireAlarmTest::count());
@@ -54,7 +54,7 @@ class FireSafetyTest extends TestCase
             ->assertSessionHas('status', 'Drill recorded: everyone out in 3 min 05 s. That is over the 3 minute target.');
 
         $this->assertSame(185, FireDrill::sole()->evacuation_seconds);
-        $this->get(route('fire-safety.index'))->assertSee('Next due by 7 Jun 2027');
+        $this->get(route('fire-safety.index'))->assertOk()->assertSee('Next due by 7 Jun 2027');
     }
 
     public function test_viewers_cannot_record_and_others_cannot_see(): void

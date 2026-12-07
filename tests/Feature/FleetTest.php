@@ -27,8 +27,8 @@ class FleetTest extends TestCase
             ->assertSessionHasErrors(['registration' => 'That vehicle is already on the fleet.']);
         Vehicle::factory()->create(['registration' => 'FAR1', 'mot_due_on' => '2027-06-01', 'service_due_on' => '2027-05-01']);
 
-        $this->get(route('fleet.index', ['tab' => 'due']))->assertSee('LK70PRN')->assertDontSee('FAR1')->assertSee('Overdue 30 Nov 2026')->assertSee('Due 20 Dec 2026');
-        $this->get(route('fleet.index', ['q' => 'achebe']))->assertSee('LK70PRN')->assertDontSee('FAR1');
+        $this->get(route('fleet.index', ['tab' => 'due']))->assertOk()->assertSee('LK70PRN')->assertDontSee('FAR1')->assertSee('Overdue 30 Nov 2026')->assertSee('Due 20 Dec 2026');
+        $this->get(route('fleet.index', ['q' => 'achebe']))->assertOk()->assertSee('LK70PRN')->assertDontSee('FAR1');
 
         $this->post(route('fleet.readings.store', $van), ['read_on' => '2026-01-05', 'odometer' => 41000])->assertSessionHasNoErrors();
         $this->post(route('fleet.readings.store', $van), ['read_on' => '2026-12-01', 'odometer' => 52500])->assertSessionHasNoErrors();
@@ -38,10 +38,10 @@ class FleetTest extends TestCase
             ->assertSessionHasErrors(['odometer' => 'It read 52500 on 1 Dec 2026, so it can’t be higher.']);
         $this->post(route('fleet.readings.store', $van), ['read_on' => '2026-12-08', 'odometer' => 53000])->assertSessionHasErrors('read_on');
 
-        $this->get(route('fleet.show', $van))->assertSeeInOrder(['52,500', '+11,500', '41,000'])->assertSee('Driven by Tom Achebe');
+        $this->get(route('fleet.show', $van))->assertOk()->assertSeeInOrder(['52,500', '+11,500', '41,000'])->assertSee('Driven by Tom Achebe');
 
         $this->put(route('fleet.update', $van), ['registration' => 'LK70PRN', 'make_model' => 'Ford Transit', 'kind' => 'van', 'status' => 'sold'])->assertSessionHasNoErrors();
-        $this->get(route('fleet.index', ['tab' => 'due']))->assertDontSee('LK70PRN');
+        $this->get(route('fleet.index', ['tab' => 'due']))->assertOk()->assertDontSee('LK70PRN');
 
         Tag::everyone()->update(['permissions' => []]);
         $this->actingAs($tom)->get(route('fleet.index'))->assertForbidden();

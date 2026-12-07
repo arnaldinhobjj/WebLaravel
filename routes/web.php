@@ -46,6 +46,8 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ParkingPermitController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
+use App\Http\Controllers\PolicyController;
+use App\Http\Controllers\PpeController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\RiskController;
 use App\Http\Controllers\RoomController;
@@ -659,6 +661,28 @@ Route::middleware('auth')->group(function () {
     Route::post('/risks/{risk}/actions', [CorrectiveActionController::class, 'storeForRisk'])->whereNumber('risk')->middleware(['can:risks.view', 'can:risks.edit'])->name('risks.actions.store');
     Route::post('/corrective-actions/{action}/done', [CorrectiveActionController::class, 'complete'])->whereNumber('action')->name('corrective-actions.done');
     Route::delete('/corrective-actions/{action}', [CorrectiveActionController::class, 'destroy'])->whereNumber('action')->name('corrective-actions.destroy');
+
+    // PPE: protective equipment issued to people and when to replace it.
+    Route::get('/ppe/people/{person}', [PpeController::class, 'person'])->whereNumber('person')->name('ppe.person');
+    Route::prefix('ppe')->name('ppe.')->middleware('can:ppe.view')->controller(PpeController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:ppe.create')->name('store');
+        Route::post('/{issue}/returned', 'returned')->whereNumber('issue')->middleware('can:ppe.edit')->name('returned');
+        Route::post('/{issue}/replace', 'replace')->whereNumber('issue')->middleware(['can:ppe.create', 'can:ppe.edit'])->name('replace');
+        Route::delete('/{issue}', 'destroy')->whereNumber('issue')->middleware('can:ppe.edit')->name('destroy');
+    });
+
+    // Policies: people read and confirm them; a new version asks again.
+    Route::prefix('policies')->name('policies.')->middleware('can:policies.view')->controller(PolicyController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:policies.create')->name('create');
+        Route::post('/', 'store')->middleware('can:policies.create')->name('store');
+        Route::get('/{policy}', 'show')->whereNumber('policy')->name('show');
+        Route::post('/{policy}/confirm', 'confirm')->whereNumber('policy')->name('confirm');
+        Route::get('/{policy}/edit', 'edit')->whereNumber('policy')->middleware('can:policies.edit')->name('edit');
+        Route::put('/{policy}', 'update')->whereNumber('policy')->middleware('can:policies.edit')->name('update');
+        Route::delete('/{policy}', 'destroy')->whereNumber('policy')->middleware('can:policies.delete')->name('destroy');
+    });
 
     // Training: courses, who completed them and which certificates run out.
     Route::prefix('training')->name('training.')->middleware('can:training.view')->controller(TrainingController::class)->group(function () {

@@ -2335,3 +2335,15 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .waste-table tfoot th { border-top: 2px solid var(--border); }
 .rate-bar { display: inline-block; width: 60px; height: 6px; border-radius: 3px; background: var(--border); vertical-align: middle; overflow: hidden; }
 .rate-bar span { display: block; height: 100%; background: var(--success); }
+
+/* PPE */
+.row-actions { display: inline-flex; gap: 12px; align-items: center; }
+
+/* Policies */
+.policy-body { padding: 20px 24px; line-height: 1.6; max-width: 72ch; }
+.policy-body p { margin: 0 0 12px; }
+.policy-body p:last-child { margin-bottom: 0; }
+.policy-confirm { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 16px; padding: 14px 18px; border-left: 4px solid var(--warning); }
+.policy-confirmed { display: flex; gap: 8px; align-items: center; color: var(--success); margin-top: 16px; }
+.checkbox-row { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.checkbox-row input { margin-top: 3px; }

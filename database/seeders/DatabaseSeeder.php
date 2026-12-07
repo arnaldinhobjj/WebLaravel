@@ -29,6 +29,8 @@ use App\Models\Meter;
 use App\Models\ParkingPermit;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
+use App\Models\PolicyDocument;
+use App\Models\PpeIssue;
 use App\Models\PurchaseOrder;
 use App\Models\Risk;
 use App\Models\Room;
@@ -164,6 +166,8 @@ class DatabaseSeeder extends Seeder
         $this->seedFireSafety($people);
         $this->seedInspections($people);
         $this->seedWaste($people);
+        $this->seedPpe($people);
+        $this->seedPolicies($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1120,6 +1124,72 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
         }
+    }
+
+    /**
+     * PPE for the people on the floor: boots and hi-vis for everyone in
+     * operations, some due soon, gloves overdue, one old pair of boots replaced.
+     */
+    private function seedPpe($people): void
+    {
+        // [person, kind, make, size, quantity, issued days ago]
+        $issues = [
+            ['Tom Achebe', 'boots', 'Dewalt Titanium S3', '9', 1, 340], ['Tom Achebe', 'hi_vis', 'Class 2 vest', 'L', 2, 200], ['Tom Achebe', 'gloves', 'Cut level C', '9', 6, 120],
+            ['Sam Okafor', 'boots', 'Caterpillar Holton', '10', 1, 90], ['Sam Okafor', 'hard_hat', 'JSP EVO3', null, 1, 700], ['Sam Okafor', 'ear', '3M Peltor X4', null, 1, 400],
+            ['Derek Lamar', 'boots', 'Dewalt Titanium S3', '11', 1, 355], ['Derek Lamar', 'harness', 'Kratos full body', 'M/L', 1, 1500], ['Derek Lamar', 'glasses', null, null, 2, 30],
+            ['Priya Natarajan', 'hi_vis', 'Class 2 jacket', 'M', 1, 380], ['Helena Brandt', 'mask', 'FFP3', null, 10, 60],
+        ];
+        foreach ($issues as [$person, $kind, $make, $size, $quantity, $daysAgo]) {
+            $issuedOn = today()->subDays($daysAgo);
+            PpeIssue::create([
+                'user_id' => $people[$person]->id, 'kind' => $kind, 'description' => $make, 'size' => $size, 'quantity' => $quantity,
+                'issued_on' => $issuedOn, 'replace_by' => PpeIssue::suggestedReplaceBy($kind, $issuedOn), 'issued_by_id' => $people['Priya Natarajan']->id,
+            ]);
+        }
+        PpeIssue::create([
+            'user_id' => $people['Sam Okafor']->id, 'kind' => 'boots', 'description' => 'Caterpillar Holton', 'size' => '10', 'quantity' => 1,
+            'issued_on' => today()->subDays(455), 'replace_by' => today()->subDays(90), 'returned_on' => today()->subDays(90),
+            'note' => 'Sole split.', 'issued_by_id' => $people['Priya Natarajan']->id,
+        ]);
+    }
+
+    /**
+     * Three policies: lone working at version 2 (most people confirmed only
+     * version 1), IT acceptable use confirmed by most, and key handling for
+     * Security.
+     */
+    private function seedPolicies($people): void
+    {
+        $helena = $people['Helena Brandt'];
+        $loneWorking = new PolicyDocument(['title' => 'Lone working', 'summary' => 'Working on your own on site, out of hours or away from the site.', 'owner_id' => $helena->id]);
+        $loneWorking->publish(implode("\n\n", [
+            'This policy covers anyone who works without a colleague close by: night security, early starts in the workshop, and site visits on your own.',
+            'Before you start, tell the gatehouse where you will be and when you expect to finish. Check in with the gatehouse every 4 hours by radio or phone.',
+            'Do not work at height, in a confined space or on live electrical equipment on your own. These need a permit to work and a second person.',
+            'If you miss a check-in, the gatehouse will call you, then come and find you after 15 minutes.',
+        ]), null, $helena);
+        $loneWorking->versions()->update(['published_at' => now()->subMonths(5)]);
+        foreach (['Alex Morgan', 'Tom Achebe', 'Sam Okafor', 'Derek Lamar', 'Priya Natarajan'] as $name) {
+            $loneWorking->acknowledgements()->create(['user_id' => $people[$name]->id, 'version' => 1, 'acknowledged_at' => now()->subMonths(5)->addDays(strlen($name))]);
+        }
+        $loneWorking->publish(str_replace('every 4 hours', 'every 2 hours', $loneWorking->body), 'Check in every 2 hours instead of every 4.', $helena);
+        $loneWorking->versions()->where('version', 2)->update(['published_at' => now()->subDays(6)]);
+        foreach (['Tom Achebe', 'Helena Brandt'] as $name) {
+            $loneWorking->acknowledgements()->create(['user_id' => $people[$name]->id, 'version' => 2, 'acknowledged_at' => now()->subDays(4)]);
+        }
+
+        $it = new PolicyDocument(['title' => 'IT acceptable use', 'summary' => 'Using company laptops, phones, email and the internet.', 'owner_id' => $people['Alex Morgan']->id]);
+        $it->publish(implode("\n\n", [
+            'Company devices are for work. Light personal use is fine if it doesn\u{2019}t get in the way of your job.',
+            'Lock your screen when you step away. Never share your password, and never write it down by your desk.',
+            'Report a lost device or a suspicious email to the helpdesk straight away; don\u{2019}t forward it to colleagues.',
+        ]), null, $people['Alex Morgan']);
+        foreach (['Tom Achebe', 'Sam Okafor', 'Derek Lamar', 'Priya Natarajan', 'Helena Brandt'] as $name) {
+            $it->acknowledgements()->create(['user_id' => $people[$name]->id, 'version' => 1, 'acknowledged_at' => now()->subDays(20 + strlen($name))]);
+        }
+
+        $keys = new PolicyDocument(['title' => 'Key handling', 'summary' => 'Issuing and returning site keys.', 'tag_id' => Tag::where('name', 'Security')->value('id'), 'owner_id' => $people['Tom Achebe']->id]);
+        $keys->publish('Every key out is signed for in the key register. Master keys never leave the site and are never lent on.', null, $people['Tom Achebe']);
     }
 
     /**

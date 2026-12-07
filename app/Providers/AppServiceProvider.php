@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Announcement;
 use App\Models\CorrectiveAction;
+use App\Models\PolicyDocument;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Approvals;
@@ -51,6 +52,7 @@ class AppServiceProvider extends ServiceProvider
                 'my_tickets' => Ticket::active()->where('assignee_id', $me->id)->count(),
                 'approvals' => Approvals::count($me),
                 'announcements' => $me->can('announcements.view') ? Announcement::unreadBy($me)->count() : 0,
+                'policies' => $me->can('policies.view') ? PolicyDocument::toConfirmBy($me)->count() : 0,
             ];
 
             $view->with([
