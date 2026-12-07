@@ -71,7 +71,12 @@
                             <td>{{ $item->name }} <span class="muted small">{{ $item->categoryLabel() }}</span></td>
                             <td>@include('equipment._status', ['equipment' => $item])</td>
                             <td>{{ collect([$item->building?->label(), $item->location])->filter()->implode(' · ') ?: '—' }}</td>
-                            <td>{{ $item->assignedTo?->name ?? '—' }}</td>
+                            <td>
+                                {{ $item->assignedTo?->name ?? '—' }}
+                                @if ($item->currentLoan?->due_back_on)
+                                    <br><span @class(['due-badge', 'is-overdue' => $item->currentLoan->isOverdue()])>Due back {{ $item->currentLoan->due_back_on->format('j M') }}</span>
+                                @endif
+                            </td>
                             <td class="nowrap">
                                 @if ($item->warranty_ends_on)
                                     <span @class(['due-badge', 'is-overdue' => $item->warrantyEndsSoon()])>{{ $item->isUnderWarranty() ? 'Until '.$item->warranty_ends_on->format('j M Y') : 'Ended' }}</span>

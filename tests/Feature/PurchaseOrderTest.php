@@ -5,8 +5,11 @@ namespace Tests\Feature;
 use App\Mail\FortValeEmail;
 use App\Models\PurchaseOrder;
 use App\Models\SentEmail;
+use App\Models\Shipment;
+use App\Models\StockItem;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -135,5 +138,56 @@ class PurchaseOrderTest extends TestCase
         $csv = $this->get(route('purchase-orders.export'))->streamedContent();
         $this->assertStringContainsString("{$theirs->id},\"Their radios\",\"Nordic Fixings\",\"Waiting for approval\"", $csv);
         $this->assertStringContainsString("'=Old cancelled", $csv);
+    }
+
+    public function test_goods_are_booked_in_line_by_line_and_stock_lines_go_into_a_warehouse(): void
+    {
+        $this->requester->tags()->first()->update(['permissions' => ['purchase_orders.view', 'purchase_orders.create', 'stock.view']]);
+        $ties = StockItem::factory()->create(['sku' => 'TIE-300', 'name' => 'Cable ties', 'unit' => 'pack']);
+        $main = Warehouse::factory()->create(['name' => 'Main store']);
+
+        $this->actingAs($this->requester)->get(route('purchase-orders.create', ['stock_item' => $ties->id]))
+            ->assertSee('<option value="'.$ties->id.'" selected', false);
+        $this->post(route('purchase-orders.store'), ['title' => 'Restock', 'supplier_id' => $this->supplier->id, 'lines' => [
+            ['description' => 'Cable ties', 'stock_item_id' => $ties->id, 'quantity' => 20, 'unit_price' => '3.50'],
+            ['description' => 'Delivery', 'quantity' => 1, 'unit_price' => '10'],
+        ]])->assertSessionHasNoErrors();
+        $order = PurchaseOrder::sole();
+        [$tiesLine, $delivery] = $order->lines->all();
+        $this->assertSame([$ties->id, null], [$tiesLine->stock_item_id, $delivery->stock_item_id]);
+
+        $this->post(route('purchase-orders.receive', $order), ['received' => [$tiesLine->id => 5]])->assertForbidden();
+        $order->update(['status' => 'approved']);
+
+        $this->post(route('purchase-orders.receive', $order), ['received' => [$tiesLine->id => 5]])->assertSessionHasErrors(['warehouse_id' => 'Choose the warehouse the stock goes into.']);
+        $this->post(route('purchase-orders.receive', $order), ['received' => [$tiesLine->id => 21], 'warehouse_id' => $main->id])->assertSessionHasErrors(["received.{$tiesLine->id}" => 'Only 20 still to come.']);
+        $this->post(route('purchase-orders.receive', $order), ['received' => [$tiesLine->id => 5, $delivery->id => 1], 'warehouse_id' => $main->id])
+            ->assertSessionHas('status', 'Booked in 6. The rest is still to come.');
+
+        $this->assertSame([5, 'approved'], [$ties->onHand(), $order->fresh()->status]);
+        $this->get(route('purchase-orders.show', $order))->assertSee('booked in 5 × Cable ties, 1 × Delivery into Main store')->assertSee('Book in what arrived');
+        $this->get(route('stock.show', $ties))->assertSee("Purchase order #{$order->id}: Restock")->assertSee(route('purchase-orders.show', $order));
+
+        $this->post(route('purchase-orders.receive', $order), ['received' => [$tiesLine->id => 15], 'warehouse_id' => $main->id])
+            ->assertSessionHas('status', 'Booked in 15. Everything has arrived, so the order is received.');
+        $this->assertSame([20, 'received'], [$ties->onHand(), $order->fresh()->status]);
+        $this->get(route('purchase-orders.show', $order))->assertDontSee('Book in what arrived');
+    }
+
+    public function test_a_stock_order_is_only_received_by_booking_its_stock_in(): void
+    {
+        $ties = StockItem::factory()->create(['name' => 'Cable ties']);
+        $main = Warehouse::factory()->create();
+        $order = PurchaseOrder::factory()->create(['supplier_id' => $this->supplier->id, 'requested_by_id' => $this->requester->id, 'status' => 'approved']);
+        $order->replaceLines([['description' => 'Cable ties', 'stock_item_id' => $ties->id, 'quantity' => 20, 'unit_price_cents' => 350]]);
+        $shipment = Shipment::factory()->create(['direction' => 'inbound', 'purchase_order_id' => $order->id, 'supplier_id' => $this->supplier->id]);
+
+        $shipment->markArrived($this->requester);
+        $this->assertSame('approved', $order->fresh()->status);
+        $this->actingAs($this->requester)->get(route('purchase-orders.show', $order))->assertSee("noted shipment #{$shipment->id} arrived; book the stock in")->assertSee('Book in what arrived');
+        $this->post(route('purchase-orders.move', [$order, 'receive']))->assertSessionHasErrors('note');
+
+        $this->post(route('purchase-orders.receive', $order), ['received' => [$order->lines()->value('id') => 20], 'warehouse_id' => $main->id]);
+        $this->assertSame([20, 'received'], [$ties->onHand(), $order->fresh()->status]);
     }
 }

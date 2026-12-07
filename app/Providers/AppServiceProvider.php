@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Announcement;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Approvals;
@@ -47,11 +48,13 @@ class AppServiceProvider extends ServiceProvider
                 'active_tickets' => Ticket::active()->visibleTo($me)->count(),
                 'my_tickets' => Ticket::active()->where('assignee_id', $me->id)->count(),
                 'approvals' => Approvals::count($me),
+                'announcements' => $me->can('announcements.view') ? Announcement::unreadBy($me)->count() : 0,
             ];
 
             $view->with([
                 'currentUser' => $me,
                 'openMentionCount' => count((new Workspace(session()->driver()))->openMentions()),
+                'unreadNotificationCount' => $me->unreadNotifications()->count(),
                 'navigation' => array_map(fn ($group) => $this->buildGroup($group, $badges), Workspace::NAVIGATION),
                 'footerNavigation' => $this->buildGroup(Workspace::FOOTER_NAVIGATION, $badges),
             ]);

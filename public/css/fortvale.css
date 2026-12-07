@@ -2164,6 +2164,9 @@ a.pill { text-decoration: none; }
 .po-lines td { padding: 6px 8px; vertical-align: top; }
 .po-lines .po-qty { width: 90px; }
 .po-lines .po-price { width: 130px; }
+.po-lines .po-stock { width: 220px; }
+.po-receive { margin-top: 18px; }
+.po-receive .reply-actions { align-items: flex-end; justify-content: space-between; }
 .po-moves { display: grid; gap: 10px; }
 .po-moves form { display: grid; gap: 8px; }
 .po-moves textarea { width: 100%; }
@@ -2199,3 +2202,60 @@ a.pill { text-decoration: none; }
 /* Contracts on the calendar. */
 .cal-contract { border-left-color: #6b4fbb; }
 .cal-legend.cal-contract::before { background: #6b4fbb; }
+.cal-leave { border-left-color: #c2417a; }
+.cal-legend.cal-leave::before { background: #c2417a; }
+.cal-room { border-left-color: #5a67d8; }
+.cal-legend.cal-room::before { background: #5a67d8; }
+
+/* Leave decisions */
+.leave-decision { margin-bottom: 12px; }
+.leave-decision-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.leave-decision-head p { margin: 6px 0 0; }
+.leave-decision .notice { margin: 10px 0 0; }
+.leave-decision-form { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.leave-decision-form input { flex: 1 1 220px; }
+.tabs + .leave-decision, .tabs + .card, .tabs + .empty-state { margin-top: 16px; }
+
+/* Room bookings */
+.room-day td:first-child { width: 240px; }
+.room-booking { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding: 4px 8px; margin: 2px 0; border-left: 3px solid var(--border); border-radius: 4px; }
+.room-booking.is-mine { border-left-color: var(--accent); background: var(--accent-soft, rgba(36, 86, 214, 0.08)); }
+.room-booking.is-past { opacity: 0.6; }
+.room-booking form { margin-left: auto; }
+
+/* Announcements */
+.announcement-list { display: grid; gap: 12px; margin-top: 18px; }
+.announcement { border-left: 4px solid var(--border); }
+.announcement.is-unread { border-left-color: var(--accent); }
+.announcement-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.announcement-head h3 { margin: 0; font-size: 17px; }
+.announcement .prose { margin-top: 8px; }
+.home-announcements { display: grid; gap: 10px; margin-bottom: 24px; }
+.home-announcement { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-left: 4px solid var(--accent); }
+.home-announcement p { margin: 2px 0 0; }
+.home-announcement .btn { white-space: nowrap; }
+
+/* Risk register */
+.risk-low { background: #e1f4ea; color: #1f6f4a; }
+.risk-medium { background: #fdf1d6; color: #8a5a00; }
+.risk-high { background: #fde1cc; color: #a2420f; }
+.risk-critical { background: #fbe4e4; color: #b42f2f; }
+:root[data-theme="dark"] .risk-low { background: #163326; color: #4cc38a; }
+:root[data-theme="dark"] .risk-medium { background: #3a2f12; color: #f2c15a; }
+:root[data-theme="dark"] .risk-high { background: #3d2414; color: #ff9b5c; }
+:root[data-theme="dark"] .risk-critical { background: #3a1a1c; color: #ff7a7a; }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .risk-low { background: #163326; color: #4cc38a; }
+    :root:not([data-theme="light"]) .risk-medium { background: #3a2f12; color: #f2c15a; }
+    :root:not([data-theme="light"]) .risk-high { background: #3d2414; color: #ff9b5c; }
+    :root:not([data-theme="light"]) .risk-critical { background: #3a1a1c; color: #ff7a7a; }
+}
+.risk-top { margin-top: 8px; }
+.risk-grid-card { display: inline-block; max-width: 100%; overflow-x: auto; }
+.risk-grid { border-collapse: separate; border-spacing: 4px; font-size: 13px; }
+.risk-grid th { font-weight: 500; color: var(--text-muted); text-align: right; padding-right: 8px; white-space: nowrap; }
+.risk-grid tfoot th { text-align: center; padding: 4px 0 0; font-size: 12px; }
+.risk-grid td { width: 72px; height: 40px; text-align: center; border-radius: 6px; font-weight: 600; font-size: 15px; }
+.risk-grid td a { display: block; line-height: 40px; color: inherit; text-decoration: none; }
+.risk-grid td.is-selected { outline: 2px solid var(--accent); }
+.risk-grid-axes { margin: 6px 0 0; }

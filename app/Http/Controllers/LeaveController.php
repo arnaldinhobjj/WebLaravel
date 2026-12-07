@@ -1,0 +1,135 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\LeaveRequest;
+use App\Support\CurrentUser;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+/**
+ * Leave: everyone asks for days off and sees who is away; people who
+ * approve leave decide on everyone else's requests.
+ */
+class LeaveController extends Controller
+{
+    public const PER_PAGE = 50;
+
+    public function index(Request $request): View
+    {
+        $me = CurrentUser::get();
+        $approves = $me->can('leave.approve');
+        $tabs = $approves ? LeaveRequest::TABS : array_diff_key(LeaveRequest::TABS, ['approve' => true, 'all' => true]);
+        $tab = array_key_exists($chosen = (string) $request->string('tab'), $tabs) ? $chosen : ($approves && LeaveRequest::awaiting($me)->exists() ? 'approve' : 'mine');
+
+        $inTab = fn (string $key): Builder => match ($key) {
+            'approve' => LeaveRequest::awaiting($me)->orderBy('starts_on'),
+            'away' => LeaveRequest::approvedBetween(today(), today()->addYear())->orderBy('starts_on'),
+            'all' => LeaveRequest::query()->latest('starts_on'),
+            default => LeaveRequest::where('user_id', $me->id)->latest('starts_on'),
+        };
+
+        $requests = $inTab($tab)->with(['user', 'decider'])->orderBy('id')->paginate(self::PER_PAGE)->withQueryString();
+
+        return view('leave.index', [
+            'requests' => $requests,
+            'clashes' => $tab === 'approve' ? $requests->getCollection()->mapWithKeys(fn (LeaveRequest $leave): array => [$leave->id => $leave->clashingShifts()]) : collect(),
+            'counts' => collect($tabs)->map(fn (string $label, string $key): int => $inTab($key)->count()),
+            'tabs' => $tabs,
+            'tab' => $tab,
+            'me' => $me,
+            'approves' => $approves,
+            'annualTaken' => LeaveRequest::annualDaysTaken($me, today()->year),
+        ]);
+    }
+
+    public function create(): View
+    {
+        $me = CurrentUser::get();
+
+        return view('leave.form', ['annualTaken' => LeaveRequest::annualDaysTaken($me, today()->year)]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $me = CurrentUser::get();
+        $data = $request->validate([
+            'type' => ['required', Rule::in(array_keys(LeaveRequest::TYPES))],
+            'starts_on' => ['required', 'date', Rule::when($request->input('type') !== 'sick', 'after_or_equal:today')],
+            'ends_on' => ['required', 'date', 'after_or_equal:starts_on'],
+            'reason' => ['nullable', 'string', 'max:200'],
+        ], [
+            'starts_on.after_or_equal' => 'Leave can’t start in the past. Sick days can.',
+            'ends_on.after_or_equal' => 'The last day can’t be before the first.',
+        ]);
+
+        [$from, $to] = [CarbonImmutable::parse($data['starts_on']), CarbonImmutable::parse($data['ends_on'])];
+        if ($from->diffInDays($to) >= LeaveRequest::MAX_SPAN_DAYS) {
+            throw ValidationException::withMessages(['ends_on' => 'Ask for at most '.LeaveRequest::MAX_SPAN_DAYS.' days at a time.']);
+        }
+        if (($days = LeaveRequest::workingDays($from, $to)) === 0) {
+            throw ValidationException::withMessages(['starts_on' => 'Those days are a weekend.']);
+        }
+
+        $leave = DB::connection((new LeaveRequest)->getConnectionName())->transaction(function () use ($me, $data, $from, $to, $days): LeaveRequest {
+            $me->newQuery()->whereKey($me->id)->lockForUpdate()->first();
+            $overlap = LeaveRequest::where('user_id', $me->id)->whereIn('status', ['pending', 'approved'])
+                ->where('starts_on', '<', $to->copy()->addDay()->toDateString())->where('ends_on', '>=', $from->toDateString())->first();
+            if ($overlap !== null) {
+                throw ValidationException::withMessages(['starts_on' => "You already asked for {$overlap->period()}."]);
+            }
+            if ($data['type'] === 'annual') {
+                foreach (range($from->year, $to->year) as $year) {
+                    $total = LeaveRequest::annualDaysTaken($me, $year) + LeaveRequest::workingDaysInYear($from, $to, $year);
+                    if ($total > LeaveRequest::ANNUAL_ALLOWANCE) {
+                        throw ValidationException::withMessages(['ends_on' => "That makes {$total} of your ".LeaveRequest::ANNUAL_ALLOWANCE." days for {$year}."]);
+                    }
+                }
+            }
+
+            return LeaveRequest::create($data + ['user_id' => $me->id, 'days' => $days, 'status' => 'pending']);
+        });
+
+        $shifts = $leave->clashingShifts()->count();
+
+        return redirect()->route('leave.index')->with('status', "Asked for {$days} ".str('day')->plural($days).' off.'
+            .($shifts > 0 ? " You have {$shifts} ".str('shift')->plural($shifts).' then; whoever approves it will see '.($shifts === 1 ? 'it' : 'them').'.' : ''));
+    }
+
+    /**
+     * Approves or declines someone else's request.
+     */
+    public function decide(Request $request, LeaveRequest $leave): RedirectResponse
+    {
+        $me = CurrentUser::get();
+        abort_unless($leave->canBeDecidedBy($me), 403);
+
+        $data = $request->validate([
+            'decision' => ['required', Rule::in(['approve', 'decline'])],
+            'decision_note' => ['nullable', 'required_if:decision,decline', 'string', 'max:200'],
+        ], ['decision_note.required_if' => 'Say why, so they can ask for other days.']);
+
+        $leave->update([
+            'status' => $data['decision'] === 'approve' ? 'approved' : 'declined',
+            'decided_by_id' => $me->id,
+            'decided_at' => now(),
+            'decision_note' => $data['decision_note'] ?? null,
+        ]);
+
+        return back()->with('status', ($data['decision'] === 'approve' ? 'Approved' : 'Declined')." {$leave->user->name}’s leave for {$leave->period()}.");
+    }
+
+    public function cancel(LeaveRequest $leave): RedirectResponse
+    {
+        abort_unless($leave->canBeCancelledBy(CurrentUser::get()), 403);
+        $leave->update(['status' => 'cancelled']);
+
+        return back()->with('status', "Cancelled your leave for {$leave->period()}.");
+    }
+}

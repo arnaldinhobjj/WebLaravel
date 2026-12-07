@@ -61,6 +61,45 @@ class Supplier extends Model
     }
 
     /**
+     * @return HasMany<SupplierRating, $this>
+     */
+    public function ratings(): HasMany
+    {
+        return $this->hasMany(SupplierRating::class);
+    }
+
+    /**
+     * Average scores over every rating, or null when nobody has rated it.
+     *
+     * @return array{quality: float, delivery: float, price: float, overall: float, count: int}|null
+     */
+    public function scorecard(): ?array
+    {
+        $averages = $this->ratings()->toBase()
+            ->selectRaw('count(*) as rating_count, avg(quality) as quality, avg(delivery) as delivery, avg(price) as price')
+            ->first();
+
+        if ($averages === null || (int) $averages->rating_count === 0) {
+            return null;
+        }
+
+        $scores = [];
+        foreach (array_keys(SupplierRating::CRITERIA) as $criterion) {
+            $scores[$criterion] = round((float) $averages->{$criterion}, 1);
+        }
+
+        return [...$scores, 'overall' => self::overallScore(...array_values($scores)), 'count' => (int) $averages->rating_count];
+    }
+
+    /**
+     * The overall score from the three averages, to one decimal place.
+     */
+    public static function overallScore(float $quality, float $delivery, float $price): float
+    {
+        return round(($quality + $delivery + $price) / 3, 1);
+    }
+
+    /**
      * Whether new purchase orders may go to this supplier.
      */
     public function canBeOrderedFrom(): bool

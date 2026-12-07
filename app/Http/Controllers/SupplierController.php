@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PurchaseOrder;
 use App\Models\Supplier;
+use App\Models\SupplierRating;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -23,7 +26,8 @@ class SupplierController extends Controller
         $status = array_key_exists($chosen = (string) $request->string('status'), Supplier::STATUSES) ? $chosen : null;
 
         $suppliers = Supplier::query()
-            ->withCount(['purchaseOrders as open_orders_count' => fn (Builder $query) => $query->open()])
+            ->withCount(['purchaseOrders as open_orders_count' => fn (Builder $query) => $query->open(), 'ratings'])
+            ->withAvg('ratings', 'quality')->withAvg('ratings', 'delivery')->withAvg('ratings', 'price')
             ->when($term !== '', function (Builder $query) use ($term): void {
                 $like = '%'.mb_strtolower($term).'%';
                 $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ?', [$like])
@@ -49,9 +53,10 @@ class SupplierController extends Controller
         return redirect()->route('suppliers.show', $supplier)->with('status', "Added {$supplier->name}.");
     }
 
-    public function show(Supplier $supplier): View
+    public function show(Request $request, Supplier $supplier): View
     {
         $me = CurrentUser::get();
+        $canRate = $me->can('suppliers.rate');
 
         return view('suppliers.show', [
             'supplier' => $supplier,
@@ -60,7 +65,57 @@ class SupplierController extends Controller
                 : null,
             'shipments' => $me->can('shipments.view') ? $supplier->shipments()->limit(20)->get() : null,
             'contracts' => $me->can('contracts.view') ? $supplier->contracts()->orderByDesc('starts_on')->get() : null,
+            'scorecard' => $supplier->scorecard(),
+            'ratings' => $supplier->ratings()->with(['user', 'purchaseOrder'])->latest('id')->limit(20)->get(),
+            'ordersToRate' => $canRate ? $this->ordersToRate($supplier) : null,
+            'chosenOrder' => $request->integer('order') ?: null,
         ]);
+    }
+
+    /**
+     * Scores the supplier, usually for an order that has arrived. Each order
+     * can be rated once.
+     */
+    public function rate(Request $request, Supplier $supplier): RedirectResponse
+    {
+        $score = ['required', 'integer', 'between:1,5'];
+        $data = $request->validate([
+            'purchase_order_id' => ['nullable', 'integer', Rule::in($this->ordersToRate($supplier)->modelKeys())],
+            'quality' => $score,
+            'delivery' => $score,
+            'price' => $score,
+            'comment' => ['nullable', 'string', 'max:300'],
+        ], ['purchase_order_id.in' => 'That order isn’t one of theirs that has arrived, or it is rated already.']);
+
+        $rating = $supplier->ratings()->create([...$data, 'user_id' => CurrentUser::get()->id]);
+
+        return redirect()->route('suppliers.show', $supplier)->with('status', "Rated {$supplier->name} {$rating->overall()} out of 5.");
+    }
+
+    /**
+     * Takes back a rating: the person who gave it, or whoever can edit suppliers.
+     */
+    public function destroyRating(Supplier $supplier, SupplierRating $rating): RedirectResponse
+    {
+        abort_unless($rating->supplier_id === $supplier->id, 404);
+        $me = CurrentUser::get();
+        abort_unless($rating->user_id === $me->id || $me->can('suppliers.edit'), 403);
+
+        $rating->delete();
+
+        return back()->with('status', 'Rating removed.');
+    }
+
+    /**
+     * Orders from this supplier that have arrived and have no rating yet.
+     *
+     * @return Collection<int, PurchaseOrder>
+     */
+    private function ordersToRate(Supplier $supplier): Collection
+    {
+        return $supplier->purchaseOrders()->where('status', 'received')
+            ->whereNotIn('id', SupplierRating::query()->whereNotNull('purchase_order_id')->select('purchase_order_id'))
+            ->latest('id')->limit(50)->get();
     }
 
     public function edit(Supplier $supplier): View

@@ -1,0 +1,1 @@
+@if ($score === null)<span class="muted">Not rated</span>@else<span @class(['pill', 'status-resolved' => $score >= 4, 'status-waiting' => $score >= 3 && $score < 4, 'pill-fail' => $score < 3]) title="Out of 5">{{ number_format($score, 1) }} / 5</span>@endif

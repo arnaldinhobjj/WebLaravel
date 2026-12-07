@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Contract;
+use App\Models\LeaveRequest;
 use App\Models\MaintenanceTask;
+use App\Models\RoomBooking;
 use App\Models\Shift;
 use App\Models\Shipment;
 use App\Models\Ticket;
@@ -117,6 +119,27 @@ class CalendarController extends Controller
             });
         }
 
+        if ($me->can('rooms.view')) {
+            RoomBooking::where('user_id', $me->id)->overlapping($gridStart, $gridEnd->copy()->addDay())->with('room:id,name')->get()
+                ->each(fn (RoomBooking $booking) => $add($booking->starts_at, [
+                    'kind' => 'room', 'label' => "{$booking->starts_at->format('H:i')} {$booking->title}", 'detail' => $booking->room->name,
+                    'url' => route('rooms.index', ['date' => $booking->starts_at->toDateString()]), 'sort' => '1'.$booking->starts_at->format('Hi'),
+                ]));
+        }
+
+        if ($me->can('leave.view')) {
+            $approves = $me->can('leave.approve');
+            LeaveRequest::approvedBetween($gridStart, $gridEnd)->when(! $approves, fn ($query) => $query->where('user_id', $me->id))->with('user:id,name')->get()
+                ->each(function (LeaveRequest $leave) use ($add, $gridStart, $gridEnd, $me): void {
+                    $mine = $leave->user_id === $me->id;
+                    for ($day = $leave->starts_on->copy()->max($gridStart)->copy(); $day->lte($leave->ends_on) && $day->lte($gridEnd); $day->addDay()) {
+                        if (! $day->isWeekend()) {
+                            $add($day->copy(), ['kind' => 'leave', 'label' => $mine ? 'On leave' : "Away: {$leave->user->name}", 'detail' => null, 'url' => route('leave.index', ['tab' => $mine ? 'mine' : 'away']), 'sort' => $mine ? '0' : '4']);
+                        }
+                    }
+                });
+        }
+
         if ($me->can('training.view')) {
             TrainingController::latestRecords([$me->id])
                 ->filter(fn (TrainingRecord $record): bool => $record->expires_on !== null && $record->expires_on->between($gridStart, $gridEnd))
@@ -149,6 +172,8 @@ class CalendarController extends Controller
                 'shipment' => $me->can('shipments.view') ? 'Shipments' : null,
                 'contract' => $me->can('contracts.view') ? 'Contract notice and end dates' : null,
                 'training' => $me->can('training.view') ? 'My training running out' : null,
+                'room' => $me->can('rooms.view') ? 'My room bookings' : null,
+                'leave' => $me->can('leave.view') ? ($me->can('leave.approve') ? 'Leave' : 'My leave') : null,
             ]),
         ]);
     }

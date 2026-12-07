@@ -50,13 +50,17 @@
     @else
         <div class="card table-scroll">
             <table class="access-table">
-                <thead><tr><th>Supplier</th><th>Category</th><th>Status</th><th>Contact</th><th>Account</th>@can('purchase_orders.view')<th>Open orders</th>@endcan</tr></thead>
+                <thead><tr><th>Supplier</th><th>Category</th><th>Status</th><th>Score</th><th>Contact</th><th>Account</th>@can('purchase_orders.view')<th>Open orders</th>@endcan</tr></thead>
                 <tbody>
                     @foreach ($suppliers as $supplier)
                         <tr>
                             <td><a href="{{ route('suppliers.show', $supplier) }}"><strong>{{ $supplier->name }}</strong></a></td>
                             <td>{{ $supplier->categoryLabel() }}</td>
                             <td>@include('suppliers._status')</td>
+                            <td class="nowrap">
+                                @include('suppliers._score', ['score' => $supplier->ratings_count > 0 ? \App\Models\Supplier::overallScore((float) $supplier->ratings_avg_quality, (float) $supplier->ratings_avg_delivery, (float) $supplier->ratings_avg_price) : null])
+                                @if ($supplier->ratings_count > 0) <small class="muted">({{ $supplier->ratings_count }})</small> @endif
+                            </td>
                             <td>
                                 {{ $supplier->contact_name ?? '—' }}
                                 @if ($supplier->phone) <br><a href="tel:{{ preg_replace('/[^\d+]/', '', $supplier->phone) }}" class="muted small">{{ $supplier->phone }}</a> @endif

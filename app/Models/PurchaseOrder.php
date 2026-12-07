@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 
 /**
  * An order to a supplier, with priced lines. It goes draft → submitted →
@@ -108,6 +110,14 @@ class PurchaseOrder extends Model
     public function workOrder(): BelongsTo
     {
         return $this->belongsTo(WorkOrder::class);
+    }
+
+    /**
+     * @return HasOne<SupplierRating, $this>
+     */
+    public function rating(): HasOne
+    {
+        return $this->hasOne(SupplierRating::class);
     }
 
     /**
@@ -215,6 +225,15 @@ class PurchaseOrder extends Model
     }
 
     /**
+     * Whether stock lines still have units to book into a warehouse. Such an
+     * order is received through goods receiving, not by marking it received.
+     */
+    public function hasStockToBookIn(): bool
+    {
+        return $this->lines()->whereNotNull('stock_item_id')->whereColumn('received_quantity', '<', 'quantity')->exists();
+    }
+
+    /**
      * Makes the move, stamps when it happened and logs it on the timeline,
      * with the note (such as why it was rejected) when there is one.
      */
@@ -231,13 +250,17 @@ class PurchaseOrder extends Model
         };
         $this->save();
 
+        if ($move === 'receive') {
+            $this->lines()->whereColumn('received_quantity', '<', 'quantity')->update(['received_quantity' => DB::raw('quantity')]);
+        }
+
         $this->notes()->create(['user_id' => $actor->id, 'change' => self::MOVES[$move]['said'], 'body' => $note]);
     }
 
     /**
      * Replaces the lines and stores the new total.
      *
-     * @param  list<array{description: string, quantity: int, unit_price_cents: int}>  $lines
+     * @param  list<array{description: string, stock_item_id?: ?int, quantity: int, unit_price_cents: int}>  $lines
      */
     public function replaceLines(array $lines): void
     {
@@ -247,6 +270,54 @@ class PurchaseOrder extends Model
         }
 
         $this->update(['total_cents' => array_sum(array_map(fn (array $line): int => $line['quantity'] * $line['unit_price_cents'], $lines))]);
+    }
+
+    /**
+     * Books in what arrived: each line's count goes up, lines for stock items
+     * come into the warehouse, and once everything is here the order is
+     * received. Returns how many units were booked in.
+     *
+     * @param  array<int, int>  $quantities  how many arrived now, by line id
+     */
+    public function receiveGoods(array $quantities, ?Warehouse $warehouse, User $actor): int
+    {
+        return DB::connection($this->getConnectionName())->transaction(function () use ($quantities, $warehouse, $actor): int {
+            [$booked, $units] = [[], 0];
+            foreach ($this->lines()->with('stockItem')->lockForUpdate()->get() as $line) {
+                $arrived = min($quantities[$line->id] ?? 0, $line->outstanding());
+                if ($arrived <= 0) {
+                    continue;
+                }
+
+                $line->increment('received_quantity', $arrived);
+                if ($line->stockItem !== null && $warehouse !== null) {
+                    $line->stockItem->record('in', $warehouse->id, $arrived, null, "Purchase order #{$this->id}: {$this->title}", $actor, purchaseOrderId: $this->id);
+                }
+                $booked[] = "{$arrived} × {$line->description}";
+                $units += $arrived;
+            }
+
+            if ($booked === []) {
+                return 0;
+            }
+
+            $where = $warehouse !== null && $this->lines()->whereNotNull('stock_item_id')->exists() ? " into {$warehouse->name}" : '';
+            $this->notes()->create(['user_id' => $actor->id, 'change' => str('booked in '.implode(', ', $booked).$where)->limit(250)->value()]);
+
+            if ($this->lines()->whereColumn('received_quantity', '<', 'quantity')->doesntExist()) {
+                $this->move('receive', $actor);
+            }
+
+            return $units;
+        });
+    }
+
+    /**
+     * Whether some of the order has arrived but not all of it.
+     */
+    public function isPartlyReceived(): bool
+    {
+        return $this->status === 'approved' && $this->lines->contains(fn (PurchaseOrderLine $line): bool => $line->received_quantity > 0);
     }
 
     /**
