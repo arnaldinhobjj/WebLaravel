@@ -26,6 +26,7 @@ class ApprovalController extends Controller
             'budgetChecks' => $orders?->mapWithKeys(fn (PurchaseOrder $order): array => [$order->id => Budget::checkFor($order)]),
             'invoices' => $invoices,
             'leave' => Approvals::leave($me)?->with('user')->orderBy('starts_on')->orderBy('id')->limit(self::LIMIT)->get(),
+            'permits' => Approvals::permits($me)?->with(['requester', 'building'])->orderBy('starts_at')->orderBy('id')->limit(self::LIMIT)->get(),
         ]);
     }
 }

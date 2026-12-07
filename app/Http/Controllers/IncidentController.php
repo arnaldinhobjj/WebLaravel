@@ -80,7 +80,7 @@ class IncidentController extends Controller
         abort_unless($incident->isVisibleTo($me), 404);
 
         return view('incidents.show', [
-            'incident' => $incident->load(['reporter', 'owner', 'building', 'notes.user']),
+            'incident' => $incident->load(['reporter', 'owner', 'building', 'notes.user', 'correctiveActions.owner', 'correctiveActions.doneBy']),
             'me' => $me,
             'canInvestigate' => $me->hasPermission('incidents.edit'),
             'investigators' => User::orderBy('name')->get(['id', 'name']),

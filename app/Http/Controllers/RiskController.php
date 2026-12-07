@@ -42,7 +42,14 @@ class RiskController extends Controller
 
     public function show(Risk $risk): View
     {
-        return view('risks.show', ['risk' => $risk->load(['owner', 'reviews.user'])]);
+        $me = CurrentUser::get();
+
+        return view('risks.show', [
+            'risk' => $risk->load(['owner', 'reviews.user', 'correctiveActions.owner', 'correctiveActions.doneBy']),
+            'me' => $me,
+            'canManage' => $me->hasPermission('risks.edit'),
+            'people' => $me->hasPermission('risks.edit') ? User::orderBy('name')->get(['id', 'name']) : collect(),
+        ]);
     }
 
     public function create(): View

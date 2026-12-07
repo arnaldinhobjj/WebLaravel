@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * A room booked by someone for a stretch of one day.
  */
-#[Fillable(['room_id', 'user_id', 'title', 'starts_at', 'ends_at'])]
+#[Fillable(['room_id', 'user_id', 'title', 'starts_at', 'ends_at', 'series_id'])]
 class RoomBooking extends Model
 {
     /** Bookings are made in steps of this many minutes. */
@@ -19,6 +19,9 @@ class RoomBooking extends Model
 
     /** The longest booking, in hours. */
     public const MAX_HOURS = 12;
+
+    /** A weekly booking repeats for at most this many weeks, counting the first. */
+    public const MAX_WEEKS = 12;
 
     public function getConnectionName(): ?string
     {

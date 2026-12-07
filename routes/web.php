@@ -14,8 +14,10 @@ use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
+use App\Http\Controllers\CalendarFeedController;
 use App\Http\Controllers\ComplianceReportController;
 use App\Http\Controllers\ContractController;
+use App\Http\Controllers\CorrectiveActionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
@@ -39,6 +41,7 @@ use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\ParkingPermitController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\PurchaseOrderController;
@@ -50,7 +53,9 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SharedActionController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\ShipmentController;
+use App\Http\Controllers\SiteKeyController;
 use App\Http\Controllers\StockController;
+use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TeamController;
@@ -63,6 +68,7 @@ use App\Http\Controllers\UtilityController;
 use App\Http\Controllers\VisitorController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WorkOrderController;
+use App\Http\Controllers\WorkPermitController;
 use App\Http\Middleware\EnsureCurrentUser;
 use App\Models\Folder;
 use App\Models\Invoice;
@@ -77,6 +83,9 @@ Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store']);
 });
+
+// A person's private calendar subscription: the secret link is the key, so no sign-in.
+Route::get('/calendar/feed/{token}.ics', [CalendarFeedController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:60,1')->name('calendar.feed');
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
@@ -287,6 +296,8 @@ Route::middleware('auth')->group(function () {
     Route::prefix('leave')->name('leave.')->middleware('can:leave.view')->controller(LeaveController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/create', 'create')->name('create');
+        Route::get('/balances', 'balances')->middleware('can:leave.approve')->name('balances');
+        Route::get('/balances/export', 'exportBalances')->middleware('can:leave.approve')->name('balances.export');
         Route::post('/', 'store')->name('store');
         Route::post('/{leave}/decide', 'decide')->whereNumber('leave')->name('decide');
         Route::post('/{leave}/cancel', 'cancel')->whereNumber('leave')->name('cancel');
@@ -326,6 +337,42 @@ Route::middleware('auth')->group(function () {
         Route::get('/{item}', 'show')->whereNumber('item')->name('show');
         Route::post('/{item}/close', 'close')->whereNumber('item')->middleware('can:lost_property.edit')->name('close');
         Route::delete('/{item}', 'destroy')->whereNumber('item')->middleware('can:lost_property.delete')->name('destroy');
+    });
+
+    // Permits to work: dangerous work approved by someone else and closed out when safe.
+    Route::prefix('permits')->name('permits.')->middleware('can:work_permits.view')->controller(WorkPermitController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:work_permits.create')->name('create');
+        Route::post('/', 'store')->middleware('can:work_permits.create')->name('store');
+        Route::get('/{permit}', 'show')->whereNumber('permit')->name('show');
+        Route::post('/{permit}/decide', 'decide')->whereNumber('permit')->middleware('can:work_permits.approve')->name('decide');
+        Route::post('/{permit}/close', 'close')->whereNumber('permit')->name('close');
+        Route::post('/{permit}/cancel', 'cancel')->whereNumber('permit')->name('cancel');
+    });
+
+    // Keys: the physical keys and who has a copy.
+    Route::prefix('keys')->name('keys.')->middleware('can:keys.view')->controller(SiteKeyController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:keys.create')->name('create');
+        Route::post('/', 'store')->middleware('can:keys.create')->name('store');
+        Route::prefix('{key}')->whereNumber('key')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:keys.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:keys.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:keys.delete')->name('destroy');
+            Route::post('/issue', 'issue')->middleware('can:keys.edit')->name('issue');
+            Route::post('/issues/{issue}/return', 'return')->whereNumber('issue')->middleware('can:keys.edit')->name('return');
+        });
+    });
+
+    // Parking: permits for vehicles, by registration, holder and car park.
+    Route::prefix('parking')->name('parking.')->middleware('can:parking.view')->controller(ParkingPermitController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:parking.create')->name('create');
+        Route::post('/', 'store')->middleware('can:parking.create')->name('store');
+        Route::get('/{permit}/edit', 'edit')->whereNumber('permit')->middleware('can:parking.edit')->name('edit');
+        Route::put('/{permit}', 'update')->whereNumber('permit')->middleware('can:parking.edit')->name('update');
+        Route::post('/{permit}/revoke', 'revoke')->whereNumber('permit')->middleware('can:parking.edit')->name('revoke');
     });
 
     Route::prefix('rooms')->name('rooms.')->middleware('can:rooms.view')->controller(RoomController::class)->group(function () {
@@ -424,6 +471,8 @@ Route::middleware('auth')->group(function () {
             Route::put('/', 'update')->middleware('can:suppliers.edit')->name('update');
             Route::delete('/', 'destroy')->middleware('can:suppliers.delete')->name('destroy');
             Route::post('/ratings', 'rate')->middleware('can:suppliers.rate')->name('rate');
+            Route::post('/certificates', 'storeCertificate')->middleware('can:suppliers.edit')->name('certificates.store');
+            Route::delete('/certificates/{certificate}', 'destroyCertificate')->whereNumber('certificate')->middleware('can:suppliers.edit')->name('certificates.destroy');
             Route::delete('/ratings/{rating}', 'destroyRating')->whereNumber('rating')->middleware('can:suppliers.rate')->name('ratings.destroy');
         });
     });
@@ -481,6 +530,14 @@ Route::middleware('auth')->group(function () {
             Route::post('/', 'store')->middleware('can:stock.edit')->name('store');
             Route::put('/{warehouse}', 'update')->whereNumber('warehouse')->middleware('can:stock.edit')->name('update');
             Route::delete('/{warehouse}', 'destroy')->whereNumber('warehouse')->middleware('can:stock.delete')->name('destroy');
+        });
+        Route::prefix('stocktakes')->name('stocktakes.')->controller(StocktakeController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->middleware('can:stock.adjust')->name('store');
+            Route::get('/{stocktake}', 'show')->whereNumber('stocktake')->name('show');
+            Route::put('/{stocktake}', 'update')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('update');
+            Route::post('/{stocktake}/apply', 'apply')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('apply');
+            Route::post('/{stocktake}/cancel', 'cancel')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('cancel');
         });
         Route::controller(StockController::class)->group(function () {
             Route::get('/', 'index')->name('index');
@@ -546,6 +603,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/{incident}/notes', 'storeNote')->whereNumber('incident')->name('notes.store');
     });
 
+    // Corrective actions: follow-up work from incidents and risks, with an owner and a due date.
+    Route::get('/corrective-actions', [CorrectiveActionController::class, 'index'])->middleware('can:corrective-actions')->name('corrective-actions.index');
+    Route::post('/incidents/{incident}/actions', [CorrectiveActionController::class, 'storeForIncident'])->whereNumber('incident')->middleware(['can:incidents.view', 'can:incidents.edit'])->name('incidents.actions.store');
+    Route::post('/risks/{risk}/actions', [CorrectiveActionController::class, 'storeForRisk'])->whereNumber('risk')->middleware(['can:risks.view', 'can:risks.edit'])->name('risks.actions.store');
+    Route::post('/corrective-actions/{action}/done', [CorrectiveActionController::class, 'complete'])->whereNumber('action')->name('corrective-actions.done');
+    Route::delete('/corrective-actions/{action}', [CorrectiveActionController::class, 'destroy'])->whereNumber('action')->name('corrective-actions.destroy');
+
     // Training: courses, who completed them and which certificates run out.
     Route::prefix('training')->name('training.')->middleware('can:training.view')->controller(TrainingController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -558,6 +622,8 @@ Route::middleware('auth')->group(function () {
 
     // Calendar: due tickets, expected visitors and your shifts, a month at a time.
     Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
+    Route::post('/calendar/feed', [CalendarFeedController::class, 'reset'])->name('calendar.feed.reset');
+    Route::delete('/calendar/feed', [CalendarFeedController::class, 'destroy'])->name('calendar.feed.destroy');
 
     // The bell: reminders sent to you.
     Route::prefix('notifications')->name('notifications.')->controller(NotificationController::class)->group(function () {

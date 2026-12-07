@@ -3,7 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Contract;
+use App\Models\CorrectiveAction;
 use App\Models\Equipment;
+use App\Models\Supplier;
+use App\Models\SupplierCertificate;
+use App\Models\TrainingCourse;
+use App\Models\TrainingRecord;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -44,5 +49,30 @@ class DueDateReminderTest extends TestCase
         $this->assertSame('Today is the last day to give notice on Cleaning agreement', $owner->fresh()->unreadNotifications->sole()->data['title']);
         $this->post(route('notifications.read-all'))->assertRedirect(route('notifications.index'));
         $this->assertSame(0, $owner->unreadNotifications()->count());
+    }
+
+    public function test_training_actions_and_supplier_certificates_are_reminded(): void
+    {
+        $this->travelTo('2026-12-07 07:00:00');
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        $sam = User::factory()->create();
+        $buyer = User::factory()->withPermissions('suppliers.view', 'suppliers.edit')->create();
+        $firstAid = TrainingCourse::factory()->create(['name' => 'First aid']);
+        TrainingRecord::factory()->create(['user_id' => $tom->id, 'training_course_id' => $firstAid->id, 'completed_on' => '2023-12-30', 'expires_on' => '2026-12-30']);
+        TrainingRecord::factory()->create(['user_id' => $sam->id, 'training_course_id' => $firstAid->id, 'completed_on' => '2023-12-20', 'expires_on' => '2026-12-20']);
+        TrainingRecord::factory()->create(['user_id' => $sam->id, 'training_course_id' => $firstAid->id, 'completed_on' => '2026-12-01', 'expires_on' => '2029-12-01']);
+        CorrectiveAction::factory()->create(['title' => 'Fit a guard', 'owner_id' => $tom->id, 'due_on' => '2026-12-09']);
+        CorrectiveAction::factory()->create(['owner_id' => $tom->id, 'due_on' => '2026-12-09', 'done_at' => now()]);
+        $supplier = Supplier::factory()->create(['name' => 'Acme Filters']);
+        SupplierCertificate::create(['supplier_id' => $supplier->id, 'type' => 'iso_9001', 'expires_on' => '2027-01-01']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing([
+            'Your First aid certificate runs out 30 Dec 2026',
+            'Fit a guard is due 9 Dec 2026',
+        ], $tom->notifications->pluck('data.title')->all());
+        $this->assertCount(0, $sam->notifications);
+        $this->assertSame('Acme Filters’s ISO 9001 (quality) runs out 1 Jan 2027', $buyer->notifications->sole()->data['title']);
     }
 }

@@ -119,6 +119,32 @@ class LeaveRequest extends Model
     }
 
     /**
+     * Everyone's annual leave and sick days in a year, in working days:
+     * approved annual leave, annual leave waiting, what is left of the
+     * allowance, and approved sick days.
+     *
+     * @return Collection<int, array{user: User, taken: int, waiting: int, left: int, sick: int}>
+     */
+    public static function balances(int $year): Collection
+    {
+        $yearStart = CarbonImmutable::create($year)->startOfYear();
+        $byPerson = self::whereIn('type', ['annual', 'sick'])->whereIn('status', ['pending', 'approved'])
+            ->where('starts_on', '<', $yearStart->addYear()->toDateString())->where('ends_on', '>=', $yearStart->toDateString())
+            ->get(['user_id', 'type', 'status', 'starts_on', 'ends_on'])
+            ->groupBy('user_id');
+
+        return User::orderBy('name')->get()->map(function (User $person) use ($byPerson, $year): array {
+            $leave = $byPerson->get($person->id, collect());
+            $days = fn (string $type, string $status): int => $leave->where('type', $type)->where('status', $status)
+                ->sum(fn (LeaveRequest $request): int => self::workingDaysInYear($request->starts_on, $request->ends_on, $year));
+            $taken = $days('annual', 'approved');
+            $waiting = $days('annual', 'pending');
+
+            return ['user' => $person, 'taken' => $taken, 'waiting' => $waiting, 'left' => self::ANNUAL_ALLOWANCE - $taken - $waiting, 'sick' => $days('sick', 'approved')];
+        });
+    }
+
+    /**
      * Monday to Friday between two dates that fall in the given year.
      */
     public static function workingDaysInYear(CarbonInterface $from, CarbonInterface $to, int $year): int

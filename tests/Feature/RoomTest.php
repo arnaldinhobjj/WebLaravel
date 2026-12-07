@@ -57,4 +57,26 @@ class RoomTest extends TestCase
         $this->delete(route('rooms.destroy', $room))->assertRedirect(route('rooms.index'));
         $this->assertModelMissing($room);
     }
+
+    public function test_weekly_bookings_skip_taken_weeks_and_cancel_together(): void
+    {
+        $this->travelTo('2026-12-07 08:00:00');
+        $me = User::factory()->withPermissions('rooms.view', 'rooms.book')->create();
+        $other = User::factory()->create(['name' => 'Sam Okafor']);
+        $room = Room::factory()->create(['name' => 'Boardroom']);
+        RoomBooking::create(['room_id' => $room->id, 'user_id' => $other->id, 'title' => 'Budget', 'starts_at' => '2026-12-15 09:30', 'ends_at' => '2026-12-15 11:00']);
+
+        $this->actingAs($me)->post(route('rooms.bookings.store'), ['room_id' => $room->id, 'title' => 'Safety meeting', 'date' => '2026-12-08', 'from' => '09:00', 'to' => '10:00', 'weeks' => 4])
+            ->assertSessionHas('status', 'Booked Boardroom, Tue 8 Dec 09:00–10:00 and 2 more weeks. Skipped Tue 15 Dec (booked by Sam Okafor).');
+        $series = RoomBooking::where('title', 'Safety meeting')->orderBy('starts_at')->get();
+        $this->assertSame(['2026-12-08', '2026-12-22', '2026-12-29'], $series->map(fn (RoomBooking $booking): string => $booking->starts_at->toDateString())->all());
+        $this->assertCount(1, $series->pluck('series_id')->unique());
+
+        $this->post(route('rooms.bookings.store'), ['room_id' => $room->id, 'title' => 'Clash', 'date' => '2026-12-22', 'from' => '09:00', 'to' => '10:00', 'weeks' => 2])
+            ->assertSessionHasErrors(['from' => 'Boardroom is already booked at that time every one of those weeks.']);
+        $this->post(route('rooms.bookings.store'), ['room_id' => $room->id, 'title' => 'Too long', 'date' => '2026-12-09', 'from' => '09:00', 'to' => '10:00', 'weeks' => 13])->assertSessionHasErrors('weeks');
+
+        $this->delete(route('rooms.bookings.destroy', [$series[1], 'series' => 1]))->assertSessionHas('status', 'Cancelled Safety meeting in Boardroom, 2 bookings.');
+        $this->assertSame(['2026-12-08'], RoomBooking::where('title', 'Safety meeting')->get()->map(fn (RoomBooking $booking): string => $booking->starts_at->toDateString())->all());
+    }
 }

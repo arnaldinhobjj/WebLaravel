@@ -37,6 +37,8 @@
             <h3 class="sub-title">What we do about it</h3>
             <div class="card prose">{!! $risk->mitigation ? nl2br(e($risk->mitigation)) : '<span class="muted">Nothing recorded yet.</span>' !!}</div>
 
+            @include('corrective-actions._section', ['actions' => $risk->correctiveActions, 'canManage' => $canManage, 'storeUrl' => route('risks.actions.store', $risk), 'people' => $people, 'me' => $me])
+
             <h3 class="sub-title">Reviews</h3>
             @if ($risk->reviews->isEmpty())
                 <p class="muted">Not reviewed yet.</p>

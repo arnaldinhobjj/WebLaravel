@@ -117,4 +117,12 @@ class Risk extends Model
 
         return $review;
     }
+
+    /**
+     * @return HasMany<CorrectiveAction, $this>
+     */
+    public function correctiveActions(): HasMany
+    {
+        return $this->hasMany(CorrectiveAction::class)->orderByRaw('done_at is not null')->orderBy('due_on');
+    }
 }

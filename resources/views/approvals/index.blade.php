@@ -10,7 +10,7 @@
         </div>
     </div>
 
-    @if (($orders === null || $orders->isEmpty()) && ($invoices === null || $invoices->isEmpty()) && ($leave === null || $leave->isEmpty()))
+    @if (($orders === null || $orders->isEmpty()) && ($invoices === null || $invoices->isEmpty()) && ($leave === null || $leave->isEmpty()) && ($permits === null || $permits->isEmpty()))
         <div class="empty-state">
             <x-icon name="check" :size="28" />
             <p><strong>Nothing is waiting for you.</strong></p>
@@ -84,6 +84,25 @@
                             <td>{{ $request->typeLabel() }}</td>
                             <td class="num">{{ $request->days }}</td>
                             <td class="nowrap">{{ $request->created_at->diffForHumans() }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    @if ($permits !== null && $permits->isNotEmpty())
+        <h3 class="sub-title">Permits to work <span class="tab-count">{{ $permits->count() }}</span></h3>
+        <div class="card table-scroll">
+            <table class="access-table">
+                <thead><tr><th>Permit</th><th>Where</th><th>When</th><th>Asked by</th></tr></thead>
+                <tbody>
+                    @foreach ($permits as $permit)
+                        <tr>
+                            <td><a href="{{ route('permits.show', $permit) }}"><strong>{{ $permit->reference() }}</strong> {{ $permit->typeLabel() }}: {{ $permit->title }}</a></td>
+                            <td>{{ $permit->place() }}</td>
+                            <td class="nowrap">{{ $permit->starts_at->format('D j M, H:i') }}</td>
+                            <td>{{ $permit->requester?->name ?? '—' }}</td>
                         </tr>
                     @endforeach
                 </tbody>

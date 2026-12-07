@@ -1,0 +1,1 @@
+<span @class(['pill', 'status-in_progress' => $stocktake->status === 'open', 'status-resolved' => $stocktake->status === 'applied', 'status-closed' => $stocktake->status === 'cancelled'])>{{ \App\Models\Stocktake::STATUSES[$stocktake->status] ?? $stocktake->status }}</span>

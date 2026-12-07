@@ -54,7 +54,14 @@
                 <tbody>
                     @foreach ($suppliers as $supplier)
                         <tr>
-                            <td><a href="{{ route('suppliers.show', $supplier) }}"><strong>{{ $supplier->name }}</strong></a></td>
+                            <td>
+                                <a href="{{ route('suppliers.show', $supplier) }}"><strong>{{ $supplier->name }}</strong></a>
+                                @if ($supplier->expired_certificates_count > 0)
+                                    <span class="pill pill-fail">{{ $supplier->expired_certificates_count }} {{ str('certificate')->plural($supplier->expired_certificates_count) }} expired</span>
+                                @elseif ($supplier->expiring_certificates_count > 0)
+                                    <span class="pill status-waiting">{{ $supplier->expiring_certificates_count }} {{ str('certificate')->plural($supplier->expiring_certificates_count) }} running out</span>
+                                @endif
+                            </td>
                             <td>{{ $supplier->categoryLabel() }}</td>
                             <td>@include('suppliers._status')</td>
                             <td class="nowrap">
