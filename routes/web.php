@@ -28,6 +28,7 @@ use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailSettingsController;
 use App\Http\Controllers\EmailTemplateController;
+use App\Http\Controllers\EmergencyContactController;
 use App\Http\Controllers\EquipmentCalibrationController;
 use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\ExpenseController;
@@ -79,6 +80,7 @@ use App\Http\Controllers\SuggestionController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TeamController;
+use App\Http\Controllers\ThanksController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketDuplicateController;
 use App\Http\Controllers\TicketFollowController;
@@ -130,6 +132,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/mentions/restore', [HomeController::class, 'restoreMentions'])->name('mentions.restore');
 
     Route::post('/settings/reset-home', [HomeController::class, 'resetHome'])->name('settings.reset-home');
+
+    // Your own emergency contacts; others see them on your directory page.
+    Route::get('/emergency-contacts', [EmergencyContactController::class, 'edit'])->name('emergency-contacts.edit');
+    Route::put('/emergency-contacts', [EmergencyContactController::class, 'update'])->name('emergency-contacts.update');
 
     Route::prefix('ticket')->name('tickets.')->controller(TicketController::class)->group(function () {
         Route::get('/', 'index')->middleware('can:tickets.view')->name('index');
@@ -774,6 +780,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/{checklist}', 'show')->whereNumber('checklist')->name('show');
         Route::post('/{checklist}/items/{item}', 'toggle')->whereNumber(['checklist', 'item'])->middleware('can:onboarding.edit')->name('toggle');
         Route::delete('/{checklist}', 'destroy')->whereNumber('checklist')->middleware('can:onboarding.edit')->name('destroy');
+    });
+
+    // Thanks: public thank-yous between colleagues.
+    Route::prefix('thanks')->name('thanks.')->middleware('can:thanks.view')->controller(ThanksController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:thanks.create')->name('store');
+        Route::delete('/{thanks}', 'destroy')->whereNumber('thanks')->name('destroy');
     });
 
     // Suggestion box: ideas, votes and answers.

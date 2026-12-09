@@ -120,6 +120,16 @@
         </div>
     </form>
 
+    <section class="card settings-section" aria-labelledby="emergency-title">
+        <div class="settings-intro">
+            <h3 id="emergency-title" class="sub-title">Emergency contacts</h3>
+        </div>
+        <div class="settings-fields settings-row">
+            <p>Who we should call if something happens to you at work.</p>
+            <a href="{{ route('emergency-contacts.edit') }}" class="btn">Emergency contacts</a>
+        </div>
+    </section>
+
     <section class="card settings-section" aria-labelledby="home-title">
         <div class="settings-intro">
             <h3 id="home-title" class="sub-title">Home screen</h3>

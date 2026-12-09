@@ -15,6 +15,7 @@ use App\Models\Contract;
 use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
 use App\Models\Department;
+use App\Models\EmergencyContact;
 use App\Models\Equipment;
 use App\Models\EquipmentCalibration;
 use App\Models\ExpenseClaim;
@@ -64,6 +65,7 @@ use App\Models\SupplierCertificate;
 use App\Models\SupplierRating;
 use App\Models\Tag;
 use App\Models\Team;
+use App\Models\Thanks;
 use App\Models\Ticket;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
@@ -206,6 +208,8 @@ class DatabaseSeeder extends Seeder
         $this->seedCalibrations($people);
         $this->seedLoneWorking($people);
         $this->seedOnCall($people);
+        $this->seedThanks($people);
+        $this->seedEmergencyContacts($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1618,6 +1622,42 @@ class DatabaseSeeder extends Seeder
         $rota = [-1 => ['Sam Okafor', '07700 900123'], 0 => ['Tom Achebe', '07700 900412'], 1 => ['Alex Morgan', '07700 900301'], 2 => ['Sam Okafor', '07700 900123'], 4 => ['Derek Lamar', '07700 900556']];
         foreach ($rota as $offset => [$name, $phone]) {
             OnCallWeek::create(['week_starting' => $monday->copy()->addWeeks($offset), 'user_id' => $people[$name]->id, 'phone' => $phone]);
+        }
+    }
+
+    /**
+     * A few thank-yous between colleagues this month.
+     */
+    private function seedThanks($people): void
+    {
+        $thanks = [
+            ['Priya Natarajan', 'Sam Okafor', 'extra_mile', 'Came in at 6am to get the dock door working before the Dunmore delivery.', 6],
+            ['Tom Achebe', 'Sam Okafor', 'safety', 'Spotted the loose racking in aisle 4 and taped it off straight away.', 4],
+            ['Alex Morgan', 'Priya Natarajan', 'customers', 'Talked a very unhappy customer round and sorted the missing pallet.', 3],
+            ['Helena Brandt', 'Tom Achebe', 'teamwork', 'Covered the late shift at no notice when Derek was ill.', 1],
+        ];
+        foreach ($thanks as [$from, $to, $value, $message, $daysAgo]) {
+            $item = Thanks::create(['from_id' => $people[$from]->id, 'to_id' => $people[$to]->id, 'value' => $value, 'message' => $message]);
+            $item->forceFill(['created_at' => now()->subDays($daysAgo)])->save();
+        }
+    }
+
+    /**
+     * Emergency contacts for most of the team; Derek hasn't given any yet.
+     */
+    private function seedEmergencyContacts($people): void
+    {
+        $contacts = [
+            'Alex Morgan' => [['Jamie Morgan', 'Partner', '07700 900701']],
+            'Priya Natarajan' => [['Ravi Natarajan', 'Husband', '07700 900702'], ['Lakshmi Iyer', 'Mum', '01632 960703']],
+            'Tom Achebe' => [['Grace Achebe', 'Sister', '07700 900704']],
+            'Helena Brandt' => [['Markus Brandt', 'Husband', '07700 900705']],
+            'Sam Okafor' => [['Ada Okafor', 'Wife', '07700 900706']],
+        ];
+        foreach ($contacts as $person => $list) {
+            foreach ($list as $index => [$name, $relationship, $phone]) {
+                EmergencyContact::create(['user_id' => $people[$person]->id, 'position' => $index + 1, 'name' => $name, 'relationship' => $relationship, 'phone' => $phone]);
+            }
         }
     }
 

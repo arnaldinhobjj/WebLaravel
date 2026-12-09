@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Department;
+use App\Models\EmergencyContact;
 use App\Models\Shift;
 use App\Models\User;
 use App\Support\CurrentUser;
@@ -63,6 +64,7 @@ class DirectoryController extends Controller
             'person' => $person,
             'shift' => $shifts->first(),
             'credentials' => $me->can('access.view') || $me->is($person) ? $person->accessCredentials()->with('buildings')->orderByDesc('issued_on')->get() : null,
+            'emergencyContacts' => $me->is($person) || $me->can('emergency_contacts.view') ? EmergencyContact::where('user_id', $person->id)->orderBy('position')->get() : null,
             'teams' => $me->can('teams.view') ? $person->teams()->get(['teams.id', 'teams.name']) : collect(),
             'training' => $me->can('training.view') ? TrainingController::latestRecords([$person->id])->sortBy(fn ($record) => mb_strtolower($record->course->name))->values() : null,
             'trainingHistory' => $me->can('training.view') ? $person->trainingRecords()->with('course')->orderByDesc('completed_on')->orderByDesc('id')->get() : collect(),
