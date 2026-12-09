@@ -41,6 +41,10 @@ class StoreDashboardWidgetRequest extends DashboardWidgetRequest
                     $validator->errors()->add('type', 'You don’t have access to tickets.');
                 }
 
+                if ($type === DashboardWidgetType::WhosIn && ! $this->editor()->can('whereabouts.view')) {
+                    $validator->errors()->add('type', 'You don’t have access to the in/out board.');
+                }
+
                 if ($type === DashboardWidgetType::Table) {
                     $available = $this->tables()->availableTo($this->editor());
                     if ($available === []) {

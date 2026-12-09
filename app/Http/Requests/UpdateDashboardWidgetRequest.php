@@ -31,7 +31,7 @@ class UpdateDashboardWidgetRequest extends DashboardWidgetRequest
         if ($this->widget()->type->isAboutTickets()) {
             return [...$rules, 'scope' => ['sometimes', Rule::enum(WidgetScope::class)]];
         }
-        if ($this->widget()->type === DashboardWidgetType::MyDay) {
+        if (in_array($this->widget()->type, [DashboardWidgetType::MyDay, DashboardWidgetType::WhosIn], true)) {
             return $rules;
         }
 

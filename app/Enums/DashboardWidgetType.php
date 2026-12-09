@@ -13,6 +13,7 @@ enum DashboardWidgetType: string
     case RecentActivity = 'recent_activity';
     case Table = 'table';
     case MyDay = 'my_day';
+    case WhosIn = 'whos_in';
 
     public function label(): string
     {
@@ -26,6 +27,7 @@ enum DashboardWidgetType: string
             self::RecentActivity => 'Recent activity',
             self::Table => 'Table',
             self::MyDay => 'My day',
+            self::WhosIn => 'Who’s in',
         };
     }
 
@@ -41,6 +43,7 @@ enum DashboardWidgetType: string
             self::RecentActivity => 'The latest replies and changes on tickets.',
             self::Table => 'Rows from a table you choose, with your own columns and filters.',
             self::MyDay => 'Your shift and room bookings today, actions due, keys you hold and policies to confirm.',
+            self::WhosIn => 'Today’s in/out board: how many people are in the office, on site, at home or away, and who is in.',
         };
     }
 
@@ -53,6 +56,6 @@ enum DashboardWidgetType: string
     /** Whether the widget shows tickets, and so needs the tickets.view permission and has a scope. */
     public function isAboutTickets(): bool
     {
-        return ! in_array($this, [self::Table, self::MyDay], true);
+        return ! in_array($this, [self::Table, self::MyDay, self::WhosIn], true);
     }
 }

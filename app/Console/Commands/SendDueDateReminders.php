@@ -5,12 +5,16 @@ namespace App\Console\Commands;
 use App\Models\CleaningArea;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
+use App\Models\DockBooking;
+use App\Models\DseAssessment;
 use App\Models\Equipment;
 use App\Models\FireAlarmTest;
 use App\Models\FireExtinguisher;
 use App\Models\LoneWorkSession;
+use App\Models\MeetingAction;
 use App\Models\OnCallWeek;
 use App\Models\Parcel;
+use App\Models\PatAppliance;
 use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PpeIssue;
@@ -74,6 +78,18 @@ class SendDueDateReminders extends Command
     /** Days before the next pest control visit to remind facilities. */
     public const PEST_VISIT_MILESTONES = [7, 0];
 
+    /** Days before a meeting action is due that its owner is reminded. */
+    public const MEETING_ACTION_MILESTONES = [3, 0];
+
+    /** Days after a meeting action was due that its owner is chased, once. */
+    public const MEETING_ACTION_OVERDUE_DAYS = 1;
+
+    /** Days before a PAT retest is due that it joins the list for the testers. */
+    public const PAT_RETEST_DAYS = 14;
+
+    /** Days before someone's DSE assessment is a year old that they are reminded. */
+    public const DSE_MILESTONES = [14, 0];
+
     public function handle(): int
     {
         if ($this->option('lone-working')) {
@@ -88,7 +104,8 @@ class SendDueDateReminders extends Command
             + $this->remindAboutFireAlarmTest() + $this->remindAboutPpe() + $this->remindAboutSubstanceReviews()
             + $this->remindAboutWaitingPost() + $this->remindAboutExtinguishers() + $this->remindAboutCleaning()
             + $this->remindAboutWaterChecks() + $this->remindAboutInductions() + $this->remindAboutCalibration()
-            + $this->remindAboutLoneWorkers() + $this->remindAboutOnCall() + $this->remindAboutWaitingSupplies() + $this->remindAboutPestVisit();
+            + $this->remindAboutLoneWorkers() + $this->remindAboutOnCall() + $this->remindAboutWaitingSupplies() + $this->remindAboutPestVisit()
+            + $this->remindAboutMeetingActions() + $this->remindAboutPatRetests() + $this->remindAboutDse() + $this->remindAboutDocksTomorrow();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -599,6 +616,118 @@ class SendDueDateReminders extends Command
             "pest-visit:{$next->toDateString()}:{$milestone}",
             $this->peopleWhoCan('pests.edit'),
             new DueDateReminder('Pest control visit '.($milestone === 0 ? 'today' : 'on '.$next->format('j M')), $open ? "{$open} open ".str('sighting')->plural($open).' to show the contractor.' : 'No open sightings.', route('pests.index', [], false)),
+        );
+    }
+
+    /**
+     * Meeting actions to their owners: a few days before, on the day, and the
+     * day after if still open.
+     */
+    private function remindAboutMeetingActions(): int
+    {
+        $sent = 0;
+        $actions = MeetingAction::open()->with(['owner', 'meeting'])->whereNotNull('owner_id')
+            ->whereBetween('due_on', [today()->subDays(self::MEETING_ACTION_OVERDUE_DAYS)->toDateString(), today()->addDays(max(self::MEETING_ACTION_MILESTONES))->toDateString()])->get();
+
+        foreach ($actions as $action) {
+            $overdue = $action->due_on->lt(today());
+            $milestone = $overdue ? 'overdue' : $this->milestone($action->due_on, self::MEETING_ACTION_MILESTONES);
+            if ($milestone === null || $action->owner === null) {
+                continue;
+            }
+
+            $title = match (true) {
+                $overdue => "Overdue since {$action->due_on->format('j M')}: {$action->description}",
+                $milestone === 0 => "Due today: {$action->description}",
+                default => "Due {$action->due_on->format('j M')}: {$action->description}",
+            };
+            $sent += $this->sendOnce(
+                "meeting-action:{$action->id}:{$action->due_on->toDateString()}:{$milestone}",
+                collect([$action->owner]),
+                new DueDateReminder($title, "From {$action->meeting->title} · tick it off on the meeting when it’s done.", route('meetings.show', $action->meeting_id, false)),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Appliances in use that are overdue or due a PAT retest soon, as one list
+     * for whoever tests them, once a week and again when the list changes.
+     */
+    private function remindAboutPatRetests(): int
+    {
+        $due = PatAppliance::inUse()->with('lastTest')->orderBy('asset_code')->get()
+            ->filter(fn (PatAppliance $appliance): bool => ($appliance->lastTest?->passed ?? true) && $appliance->nextDueOn()->lte(today()->addDays(self::PAT_RETEST_DAYS)))
+            ->sortBy(fn (PatAppliance $appliance): string => $appliance->nextDueOn()->toDateString().$appliance->asset_code)->values();
+        if ($due->isEmpty()) {
+            return 0;
+        }
+
+        $count = $due->count();
+        $overdue = $due->filter(fn (PatAppliance $appliance): bool => $appliance->status() === 'overdue')->count();
+
+        return $this->sendOnce(
+            'pat-due:'.today()->format('o-W').':'.$due->pluck('id')->sort()->implode(','),
+            $this->peopleWhoCan('pat.test'),
+            new DueDateReminder(
+                "{$count} ".str('appliance')->plural($count).' due a PAT retest',
+                ($overdue ? "{$overdue} overdue. " : '').'First: '.$due->take(3)->map(fn (PatAppliance $appliance): string => $appliance->asset_code)->implode(', ').'.',
+                route('pat.index', [], false),
+            ),
+        );
+    }
+
+    /**
+     * Everyone whose latest DSE assessment is about to be, or is now, a year old.
+     */
+    private function remindAboutDse(): int
+    {
+        $sent = 0;
+        $latest = DseAssessment::with('user')->orderByDesc('completed_on')->orderByDesc('id')->get()->unique('user_id');
+
+        foreach ($latest as $assessment) {
+            $milestone = $this->milestone($assessment->nextDueOn(), self::DSE_MILESTONES);
+            if ($milestone === null || $assessment->user === null) {
+                continue;
+            }
+
+            $sent += $this->sendOnce(
+                "dse:{$assessment->id}:{$milestone}",
+                collect([$assessment->user]),
+                new DueDateReminder(
+                    $milestone === 0 ? 'Your DSE assessment is due today' : "Your DSE assessment is due {$assessment->nextDueOn()->format('j M')}",
+                    'Your last one was on '.$assessment->completed_on->format('j M Y').'. It takes a couple of minutes.',
+                    route('dse.index', [], false),
+                ),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Tomorrow's dock bookings, for goods in to plan around.
+     */
+    private function remindAboutDocksTomorrow(): int
+    {
+        $tomorrow = today()->addDay();
+        $bookings = DockBooking::with('dock')->whereDate('starts_at', $tomorrow)->orderBy('starts_at')->get();
+        if ($bookings->isEmpty()) {
+            return 0;
+        }
+
+        $count = $bookings->count();
+        $first = $bookings->first();
+
+        return $this->sendOnce(
+            "docks-tomorrow:{$tomorrow->toDateString()}",
+            $this->peopleWhoCan('docks.edit'),
+            new DueDateReminder(
+                "{$count} dock ".str('booking')->plural($count).' tomorrow',
+                "First: {$first->haulier}, {$first->dock->name} at {$first->starts_at->format('H:i')}.",
+                route('docks.index', ['date' => $tomorrow->toDateString()], false),
+            ),
         );
     }
 
