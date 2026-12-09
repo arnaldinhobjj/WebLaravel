@@ -2499,3 +2499,8 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .rtw-form .plain-fieldset label { display: inline-flex; gap: 6px; align-items: center; margin-right: 16px; width: auto; }
 .rtw-form .plain-fieldset legend { margin-bottom: 4px; }
 .rtw-form button { justify-self: start; }
+.fridge-log-form { flex-wrap: wrap; max-width: 420px; }
+.fridge-log-form .field { margin: 0; }
+.fridge-log-form input[type=number] { width: 110px; }
+.gritting-area { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.gritting-toggle { display: inline; margin: 0; }

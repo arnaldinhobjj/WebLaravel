@@ -42,7 +42,9 @@ use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\FindController;
 use App\Http\Controllers\FireSafetyController;
 use App\Http\Controllers\FirstAidController;
+use App\Http\Controllers\FridgeController;
 use App\Http\Controllers\FuelFillUpController;
+use App\Http\Controllers\GrittingController;
 use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
@@ -801,6 +803,27 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'storeArea')->middleware('can:cleaning.edit')->name('areas.store');
         Route::post('/{area}/cleaned', 'log')->whereNumber('area')->middleware('can:cleaning.log')->name('log');
         Route::delete('/{area}', 'destroyArea')->whereNumber('area')->middleware('can:cleaning.edit')->name('areas.destroy');
+    });
+
+    // Gritting: winter gritting rounds, the areas they cover and salt stock.
+    Route::prefix('gritting')->name('gritting.')->middleware('can:gritting.view')->controller(GrittingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/runs', 'storeRun')->middleware('can:gritting.log')->name('runs.store');
+        Route::post('/deliveries', 'storeDelivery')->middleware('can:gritting.edit')->name('deliveries.store');
+        Route::post('/areas', 'storeArea')->middleware('can:gritting.edit')->name('areas.store');
+        Route::post('/areas/{area}/toggle', 'toggleArea')->whereNumber('area')->middleware('can:gritting.edit')->name('areas.toggle');
+    });
+
+    // Fridges: daily temperature readings of fridges and freezers.
+    Route::prefix('fridges')->name('fridges.')->middleware('can:fridges.view')->controller(FridgeController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:fridges.edit')->name('store');
+        Route::prefix('/{fridge}')->whereNumber('fridge')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:fridges.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:fridges.edit')->name('retire');
+            Route::post('/readings', 'storeReading')->middleware('can:fridges.log')->name('readings.store');
+        });
     });
 
     // Asbestos: the register of asbestos-containing materials and their inspections.

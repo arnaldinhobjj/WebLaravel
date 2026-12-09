@@ -29,7 +29,10 @@ use App\Models\FireDrill;
 use App\Models\FireExtinguisher;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidTreatment;
+use App\Models\Fridge;
 use App\Models\FuelFillUp;
+use App\Models\GrittingArea;
+use App\Models\GrittingRun;
 use App\Models\HandoverNote;
 use App\Models\Incident;
 use App\Models\Inspection;
@@ -62,6 +65,7 @@ use App\Models\PpeIssue;
 use App\Models\PurchaseOrder;
 use App\Models\Risk;
 use App\Models\Room;
+use App\Models\SaltDelivery;
 use App\Models\Shift;
 use App\Models\Shipment;
 use App\Models\SiteInduction;
@@ -237,6 +241,8 @@ class DatabaseSeeder extends Seeder
         $this->seedPoolVehicleBookings($people);
         $this->seedReturnToWork($people);
         $this->seedAsbestos($people);
+        $this->seedFridges($people);
+        $this->seedGritting($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1976,6 +1982,58 @@ class DatabaseSeeder extends Seeder
             foreach ($inspections as [$monthsAgo, $condition, $note]) {
                 $item->inspections()->create(['inspected_on' => today()->subMonths($monthsAgo)->subDays(3), 'condition' => $condition, 'inspected_by' => 'Northgate Surveys', 'note' => $note, 'user_id' => $people['Alex Morgan']->id]);
             }
+        }
+    }
+
+    /**
+     * Canteen and first aid fridges with two weeks of readings; one freezer
+     * read warm this morning, and the medicine fridge hasn't been read today.
+     */
+    private function seedFridges($people): void
+    {
+        $canteen = Building::where('name', 'Building C')->value('id');
+        $fridges = [
+            Fridge::create(['name' => 'Canteen fridge 1', 'kind' => 'fridge', 'building_id' => $canteen, 'location' => 'Canteen kitchen', 'min_c' => 0, 'max_c' => 5]),
+            Fridge::create(['name' => 'Canteen fridge 2', 'kind' => 'fridge', 'building_id' => $canteen, 'location' => 'Canteen kitchen', 'min_c' => 0, 'max_c' => 5]),
+            Fridge::create(['name' => 'Canteen freezer', 'kind' => 'freezer', 'building_id' => $canteen, 'location' => 'Canteen store', 'min_c' => -25, 'max_c' => -18]),
+            Fridge::create(['name' => 'First aid medicine fridge', 'kind' => 'medical', 'building_id' => $canteen, 'location' => 'First aid room', 'min_c' => 2, 'max_c' => 8]),
+        ];
+        foreach (range(14, 0) as $daysAgo) {
+            foreach ($fridges as $index => $fridge) {
+                if ($daysAgo === 0 && $fridge->kind === 'medical') {
+                    continue;
+                }
+                $temperature = match ($fridge->kind) {
+                    'freezer' => $daysAgo === 0 ? -14.5 : -20 + ($daysAgo % 3) * 0.5,
+                    'medical' => 4 + ($daysAgo % 4) * 0.5,
+                    default => 2.5 + (($daysAgo + $index) % 4) * 0.5,
+                };
+                $fridge->readings()->create([
+                    'taken_at' => today()->subDays($daysAgo)->setTime(8, 10 + $index * 3), 'temperature_c' => $temperature, 'in_range' => $fridge->isInRange($temperature),
+                    'action' => $fridge->isInRange($temperature) ? null : 'Door not shut properly; closed it, moved stock to the other freezer and asked maintenance to check the seal.',
+                    'user_id' => $people[$daysAgo % 2 ? 'Tom Achebe' : 'Sam Okafor']->id,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * This winter's gritting so far: the usual areas, a salt delivery and a
+     * handful of frosty mornings.
+     */
+    private function seedGritting($people): void
+    {
+        foreach (['Main gate path', 'Staff car park', 'Visitor car park', 'Warehouse B loading yard', 'Building C steps and ramp'] as $position => $name) {
+            GrittingArea::create(['name' => $name, 'position' => $position + 1]);
+        }
+        SaltDelivery::create(['delivered_on' => today()->subDays(50), 'kg' => 2000, 'supplier' => 'Northern Salt Supplies', 'user_id' => $people['Alex Morgan']->id]);
+        // [days ago, hour, kg, air °C, areas (all when null), note]
+        $runs = [[21, 6, 220, -1.5, null, null], [12, 5, 260, -3.0, null, 'Hard frost forecast'], [11, 6, 120, -1.0, ['Main gate path', 'Building C steps and ramp'], null], [3, 5, 300, -4.5, null, 'Snow overnight; second pass on the steps at 8'], [1, 6, 240, -2.0, null, null]];
+        foreach ($runs as [$daysAgo, $hour, $kg, $air, $areas, $note]) {
+            GrittingRun::create([
+                'done_at' => today()->subDays($daysAgo)->setTime($hour, 30), 'areas' => $areas ?? GrittingArea::orderBy('position')->pluck('name')->all(),
+                'salt_kg' => $kg, 'air_temp_c' => $air, 'note' => $note, 'user_id' => $people['Sam Okafor']->id,
+            ]);
         }
     }
 
