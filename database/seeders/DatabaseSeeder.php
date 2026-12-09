@@ -40,6 +40,7 @@ use App\Models\Parcel;
 use App\Models\ParkingPermit;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
+use App\Models\PettyCashTin;
 use App\Models\PolicyDocument;
 use App\Models\PpeIssue;
 use App\Models\PurchaseOrder;
@@ -51,6 +52,7 @@ use App\Models\SiteKey;
 use App\Models\StockItem;
 use App\Models\Stocktake;
 use App\Models\Substance;
+use App\Models\Suggestion;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
 use App\Models\SupplierRating;
@@ -189,6 +191,8 @@ class DatabaseSeeder extends Seeder
         $this->seedVehicleChecks($people);
         $this->seedCleaning($people);
         $this->seedHandover($people);
+        $this->seedSuggestions($people);
+        $this->seedPettyCash($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1449,6 +1453,51 @@ class DatabaseSeeder extends Seeder
                 'acknowledged_by_id' => $daysAgo > 0 ? $people['Helena Brandt']->id : null, 'acknowledged_at' => $daysAgo > 0 ? $written->copy()->addMinutes(25) : null,
                 'resolved_by_id' => $resolver ? $people[$resolver]->id : null, 'resolved_at' => $resolver ? $written->copy()->addDay() : null,
             ]);
+        }
+    }
+
+    /**
+     * Four ideas in the suggestion box with votes: one anonymous, one planned
+     * with an answer, and one done.
+     */
+    private function seedSuggestions($people): void
+    {
+        $ideas = [
+            ['Covered bike shelter by the gatehouse', 'Bikes get soaked every time it rains, and a few people would cycle in if there was somewhere dry.', 'Priya Natarajan', 'planned', 'Quote booked with the groundworks contractor for January.', 5],
+            ['Better coffee in the canteen', 'The machine coffee is awful. A bean-to-cup machine would pay for itself.', null, 'new', null, 4],
+            ['Shared van booking calendar', 'Pool vans are double booked most weeks. A simple calendar would fix it.', 'Tom Achebe', 'reviewing', null, 3],
+            ['Hand dryers in the warehouse toilets', 'Paper towels run out on the late shift.', 'Sam Okafor', 'done', 'Fitted on 2 December.', 2],
+        ];
+        $voters = collect($people)->values();
+        foreach ($ideas as $i => [$title, $body, $author, $status, $response, $votes]) {
+            $suggestion = Suggestion::create([
+                'title' => $title, 'body' => $body, 'user_id' => $author ? $people[$author]->id : null, 'status' => $status, 'response' => $response,
+                'responded_by_id' => $status === 'new' ? null : $people['Helena Brandt']->id, 'responded_at' => $status === 'new' ? null : now()->subDays(2),
+            ]);
+            $suggestion->forceFill(['created_at' => now()->subDays(20 - $i * 4)])->save();
+            $suggestion->voters()->attach($voters->take($votes)->pluck('id')->all());
+        }
+    }
+
+    /**
+     * The reception petty cash tin: a few spends (one missing its receipt), a
+     * top-up and a count that came up 50p short.
+     */
+    private function seedPettyCash($people): void
+    {
+        $priya = $people['Priya Natarajan'];
+        $tin = PettyCashTin::create(['name' => 'Reception tin', 'float_cents' => 15000, 'holder_id' => $priya->id]);
+        $entries = [
+            ['top_up', 15000, null, 'Opening float', 21],
+            ['spend', 1240, null, 'Milk and tea bags', 18],
+            ['spend', 875, null, 'Postage for returned parcel', 12],
+            ['spend', 2399, null, 'Replacement kettle', 9],
+            ['count', 10436, -50, 'Weekly count', 7],
+            ['top_up', 4564, null, 'Back up to the float', 7],
+            ['spend', 460, null, 'Batteries for the visitor sign-in tablet', 3],
+        ];
+        foreach ($entries as [$kind, $cents, $difference, $description, $daysAgo]) {
+            $tin->entries()->create(['kind' => $kind, 'amount_cents' => $cents, 'difference_cents' => $difference, 'description' => $description, 'entry_on' => today()->subDays($daysAgo), 'user_id' => $priya->id]);
         }
     }
 

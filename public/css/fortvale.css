@@ -2387,3 +2387,17 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .handover-head form { margin: 0; }
 .handover-body { white-space: pre-line; margin: 8px 0 0; }
 .handover-follow-up { margin: 8px 0 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--text); }
+
+/* Suggestions */
+.suggestion { display: flex; gap: 14px; margin-bottom: 12px; }
+.suggestion-votes { flex: 0 0 auto; }
+.suggestion-main { flex: 1; min-width: 0; }
+.vote-btn { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 48px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-muted); font: inherit; font-weight: 600; cursor: pointer; }
+.vote-btn:hover { border-color: var(--accent); color: var(--accent); }
+.vote-btn.is-voted { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.vote-btn.is-closed { cursor: default; }
+.vote-btn.is-closed:hover { border-color: var(--border); color: var(--text-muted); }
+.suggestion-response { margin: 8px 0 0; padding: 8px 10px; border-left: 3px solid var(--border); background: var(--bg); }
+.suggestion-answer { margin-top: 8px; }
+.suggestion-answer summary { cursor: pointer; list-style: none; display: inline-block; }
+.suggestion-answer form { margin-top: 8px; }

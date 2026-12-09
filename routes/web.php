@@ -54,6 +54,7 @@ use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\ParkingPermitController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
+use App\Http\Controllers\PettyCashController;
 use App\Http\Controllers\PolicyController;
 use App\Http\Controllers\PpeController;
 use App\Http\Controllers\PurchaseOrderController;
@@ -69,6 +70,7 @@ use App\Http\Controllers\SiteKeyController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\SubstanceController;
+use App\Http\Controllers\SuggestionController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TeamController;
@@ -723,6 +725,27 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'storeArea')->middleware('can:cleaning.edit')->name('areas.store');
         Route::post('/{area}/cleaned', 'log')->whereNumber('area')->middleware('can:cleaning.log')->name('log');
         Route::delete('/{area}', 'destroyArea')->whereNumber('area')->middleware('can:cleaning.edit')->name('areas.destroy');
+    });
+
+    // Suggestion box: ideas, votes and answers.
+    Route::prefix('suggestions')->name('suggestions.')->middleware('can:suggestions.view')->controller(SuggestionController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:suggestions.create')->name('store');
+        Route::post('/{suggestion}/vote', 'vote')->whereNumber('suggestion')->middleware('can:suggestions.create')->name('vote');
+        Route::post('/{suggestion}/respond', 'respond')->whereNumber('suggestion')->middleware('can:suggestions.edit')->name('respond');
+        Route::delete('/{suggestion}', 'destroy')->whereNumber('suggestion')->middleware('can:suggestions.edit')->name('destroy');
+    });
+
+    // Petty cash: tins, what was spent, top-ups and cash counts.
+    Route::prefix('petty-cash')->name('petty-cash.')->middleware('can:petty_cash.view')->controller(PettyCashController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:petty_cash.edit')->name('store');
+        Route::get('/{tin}', 'show')->whereNumber('tin')->name('show');
+        Route::patch('/{tin}', 'update')->whereNumber('tin')->middleware('can:petty_cash.edit')->name('update');
+        Route::delete('/{tin}', 'destroy')->whereNumber('tin')->middleware('can:petty_cash.edit')->name('destroy');
+        Route::post('/{tin}/spend', 'spend')->whereNumber('tin')->middleware('can:petty_cash.edit')->name('spend');
+        Route::post('/{tin}/top-up', 'topUp')->whereNumber('tin')->middleware('can:petty_cash.edit')->name('top-up');
+        Route::post('/{tin}/count', 'count')->whereNumber('tin')->middleware('can:petty_cash.edit')->name('count');
     });
 
     // Lockers: banks of lockers and who has each one.
