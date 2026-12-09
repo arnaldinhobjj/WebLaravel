@@ -12,7 +12,7 @@
 
     @if ($counts)
         <div class="fire-status">
-            <div @class(['card', 'stat-card', 'is-bad' => ($counts['unsafe'] ?? 0) + ($counts['never'] ?? 0) + ($counts['overdue'] ?? 0) > 0])><span class="muted">Don’t use</span><strong>{{ ($counts['unsafe'] ?? 0) + ($counts['never'] ?? 0) + ($counts['overdue'] ?? 0) }}</strong></div>
+            <div @class(['card', 'stat-card', 'is-bad' => ($counts['unsafe'] ?? 0) + ($counts['repair_overdue'] ?? 0) + ($counts['never'] ?? 0) + ($counts['overdue'] ?? 0) > 0])><span class="muted">Don’t use</span><strong>{{ ($counts['unsafe'] ?? 0) + ($counts['repair_overdue'] ?? 0) + ($counts['never'] ?? 0) + ($counts['overdue'] ?? 0) }}</strong></div>
             <div class="card stat-card"><span class="muted">Defects to fix</span><strong>{{ $counts['defects'] ?? 0 }}</strong></div>
             <div class="card stat-card"><span class="muted">Exam due in {{ \App\Models\LiftingEquipment::DUE_SOON_DAYS }} days</span><strong>{{ $counts['due'] ?? 0 }}</strong></div>
         </div>

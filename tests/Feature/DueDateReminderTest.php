@@ -40,6 +40,7 @@ use App\Models\Vehicle;
 use App\Models\WaterCheck;
 use App\Models\WaterOutlet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class DueDateReminderTest extends TestCase
@@ -334,5 +335,23 @@ class DueDateReminderTest extends TestCase
         $this->artisan('reminders:send --fridges')->expectsOutput('Sent 1 reminder.');
         $this->artisan('reminders:send --fridges')->expectsOutput('Sent 0 reminders.');
         $this->assertSame(['1 fridge not read today', 'Canteen fridge.'], [$kitchen->fresh()->notifications->sole()->data['title'], $kitchen->fresh()->notifications->sole()->data['detail']]);
+    }
+
+    public function test_a_reminder_listing_many_records_keeps_its_key_within_the_column(): void
+    {
+        $this->travelTo('2026-12-09 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $manager = User::factory()->withPermissions('leave.view', 'leave.approve')->create();
+        $staff = User::factory()->count(40)->create();
+        foreach ($staff as $person) {
+            LeaveRequest::create(['user_id' => $person->id, 'type' => 'sick', 'starts_on' => '2026-12-01', 'ends_on' => '2026-12-04', 'days' => 4, 'status' => 'approved']);
+        }
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 1 reminder.')->assertSuccessful();
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+        $key = DB::connection(config('fortvale.connections.people'))->table('sent_reminders')->sole()->reminder_key;
+        $this->assertStringStartsWith('return-to-work:', $key);
+        $this->assertLessThanOrEqual(120, strlen($key));
+        $this->assertSame('40 return-to-work interviews to hold', $manager->notifications->sole()->data['title']);
     }
 }

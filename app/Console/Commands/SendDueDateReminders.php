@@ -39,6 +39,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 
 #[Signature('reminders:send {--lone-working : Only check for lone workers who have missed a check-in} {--fridges : Only check for fridges with no reading yet today}')]
 #[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out, equipment calibration, missed lone-worker check-ins, on-call weeks, supplies requests waiting, pest control visits, meeting actions, PAT retests, DSE assessments, dock bookings, return-to-work interviews, asbestos re-inspections, lifting equipment examinations, unread fridges and out-of-hours requests waiting')]
@@ -807,7 +808,7 @@ class SendDueDateReminders extends Command
     private function remindAboutLiftingEquipment(): int
     {
         $due = LiftingEquipment::inUse()->with('lastExamination')->orderBy('reference')->get()
-            ->filter(fn (LiftingEquipment $item): bool => in_array($item->status(), ['unsafe', 'never', 'overdue', 'defects'], true)
+            ->filter(fn (LiftingEquipment $item): bool => in_array($item->status(), ['unsafe', 'repair_overdue', 'never', 'overdue', 'defects'], true)
                 || $item->nextDueOn()?->lte(today()->addDays(self::LIFTING_DAYS)))->values();
         if ($due->isEmpty()) {
             return 0;
@@ -901,12 +902,17 @@ class SendDueDateReminders extends Command
     }
 
     /**
-     * Sends the reminder unless one with the same key went out before.
+     * Sends the reminder unless one with the same key went out before. Keys
+     * that list record IDs can outgrow the 120-character column, so a long
+     * key is stored as its prefix and a hash of the whole key.
      *
      * @param  Collection<int, User>  $recipients
      */
     private function sendOnce(string $key, Collection $recipients, DueDateReminder $reminder): int
     {
+        if (strlen($key) > 120) {
+            $key = Str::limit(Str::before($key, ':'), 40, '').':'.hash('sha256', $key);
+        }
         $sent = DB::connection(config('fortvale.connections.people'))->table('sent_reminders');
         if ($recipients->isEmpty() || $sent->clone()->where('reminder_key', $key)->exists()) {
             return 0;

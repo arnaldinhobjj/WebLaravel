@@ -320,7 +320,7 @@ class DashboardWidgets
 
         if ($this->viewer->can('lifting.view')) {
             $states = LiftingEquipment::inUse()->with('lastExamination')->get()->countBy(fn (LiftingEquipment $item): string => $item->status());
-            $rows[] = ['label' => 'Lifting equipment', 'url' => route('lifting.index'), 'late' => ($states['overdue'] ?? 0) + ($states['never'] ?? 0) + ($states['unsafe'] ?? 0), 'lateLabel' => 'not to be used', 'soon' => $states['due'] ?? 0, 'soonLabel' => 'due in '.LiftingEquipment::DUE_SOON_DAYS.' days'];
+            $rows[] = ['label' => 'Lifting equipment', 'url' => route('lifting.index'), 'late' => ($states['overdue'] ?? 0) + ($states['never'] ?? 0) + ($states['unsafe'] ?? 0) + ($states['repair_overdue'] ?? 0), 'lateLabel' => 'not to be used', 'soon' => $states['due'] ?? 0, 'soonLabel' => 'due in '.LiftingEquipment::DUE_SOON_DAYS.' days'];
         }
 
         if ($this->viewer->can('fridges.view')) {

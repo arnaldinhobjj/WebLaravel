@@ -36,7 +36,7 @@ class LiftingEquipmentController extends Controller
             ->orderBy('reference')->get();
 
         $inUse = $tab === 'retired' ? collect() : $items;
-        $order = ['unsafe' => 0, 'never' => 1, 'overdue' => 2, 'defects' => 3, 'due' => 4, 'ok' => 5, 'retired' => 6];
+        $order = ['unsafe' => 0, 'repair_overdue' => 0, 'never' => 1, 'overdue' => 2, 'defects' => 3, 'due' => 4, 'ok' => 5, 'retired' => 6];
         if ($tab === 'attention') {
             $items = $items->filter(fn (LiftingEquipment $item): bool => $item->status() !== 'ok')
                 ->sortBy(fn (LiftingEquipment $item): string => $order[$item->status()].($item->nextDueOn()?->format('Ymd') ?? '0'))->values();

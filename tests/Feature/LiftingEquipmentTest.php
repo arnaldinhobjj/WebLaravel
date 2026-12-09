@@ -65,4 +65,20 @@ class LiftingEquipmentTest extends TestCase
         $this->actingAs(User::factory()->create())->get(route('lifting.show', $item))->assertOk()->assertSee('2.5 t')->assertDontSee('Record an examination');
         $this->post(route('lifting.examinations.store', $item), ['examined_on' => today()->toDateString(), 'examiner' => 'X', 'result' => 'pass'])->assertForbidden();
     }
+
+    public function test_defects_left_unfixed_past_their_date_stop_the_equipment(): void
+    {
+        $this->travelTo('2026-12-09 10:00:00');
+        $item = LiftingEquipment::create(['reference' => 'LE-03', 'name' => 'Pallet hoist', 'kind' => 'hoist', 'swl_kg' => 500, 'exam_months' => 6]);
+        $item->examinations()->create(['examined_on' => '2026-11-01', 'examiner' => 'Allied', 'result' => 'defects', 'defects' => 'Worn brake', 'fix_by' => '2026-12-09']);
+        $this->assertSame('defects', $item->status());
+        $this->assertTrue($item->isSafeToUse());
+
+        $this->travelTo('2026-12-10 10:00:00');
+        $this->assertSame('repair_overdue', $item->refresh()->status());
+        $this->assertFalse($item->isSafeToUse());
+        $this->actingAs(User::factory()->create())->get(route('lifting.show', $item))->assertOk()
+            ->assertSee('Repairs overdue since 9 Dec 2026')
+            ->assertSee('Don’t use this: its defects were due to be fixed by 9 Dec 2026. Repair it and have it re-examined.');
+    }
 }

@@ -10,7 +10,7 @@
             <h2 class="section-title">{{ $item->reference }} {{ $item->name }}</h2>
             <p class="page-sub">{{ \App\Models\LiftingEquipment::KINDS[$item->kind] ?? $item->kind }} · safe working load <strong>{{ $item->loadLabel() }}</strong>@if ($item->lifts_people) · lifts people @endif @if ($item->place()) · {{ $item->place() }} @endif · @include('lifting._status')</p>
             @unless ($item->isSafeToUse() || $item->retired_on)
-                <p class="field-error"><strong>Don’t use this until it has an in-date thorough examination that says it is safe.</strong></p>
+                <p class="field-error"><strong>{{ $item->status() === 'repair_overdue' ? 'Don’t use this: its defects were due to be fixed by '.$item->lastExamination->fix_by->format('j M Y').'. Repair it and have it re-examined.' : 'Don’t use this until it has an in-date thorough examination that says it is safe.' }}</strong></p>
             @endunless
         </div>
     </div>

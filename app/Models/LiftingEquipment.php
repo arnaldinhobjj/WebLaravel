@@ -98,8 +98,8 @@ class LiftingEquipment extends Model
 
     /**
      * retired, unsafe (failed its last examination), never (not examined
-     * yet), overdue, defects (passed with defects to fix), due (within
-     * DUE_SOON_DAYS) or ok.
+     * yet), overdue, repair_overdue (defects not fixed by their date),
+     * defects (passed with defects to fix), due (within DUE_SOON_DAYS) or ok.
      */
     public function status(): string
     {
@@ -110,6 +110,7 @@ class LiftingEquipment extends Model
             $this->lastExamination?->result === 'fail' => 'unsafe',
             $due === null => 'never',
             $due->lt(today()) => 'overdue',
+            $this->lastExamination->result === 'defects' && $this->lastExamination->fix_by?->lt(today()) => 'repair_overdue',
             $this->lastExamination->result === 'defects' => 'defects',
             $due->lte(today()->addDays(self::DUE_SOON_DAYS)) => 'due',
             default => 'ok',
@@ -117,7 +118,8 @@ class LiftingEquipment extends Model
     }
 
     /**
-     * Whether it may be used today: examined, in date and not failed.
+     * Whether it may be used today: examined, in date, not failed and any
+     * defects still within their fix-by date.
      */
     public function isSafeToUse(): bool
     {
