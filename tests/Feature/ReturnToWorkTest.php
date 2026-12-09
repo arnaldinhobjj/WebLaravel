@@ -33,6 +33,8 @@ class ReturnToWorkTest extends TestCase
 
         $this->post(route('return-to-work.store', $toms), ['held_on' => '2026-12-03', 'fit_for_work' => '1'])
             ->assertSessionHasErrors(['held_on' => 'Hold it once they’re back, after 4 Dec.'], errorBag: 'rtw'.$toms->id);
+        $this->post(route('return-to-work.store', $toms), ['held_on' => '2026-12-04', 'fit_for_work' => '1'])
+            ->assertSessionHasErrors(['held_on' => 'Hold it once they’re back, after 4 Dec.'], errorBag: 'rtw'.$toms->id);
         $this->post(route('return-to-work.store', $toms), ['held_on' => '2026-12-07', 'fit_for_work' => '0'])
             ->assertSessionHasErrors(['adjustments' => 'Say what will change, or when they’ll be fit.'], errorBag: 'rtw'.$toms->id);
         $this->post(route('return-to-work.store', $toms), ['held_on' => '2026-12-07', 'fit_for_work' => '0', 'adjustments' => 'No lifting for two weeks', 'notes' => 'Back strain.'])

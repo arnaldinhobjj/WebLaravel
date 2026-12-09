@@ -51,7 +51,7 @@ class ReturnToWorkController extends Controller
             'held_on.before_or_equal' => 'The interview can’t be in the future.',
             'adjustments.required_if' => 'Say what will change, or when they’ll be fit.',
         ]);
-        if ($data['held_on'] < $leave->ends_on->toDateString()) {
+        if ($data['held_on'] <= $leave->ends_on->toDateString()) {
             throw ValidationException::withMessages(['held_on' => 'Hold it once they’re back, after '.$leave->ends_on->format('j M').'.'])->errorBag("rtw{$leave->id}");
         }
 

@@ -39,6 +39,10 @@ class LiftingEquipmentTest extends TestCase
             ->assertSessionHas('status', 'Examination saved. Next one due 8 Jun 2027.');
         $this->assertNull($item->refresh()->lastExamination->defects);
 
+        // A backdated report with defects confirms its own fix-by date, not the newer pass's.
+        $this->post(route('lifting.examinations.store', $item), ['examined_on' => '2026-12-05', 'examiner' => 'Allied Inspections', 'result' => 'defects', 'defects' => 'Frayed tag', 'fix_by' => '2026-12-22'])
+            ->assertSessionHas('status', 'Examination saved. Fix the defects by 22 Dec 2026.');
+
         $this->post(route('lifting.examinations.store', $item), ['examined_on' => '2026-12-09', 'examiner' => 'Allied Inspections', 'result' => 'fail', 'defects' => 'Link stretched'])
             ->assertSessionHas('status', 'LE-07 is not safe to use. Take it out of service and label it until it is repaired and re-examined.');
         $this->assertSame('unsafe', $item->refresh()->status());

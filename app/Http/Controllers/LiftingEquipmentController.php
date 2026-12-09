@@ -104,12 +104,12 @@ class LiftingEquipmentController extends Controller
         if ($data['result'] === 'pass') {
             $data['defects'] = $data['fix_by'] = null;
         }
-        $equipment->examinations()->create($data + ['user_id' => CurrentUser::get()->id]);
+        $examination = $equipment->examinations()->create($data + ['user_id' => CurrentUser::get()->id]);
         $equipment->load('lastExamination');
 
         return redirect()->route('lifting.show', $equipment)->with('status', match ($data['result']) {
             'fail' => "{$equipment->reference} is not safe to use. Take it out of service and label it until it is repaired and re-examined.",
-            'defects' => "Examination saved. Fix the defects by {$equipment->lastExamination->fix_by->format('j M Y')}.",
+            'defects' => "Examination saved. Fix the defects by {$examination->fix_by->format('j M Y')}.",
             default => "Examination saved. Next one due {$equipment->nextDueOn()->format('j M Y')}.",
         });
     }
