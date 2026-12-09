@@ -132,7 +132,7 @@ class VehicleController extends Controller
         return [
             'fillUps' => $fillUps->take(15),
             'mpg' => $mpg,
-            'averageMpg' => $mpg === [] ? null : round(array_sum($mpg) / count($mpg), 1),
+            'averageMpg' => FuelFillUp::overallMilesPerGallon($fillUps),
             'fuelByMonth' => $fuelByMonth,
         ];
     }

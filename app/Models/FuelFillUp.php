@@ -52,13 +52,36 @@ class FuelFillUp extends Model
 
     /**
      * Miles per gallon for each brim-to-brim stretch, keyed by the fill-up that
-     * closes it: the miles since the last full tank, over all the fuel put in
-     * since then. Fill-ups without an odometer reading break the chain.
+     * ends it. Part fills count towards the next full one; a fill-up with no
+     * odometer reading breaks the chain.
      *
      * @param  Collection<int, FuelFillUp>  $fillUps
      * @return array<int, float>
      */
     public static function milesPerGallon(Collection $fillUps): array
+    {
+        return array_map(fn (array $stretch): float => round($stretch['miles'] / ($stretch['litres'] / self::LITRES_PER_GALLON), 1), self::stretches($fillUps));
+    }
+
+    /**
+     * Miles per gallon over all the stretches together: total miles over total
+     * fuel, so a long stretch counts for more than a short one.
+     *
+     * @param  Collection<int, FuelFillUp>  $fillUps
+     */
+    public static function overallMilesPerGallon(Collection $fillUps): ?float
+    {
+        $stretches = self::stretches($fillUps);
+        $litres = array_sum(array_column($stretches, 'litres'));
+
+        return $litres > 0 ? round(array_sum(array_column($stretches, 'miles')) / ($litres / self::LITRES_PER_GALLON), 1) : null;
+    }
+
+    /**
+     * @param  Collection<int, FuelFillUp>  $fillUps
+     * @return array<int, array{miles: int, litres: float}>
+     */
+    private static function stretches(Collection $fillUps): array
     {
         $result = [];
         $lastFull = null;
@@ -74,7 +97,7 @@ class FuelFillUp extends Model
                 continue;
             }
             if ($lastFull !== null && $fillUp->odometer > $lastFull->odometer && $litresSince > 0) {
-                $result[$fillUp->id] = round(($fillUp->odometer - $lastFull->odometer) / ($litresSince / self::LITRES_PER_GALLON), 1);
+                $result[$fillUp->id] = ['miles' => $fillUp->odometer - $lastFull->odometer, 'litres' => $litresSince];
             }
             $lastFull = $fillUp;
             $litresSince = 0.0;

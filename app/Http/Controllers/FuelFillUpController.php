@@ -33,6 +33,10 @@ class FuelFillUpController extends Controller
             if ($before !== null && $data['odometer'] < $before->odometer) {
                 throw ValidationException::withMessages(['odometer' => "It read {$before->odometer} at the fill-up on {$before->filled_on->format('j M Y')}, so it can’t be lower."])->errorBag('fuel');
             }
+            $after = $vehicle->fillUps()->reorder()->whereNotNull('odometer')->whereDate('filled_on', '>', $data['filled_on'])->orderBy('filled_on')->orderBy('id')->first();
+            if ($after !== null && $data['odometer'] > $after->odometer) {
+                throw ValidationException::withMessages(['odometer' => "It read {$after->odometer} at the later fill-up on {$after->filled_on->format('j M Y')}, so it can’t be higher."])->errorBag('fuel');
+            }
         }
 
         $vehicle->fillUps()->create([

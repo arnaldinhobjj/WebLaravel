@@ -7,6 +7,7 @@ use App\Support\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -45,10 +46,6 @@ class LoneWorkingController extends Controller
             'finish_at' => ['required', 'date_format:H:i'],
         ], ['location.required' => 'Say where you will be working.']);
 
-        if (LoneWorkSession::active()->where('user_id', $me->id)->exists()) {
-            return back()->withErrors(['location' => 'You are already working alone; finish that first.']);
-        }
-
         $finish = Carbon::today()->setTimeFromTimeString($data['finish_at']);
         if ($finish->lte(now())) {
             $finish->addDay();
@@ -57,10 +54,23 @@ class LoneWorkingController extends Controller
             return back()->withInput()->withErrors(['finish_at' => 'Lone working sessions can last up to 14 hours.']);
         }
 
-        LoneWorkSession::create([
-            'user_id' => $me->id, 'location' => $data['location'], 'activity' => $data['activity'] ?? null, 'phone' => $data['phone'] ?? null,
-            'check_every_minutes' => (int) $data['check_every_minutes'], 'started_at' => now(), 'expected_end_at' => $finish, 'last_check_in_at' => now(),
-        ]);
+        // Locking the person's row makes two starts at once queue, so only one session is opened.
+        $started = DB::connection((new LoneWorkSession)->getConnectionName())->transaction(function () use ($me, $data, $finish): bool {
+            $me->newQuery()->whereKey($me->id)->lockForUpdate()->first();
+            if (LoneWorkSession::active()->where('user_id', $me->id)->exists()) {
+                return false;
+            }
+
+            LoneWorkSession::create([
+                'user_id' => $me->id, 'location' => $data['location'], 'activity' => $data['activity'] ?? null, 'phone' => $data['phone'] ?? null,
+                'check_every_minutes' => (int) $data['check_every_minutes'], 'started_at' => now(), 'expected_end_at' => $finish, 'last_check_in_at' => now(),
+            ]);
+
+            return true;
+        });
+        if (! $started) {
+            return back()->withErrors(['location' => 'You are already working alone; finish that first.']);
+        }
 
         return redirect()->route('lone-working.index')->with('status', "Stay safe. Check in by {$this->nextDue($me->id)}.");
     }

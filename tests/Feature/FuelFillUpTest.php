@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\FuelFillUp;
 use App\Models\User;
 use App\Models\Vehicle;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -25,6 +26,8 @@ class FuelFillUpTest extends TestCase
         $this->post(route('fleet.fuel.store', $van), ['filled_on' => '2026-12-08', 'litres' => '25.46', 'cost' => '36.50', 'odometer' => 10400, 'full_tank' => '1']);
         $this->post(route('fleet.fuel.store', $van), ['filled_on' => '2026-12-09', 'litres' => '10', 'cost' => '14', 'odometer' => 9000])
             ->assertSessionHasErrors(['odometer' => 'It read 10400 at the fill-up on 8 Dec 2026, so it can’t be lower.'], errorBag: 'fuel');
+        $this->post(route('fleet.fuel.store', $van), ['filled_on' => '2026-12-05', 'litres' => '10', 'cost' => '14', 'odometer' => 11000])
+            ->assertSessionHasErrors(['odometer' => 'It read 10400 at the later fill-up on 8 Dec 2026, so it can’t be higher.'], errorBag: 'fuel');
         $this->post(route('fleet.fuel.store', $van), ['filled_on' => '2026-12-10', 'litres' => '10', 'cost' => '14'])->assertSessionHasErrors('filled_on', errorBag: 'fuel');
 
         // 400 miles on 45.46 litres (exactly 10 gallons) since the last full tank.
@@ -38,5 +41,16 @@ class FuelFillUpTest extends TestCase
 
         $viewer = User::factory()->withPermissions('fleet.view')->create();
         $this->actingAs($viewer)->post(route('fleet.fuel.store', $van), ['filled_on' => '2026-12-09', 'litres' => '10', 'cost' => '14'])->assertForbidden();
+    }
+
+    public function test_overall_mpg_weighs_each_stretch_by_the_fuel_it_used(): void
+    {
+        $gallon = FuelFillUp::LITRES_PER_GALLON;
+        $rows = [[1, '2026-11-01', 1000, 40], [2, '2026-11-10', 1100, 5 * $gallon], [3, '2026-11-30', 2000, 15 * $gallon]];
+        $fillUps = new Collection(array_map(fn (array $row): FuelFillUp => (new FuelFillUp)->forceFill(['id' => $row[0], 'filled_on' => $row[1], 'odometer' => $row[2], 'litres' => $row[3], 'full_tank' => true]), $rows));
+
+        $this->assertSame([2 => 20.0, 3 => 60.0], FuelFillUp::milesPerGallon($fillUps));
+        $this->assertSame(50.0, FuelFillUp::overallMilesPerGallon($fillUps));
+        $this->assertNull(FuelFillUp::overallMilesPerGallon($fillUps->take(1)));
     }
 }
