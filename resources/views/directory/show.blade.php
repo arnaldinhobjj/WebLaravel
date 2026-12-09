@@ -57,6 +57,22 @@
         </div>
     </div>
 
+    @if ($emergencyContacts !== null)
+        <h3 class="sub-title" id="emergency-contacts">Emergency contacts</h3>
+        @if ($emergencyContacts->isEmpty())
+            <p class="muted">{{ $me->is($person) ? 'You haven’t given any yet.' : 'None given.' }} @if ($me->is($person)) <a href="{{ route('emergency-contacts.edit') }}">Add them</a> @endif</p>
+        @else
+            <div class="card">
+                <ul class="plain-list">
+                    @foreach ($emergencyContacts as $contact)
+                        <li><strong>{{ $contact->name }}</strong> <span class="muted">({{ $contact->relationship }})</span> · <a href="tel:{{ preg_replace('/[^0-9+]/', '', $contact->phone) }}">{{ $contact->phone }}</a>@if ($contact->alt_phone) · <a href="tel:{{ preg_replace('/[^0-9+]/', '', $contact->alt_phone) }}">{{ $contact->alt_phone }}</a>@endif</li>
+                    @endforeach
+                </ul>
+            </div>
+            @if ($me->is($person)) <p class="small"><a href="{{ route('emergency-contacts.edit') }}">Change your emergency contacts</a></p> @endif
+        @endif
+    @endif
+
     @if ($credentials !== null && ($credentials->isNotEmpty() || $me->can('access.create')))
         <h3 class="sub-title" id="access">Badges and keys</h3>
         @if ($credentials->isEmpty())

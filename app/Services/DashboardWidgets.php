@@ -6,6 +6,7 @@ use App\Enums\DashboardWidgetType;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Enums\WidgetScope;
+use App\Http\Controllers\WhereaboutsController;
 use App\Models\CorrectiveAction;
 use App\Models\DashboardWidget;
 use App\Models\KeyIssue;
@@ -16,6 +17,7 @@ use App\Models\Shift;
 use App\Models\Ticket;
 use App\Models\TicketActivity;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -51,6 +53,10 @@ class DashboardWidgets
             return $this->myDay();
         }
 
+        if ($widget->type === DashboardWidgetType::WhosIn) {
+            return $this->viewer->can('whereabouts.view') ? $this->whosIn() : ['denied' => 'You don’t have access to the in/out board.'];
+        }
+
         if (! $this->viewer->can('tickets.view')) {
             return ['denied' => 'You don’t have access to tickets.'];
         }
@@ -63,7 +69,7 @@ class DashboardWidgets
             DashboardWidgetType::TicketsByCategory => $this->byCategory($widget->scope),
             DashboardWidgetType::ResolvedTrend => $this->resolvedTrend($widget->scope),
             DashboardWidgetType::RecentActivity => $this->recentActivity($widget->scope),
-            DashboardWidgetType::Table, DashboardWidgetType::MyDay => [],
+            DashboardWidgetType::Table, DashboardWidgetType::MyDay, DashboardWidgetType::WhosIn => [],
         };
     }
 
@@ -257,6 +263,22 @@ class DashboardWidgets
             'parcels' => Parcel::where('user_id', $me->id)->waiting()->orderBy('received_at')->get(),
             'keys' => KeyIssue::where('user_id', $me->id)->whereNull('returned_at')->with('siteKey')->orderBy('due_back_on')->get(),
             'policies' => $me->can('policies.view') ? PolicyDocument::toConfirmBy($me)->orderBy('title')->get() : null,
+        ];
+    }
+
+    /**
+     * Today's in/out board: a count for each status and who is in the office.
+     *
+     * @return array{counts: array<string, int>, inOffice: Collection<int, User>, total: int}
+     */
+    private function whosIn(): array
+    {
+        $board = WhereaboutsController::board(CarbonImmutable::today());
+
+        return [
+            'counts' => $board->countBy('status')->all(),
+            'inOffice' => $board->where('status', 'office')->pluck('user')->values(),
+            'total' => $board->count(),
         ];
     }
 }

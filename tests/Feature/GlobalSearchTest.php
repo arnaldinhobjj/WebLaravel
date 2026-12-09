@@ -2,16 +2,24 @@
 
 namespace Tests\Feature;
 
+use App\Models\Desk;
+use App\Models\DockBooking;
+use App\Models\LoadingDock;
 use App\Models\Locker;
 use App\Models\LockerBank;
+use App\Models\Meeting;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
+use App\Models\PatAppliance;
+use App\Models\PestSighting;
 use App\Models\PolicyDocument;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\Substance;
 use App\Models\Suggestion;
+use App\Models\SupplyRequest;
 use App\Models\Tag;
+use App\Models\ToolboxTalk;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WaterOutlet;
@@ -110,5 +118,55 @@ class GlobalSearchTest extends TestCase
 
         $this->actingAs(User::factory()->withPermissions('directory.view')->create())
             ->getJson(route('find', ['q' => 'shower']))->assertExactJson(['groups' => []]);
+    }
+
+    public function test_search_finds_desks_supplies_requests_and_pest_sightings(): void
+    {
+        Tag::everyone()->update(['permissions' => []]);
+        $priya = User::factory()->withPermissions('desks.view', 'supplies.view', 'pests.view')->create(['name' => 'Priya Natarajan']);
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        $desk = Desk::create(['code' => 'C1-07', 'area' => 'By the printer']);
+        $mine = SupplyRequest::create(['user_id' => $priya->id, 'item' => 'Printer toner', 'quantity' => 2]);
+        $toms = SupplyRequest::create(['user_id' => $tom->id, 'item' => 'Printer paper', 'quantity' => 5, 'status' => 'fulfilled']);
+        $sighting = PestSighting::create(['location' => 'Printer room', 'pest' => 'rodents']);
+
+        $groups = $this->actingAs($priya)->getJson(route('find', ['q' => 'printer']))->assertOk()->json('groups');
+        $this->assertSame(['Desks', 'Supplies requests', 'Pest sightings'], array_column($groups, 'label'));
+        $this->assertSame(route('desks.index').'#desk-'.$desk->id, $groups[0]['items'][0]['url']);
+        $this->assertSame(['2 × Printer toner'], array_column($groups[1]['items'], 'title'));
+        $this->assertSame(route('supplies.index', ['tab' => 'mine']).'#supply-'.$mine->id, $groups[1]['items'][0]['url']);
+        $this->assertSame(['Rats or mice: Printer room'], array_column($groups[2]['items'], 'title'));
+        $this->assertSame(route('pests.index').'#sighting-'.$sighting->id, $groups[2]['items'][0]['url']);
+
+        $stores = User::factory()->withPermissions('supplies.view', 'supplies.edit')->create();
+        $groups = $this->actingAs($stores)->getJson(route('find', ['q' => 'printer']))->json('groups');
+        $this->assertSame(['Supplies requests'], array_column($groups, 'label'));
+        $this->assertSame([route('supplies.index', ['tab' => 'done']).'#supply-'.$toms->id, route('supplies.index', ['tab' => 'waiting']).'#supply-'.$mine->id], array_column($groups[0]['items'], 'url'));
+    }
+
+    public function test_search_finds_meetings_toolbox_talks_pat_appliances_and_dock_bookings(): void
+    {
+        $this->travelTo('2026-12-09 08:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $sam = User::factory()->withPermissions('meetings.view', 'toolbox_talks.view', 'pat.view', 'docks.view')->create(['name' => 'Sam Okafor']);
+        $meeting = Meeting::create(['title' => 'Forklift review', 'held_on' => '2026-12-01', 'user_id' => $sam->id]);
+        $talk = ToolboxTalk::create(['topic' => 'Forklift pedestrian zones', 'given_on' => '2026-12-02', 'given_by_id' => $sam->id, 'user_id' => $sam->id]);
+        $charger = PatAppliance::create(['asset_code' => 'PAT-0007', 'description' => 'Forklift charger', 'location' => 'Warehouse B']);
+        $dock = LoadingDock::create(['name' => 'Dock 1']);
+        $booking = DockBooking::create(['loading_dock_id' => $dock->id, 'kind' => 'delivery', 'haulier' => 'Forklift Parts Ltd', 'starts_at' => '2026-12-10 09:00', 'ends_at' => '2026-12-10 10:00', 'user_id' => $sam->id]);
+        DockBooking::create(['loading_dock_id' => $dock->id, 'kind' => 'delivery', 'haulier' => 'Forklift Parts Ltd', 'starts_at' => '2026-11-20 09:00', 'ends_at' => '2026-11-20 10:00', 'user_id' => $sam->id]);
+
+        $groups = $this->actingAs($sam)->getJson(route('find', ['q' => 'forklift']))->assertOk()->json('groups');
+        $this->assertSame(['Meetings', 'Toolbox talks', 'PAT appliances', 'Dock bookings'], array_column($groups, 'label'));
+        $this->assertSame(route('meetings.show', $meeting), $groups[0]['items'][0]['url']);
+        $this->assertSame('Held 1 Dec 2026', $groups[0]['items'][0]['detail']);
+        $this->assertSame(route('toolbox-talks.show', $talk), $groups[1]['items'][0]['url']);
+        $this->assertSame(['PAT-0007 · Forklift charger'], array_column($groups[2]['items'], 'title'));
+        $this->assertSame(route('pat.show', $charger), $groups[2]['items'][0]['url']);
+        $this->assertSame([route('docks.index', ['date' => '2026-12-10']).'#dock-booking-'.$booking->id], array_column($groups[3]['items'], 'url'));
+        $this->assertSame('Dock 1 · Thu 10 Dec 09:00–10:00', $groups[3]['items'][0]['detail']);
+
+        $nobody = User::factory()->create();
+        $this->actingAs($nobody)->getJson(route('find', ['q' => 'forklift']))->assertExactJson(['groups' => []]);
     }
 }

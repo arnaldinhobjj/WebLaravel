@@ -6,17 +6,28 @@ use App\Models\CleaningArea;
 use App\Models\CleaningLog;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
+use App\Models\DockBooking;
+use App\Models\DseAssessment;
 use App\Models\Equipment;
 use App\Models\EquipmentCalibration;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireExtinguisher;
+use App\Models\LoadingDock;
+use App\Models\LoneWorkSession;
+use App\Models\Meeting;
+use App\Models\OnCallWeek;
 use App\Models\Parcel;
+use App\Models\PatAppliance;
+use App\Models\PestSighting;
+use App\Models\PestVisit;
 use App\Models\PpeIssue;
 use App\Models\SiteInduction;
 use App\Models\Substance;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
+use App\Models\SupplyRequest;
+use App\Models\Tag;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
 use App\Models\User;
@@ -189,5 +200,88 @@ class DueDateReminderTest extends TestCase
         $this->assertCount(1, $safetyLead->notifications);
         $this->assertSame('TW-01 Torque wrench is due calibrating 8 Jan 2027', $engineer->notifications->sole()->data['title']);
         $this->assertSame('Last calibrated by Midland Calibration.', $engineer->notifications->sole()->data['detail']);
+    }
+
+    public function test_lone_working_on_call_supplies_and_pest_visits_are_reminded(): void
+    {
+        $this->travelTo('2026-12-11 07:00:00');
+        $monitor = User::factory()->withPermissions('lone_working.view', 'lone_working.monitor')->create();
+        $helena = User::factory()->withPermissions('lone_working.view', 'lone_working.monitor')->create(['name' => 'Helena Brandt']);
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        $stores = User::factory()->withPermissions('supplies.view', 'supplies.edit')->create();
+        $facilities = User::factory()->withPermissions('pests.view', 'pests.edit')->create();
+
+        $session = LoneWorkSession::create([
+            'user_id' => $helena->id, 'location' => 'Plant room', 'activity' => 'Boiler service', 'phone' => '07700 900123', 'check_every_minutes' => 30,
+            'started_at' => '2026-12-11 06:00:00', 'expected_end_at' => '2026-12-11 10:00:00', 'last_check_in_at' => '2026-12-11 06:00:00',
+        ]);
+        OnCallWeek::create(['week_starting' => '2026-12-14', 'user_id' => $tom->id]);
+        OnCallWeek::create(['week_starting' => '2026-12-21', 'user_id' => $tom->id]);
+        $paper = SupplyRequest::create(['user_id' => $tom->id, 'item' => 'A4 paper', 'quantity' => 5]);
+        $paper->forceFill(['created_at' => '2026-12-08 09:00:00'])->save();
+        SupplyRequest::create(['user_id' => $tom->id, 'item' => 'Biros', 'quantity' => 10]);
+        PestVisit::create(['visited_on' => '2026-11-20', 'contractor' => 'Northgate', 'next_visit_on' => '2026-12-18']);
+        PestSighting::create(['location' => 'Bin store', 'pest' => 'rodents']);
+
+        // The missed check-in (to the other monitor, not Helena), Tom's week, the paper and the visit.
+        $this->artisan('reminders:send')->expectsOutput('Sent 4 reminders.')->assertSuccessful();
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+
+        $this->assertSame('Helena Brandt has missed a check-in', $monitor->notifications->sole()->data['title']);
+        $this->assertSame('Working alone at Plant room, due 06:30. Call 07700 900123.', $monitor->notifications->sole()->data['detail']);
+        $this->assertCount(0, $helena->notifications);
+        $this->assertSame('You’re on call next week, 14 Dec to 20 Dec', $tom->notifications->sole()->data['title']);
+        $this->assertSame('1 supplies request waiting more than 2 days', $stores->notifications->sole()->data['title']);
+        $this->assertSame('Pest control visit on 18 Dec', $facilities->notifications->sole()->data['title']);
+        $this->assertSame('1 open sighting to show the contractor.', $facilities->notifications->sole()->data['detail']);
+
+        // Checking in clears it; missing the next one tells the monitors again, from the frequent run.
+        $session->update(['last_check_in_at' => '2026-12-11 07:00:00']);
+        $this->artisan('reminders:send --lone-working')->expectsOutput('Sent 0 reminders.');
+        $this->travelTo('2026-12-11 07:35:00');
+        $this->artisan('reminders:send --lone-working')->expectsOutput('Sent 1 reminder.');
+        $this->assertCount(2, $monitor->fresh()->notifications);
+    }
+
+    public function test_meeting_actions_pat_retests_dse_and_tomorrows_docks_are_reminded(): void
+    {
+        $this->travelTo('2026-12-11 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $priya = User::factory()->create(['name' => 'Priya Natarajan']);
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        $tester = User::factory()->withPermissions('pat.view', 'pat.test')->create();
+        $goodsIn = User::factory()->withPermissions('docks.view', 'docks.edit')->create();
+
+        $meeting = Meeting::create(['title' => 'Site safety', 'held_on' => '2026-12-01', 'user_id' => $priya->id]);
+        $meeting->actions()->create(['description' => 'Order new signs', 'owner_id' => $priya->id, 'due_on' => '2026-12-13']);
+        $meeting->actions()->create(['description' => 'Fix the gate', 'owner_id' => $tom->id, 'due_on' => '2026-12-10']);
+        $meeting->actions()->create(['description' => 'Old one', 'owner_id' => $tom->id, 'due_on' => '2026-11-20']);
+        $meeting->actions()->create(['description' => 'Done', 'owner_id' => $tom->id, 'due_on' => '2026-12-11', 'done_at' => now()]);
+
+        $kettle = PatAppliance::create(['asset_code' => 'PAT-0002', 'description' => 'Kettle', 'retest_months' => 12]);
+        $kettle->tests()->create(['tested_on' => '2025-12-01', 'passed' => true, 'tested_by' => 'Sparks Ltd']);
+        PatAppliance::create(['asset_code' => 'PAT-0001', 'description' => 'Never tested', 'retest_months' => 12]);
+        $fine = PatAppliance::create(['asset_code' => 'PAT-0003', 'description' => 'Fan', 'retest_months' => 12]);
+        $fine->tests()->create(['tested_on' => '2026-06-01', 'passed' => true, 'tested_by' => 'Sparks Ltd']);
+
+        DseAssessment::create(['user_id' => $priya->id, 'completed_on' => '2025-12-20', 'issues' => [], 'issue_count' => 0]);
+        DseAssessment::create(['user_id' => $tom->id, 'completed_on' => '2025-12-11', 'issues' => [], 'issue_count' => 0]);
+        DseAssessment::create(['user_id' => $tom->id, 'completed_on' => '2026-06-01', 'issues' => [], 'issue_count' => 0]);
+
+        $dock = LoadingDock::create(['name' => 'Dock 2']);
+        DockBooking::create(['loading_dock_id' => $dock->id, 'kind' => 'delivery', 'haulier' => 'Bracken Timber', 'starts_at' => '2026-12-12 10:30', 'ends_at' => '2026-12-12 11:00', 'user_id' => $priya->id]);
+        DockBooking::create(['loading_dock_id' => $dock->id, 'kind' => 'collection', 'haulier' => 'Northline', 'starts_at' => '2026-12-12 08:00', 'ends_at' => '2026-12-12 09:00', 'user_id' => $priya->id]);
+
+        // Priya's signs and her DSE, Tom's overdue gate (not the old or done ones), the PAT list and the docks.
+        $this->artisan('reminders:send')->expectsOutput('Sent 5 reminders.')->assertSuccessful();
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+
+        $this->assertEqualsCanonicalizing(['Due 13 Dec: Order new signs', 'Your DSE assessment is due 20 Dec'], $priya->notifications->pluck('data.title')->all());
+        $this->assertSame(['Overdue since 10 Dec: Fix the gate'], $tom->notifications->pluck('data.title')->all());
+        $this->assertSame('/meetings/'.$meeting->id, $tom->notifications->sole()->data['url']);
+        $this->assertSame('2 appliances due a PAT retest', $tester->notifications->sole()->data['title']);
+        $this->assertSame('2 overdue. First: PAT-0002, PAT-0001.', $tester->notifications->sole()->data['detail']);
+        $this->assertSame('2 dock bookings tomorrow', $goodsIn->notifications->sole()->data['title']);
+        $this->assertSame('First: Northline, Dock 2 at 08:00.', $goodsIn->notifications->sole()->data['detail']);
     }
 }

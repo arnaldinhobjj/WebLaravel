@@ -72,6 +72,30 @@ class Vehicle extends Model
     }
 
     /**
+     * @return HasMany<FuelFillUp, $this>
+     */
+    public function fillUps(): HasMany
+    {
+        return $this->hasMany(FuelFillUp::class)->orderByDesc('filled_on')->orderByDesc('id');
+    }
+
+    /**
+     * @return HasMany<VehicleBooking, $this>
+     */
+    public function bookings(): HasMany
+    {
+        return $this->hasMany(VehicleBooking::class)->orderBy('starts_at');
+    }
+
+    /**
+     * @param  Builder<Vehicle>  $query
+     */
+    public function scopePool(Builder $query): void
+    {
+        $query->whereNull('user_id')->where('status', 'active');
+    }
+
+    /**
      * Walkaround checks, newest first.
      *
      * @return HasMany<VehicleCheck, $this>

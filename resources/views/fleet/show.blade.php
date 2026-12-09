@@ -46,6 +46,48 @@
                     </table>
                 </div>
             @endif
+            <h3 class="sub-title" id="fuel">Fuel</h3>
+            @if ($fillUps->isEmpty())
+                <p class="muted">No fill-ups in the last year.</p>
+            @else
+                <div class="fuel-months" aria-label="Fuel spend by month">
+                    @php $mostInAMonth = max(1, max($fuelByMonth)); @endphp
+                    @foreach ($fuelByMonth as $month => $cents)
+                        <div class="fuel-month">
+                            <span class="fuel-bar" style="height: {{ max(2, round($cents / $mostInAMonth * 60)) }}px"></span>
+                            <strong>{{ $cents ? \App\Models\PurchaseOrder::money($cents) : '—' }}</strong>
+                            <small class="muted">{{ $month }}</small>
+                        </div>
+                    @endforeach
+                </div>
+                <div class="card table-scroll">
+                    <table class="access-table">
+                        <thead><tr><th>Date</th><th class="num">Litres</th><th class="num">Cost</th><th class="num">Per litre</th><th class="num">Odometer</th><th class="num">mpg</th><th>By</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach ($fillUps as $fillUp)
+                                <tr>
+                                    <td class="nowrap">{{ $fillUp->filled_on->format('j M Y') }}@unless ($fillUp->full_tank) <span class="muted small">part</span>@endunless</td>
+                                    <td class="num">{{ number_format((float) $fillUp->litres, 2) }}</td>
+                                    <td class="num">{{ \App\Models\PurchaseOrder::money($fillUp->cost_cents) }}</td>
+                                    <td class="num">{{ number_format($fillUp->pencePerLitre(), 1) }}p</td>
+                                    <td class="num">{{ $fillUp->odometer === null ? '—' : number_format($fillUp->odometer) }}</td>
+                                    <td class="num">{{ isset($mpg[$fillUp->id]) ? number_format($mpg[$fillUp->id], 1) : '—' }}</td>
+                                    <td class="nowrap">{{ $fillUp->user?->name ?? '—' }}</td>
+                                    <td>
+                                        @if ($fillUp->user_id === auth()->id() || auth()->user()->can('fleet.edit'))
+                                            <form method="POST" action="{{ route('fleet.fuel.destroy', [$vehicle, $fillUp]) }}" data-confirm="Remove this fill-up?">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="link-btn danger small">Remove</button>
+                                            </form>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
             <h3 class="sub-title" id="checks">Walkaround checks</h3>
             @if ($checks->isEmpty())
                 <p class="muted">No checks yet.</p>
@@ -86,6 +128,8 @@
                     <dt>Service</dt><dd>@include('fleet._due', ['date' => $vehicle->service_due_on])</dd>
                     <dt>Odometer</dt><dd>{{ $readings->first() ? number_format($readings->first()->odometer) : '—' }}</dd>
                     <dt>This year</dt><dd>{{ $milesThisYear === null ? '—' : number_format($milesThisYear) }}</dd>
+                    <dt>Average mpg</dt><dd>{{ $averageMpg === null ? '—' : number_format($averageMpg, 1) }}</dd>
+                    <dt>Fuel this month</dt><dd>{{ \App\Models\PurchaseOrder::money(last($fuelByMonth)) }}</dd>
                 </dl>
             </div>
             @can('fleet.edit')
@@ -109,6 +153,38 @@
                     <button type="submit" class="btn btn-primary">Save reading</button>
                 </form>
             @endcan
+            @if ($vehicle->status === 'active')
+                @can('fleet.check')
+                    <form method="POST" action="{{ route('fleet.fuel.store', $vehicle) }}" class="card">
+                        @csrf
+                        <h3 class="sub-title">Log fuel</h3>
+                        <label class="field">
+                            <span>Date</span>
+                            <input type="date" name="filled_on" required max="{{ today()->toDateString() }}" value="{{ old('filled_on', today()->toDateString()) }}" @error('filled_on', 'fuel') aria-invalid="true" @enderror>
+                            @error('filled_on', 'fuel') <p class="field-error">{{ $message }}</p> @enderror
+                        </label>
+                        <div class="field-row field-row-2">
+                            <label class="field">
+                                <span>Litres</span>
+                                <input type="number" name="litres" step="0.01" min="0.5" required inputmode="decimal" value="{{ old('litres') }}" @error('litres', 'fuel') aria-invalid="true" @enderror>
+                                @error('litres', 'fuel') <p class="field-error">{{ $message }}</p> @enderror
+                            </label>
+                            <label class="field">
+                                <span>Cost (£)</span>
+                                <input type="number" name="cost" step="0.01" min="0.01" required inputmode="decimal" value="{{ old('cost') }}" @error('cost', 'fuel') aria-invalid="true" @enderror>
+                                @error('cost', 'fuel') <p class="field-error">{{ $message }}</p> @enderror
+                            </label>
+                        </div>
+                        <label class="field">
+                            <span>Odometer <small>(for mpg)</small></span>
+                            <input type="number" name="odometer" min="0" inputmode="numeric" value="{{ old('odometer') }}" @error('odometer', 'fuel') aria-invalid="true" @enderror>
+                            @error('odometer', 'fuel') <p class="field-error">{{ $message }}</p> @enderror
+                        </label>
+                        <label class="check"><input type="hidden" name="full_tank" value="0"><input type="checkbox" name="full_tank" value="1" @checked(old('full_tank', '1') === '1')> Filled to the brim</label>
+                        <button type="submit" class="btn btn-primary">Save fill-up</button>
+                    </form>
+                @endcan
+            @endif
             @can('fleet.delete')
                 <form method="POST" action="{{ route('fleet.destroy', $vehicle) }}" data-confirm="Remove {{ $vehicle->registration }} and its mileage? Mark it sold instead to keep the record.">
                     @csrf

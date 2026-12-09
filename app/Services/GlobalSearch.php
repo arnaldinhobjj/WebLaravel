@@ -2,14 +2,21 @@
 
 namespace App\Services;
 
+use App\Models\Desk;
+use App\Models\DockBooking;
 use App\Models\Locker;
+use App\Models\Meeting;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
+use App\Models\PatAppliance;
+use App\Models\PestSighting;
 use App\Models\PolicyDocument;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\Substance;
 use App\Models\Suggestion;
+use App\Models\SupplyRequest;
+use App\Models\ToolboxTalk;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WaterOutlet;
@@ -177,6 +184,90 @@ class GlobalSearch
                     'title' => $suggestion->title,
                     'detail' => $suggestion->statusLabel(),
                     'url' => route('suggestions.index', array_filter(['tab' => in_array($suggestion->status, Suggestion::TABS['open'], true) ? null : 'closed'])).'#suggestion-'.$suggestion->id,
+                ])];
+        }
+
+        if ($me->hasPermission('desks.view')) {
+            $groups[] = ['Desks', route('desks.index'), Desk::query()
+                ->where(fn (Builder $query) => $lower($lower($lower($query, 'code'), 'area'), 'features'))
+                ->with('building')->orderBy('code')->limit($perGroup)->get()
+                ->map(fn (Desk $desk): array => [
+                    'title' => "Desk {$desk->code}",
+                    'detail' => $desk->out_of_use ? 'Out of use' : collect([$desk->building?->name, $desk->area])->filter()->implode(' · '),
+                    'url' => route('desks.index').'#desk-'.$desk->id,
+                ])];
+        }
+
+        if ($me->hasPermission('supplies.view')) {
+            // Stores search every request; everyone else only their own.
+            $handlesSupplies = $me->hasPermission('supplies.edit');
+            $groups[] = ['Supplies requests', route('supplies.index'), SupplyRequest::query()
+                ->where(fn (Builder $query) => $lower($query, 'item'))
+                ->when(! $handlesSupplies, fn (Builder $query) => $query->whereBelongsTo($me))
+                ->with('user')->latest()->latest('id')->limit($perGroup)->get()
+                ->map(fn (SupplyRequest $supply): array => [
+                    'title' => "{$supply->quantity} × {$supply->item}",
+                    'detail' => $supply->statusLabel().' · '.$supply->user->name,
+                    'url' => route('supplies.index', ['tab' => ! $handlesSupplies ? 'mine' : match ($supply->status) {
+                        'waiting' => 'waiting', 'cancelled' => 'mine', default => 'done',
+                    }]).'#supply-'.$supply->id,
+                ])];
+        }
+
+        if ($me->hasPermission('pests.view')) {
+            $groups[] = ['Pest sightings', route('pests.index'), PestSighting::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'location'), 'note'))
+                ->with('building')->orderByRaw('resolved_at is not null')->latest()->limit($perGroup)->get()
+                ->map(fn (PestSighting $sighting): array => [
+                    'title' => "{$sighting->pestLabel()}: {$sighting->place()}",
+                    'detail' => $sighting->resolved_at ? 'Closed '.$sighting->resolved_at->format('j M Y') : 'Open since '.$sighting->created_at->format('j M'),
+                    'url' => route('pests.index').($sighting->resolved_at ? '' : '#sighting-'.$sighting->id),
+                ])];
+        }
+
+        if ($me->hasPermission('meetings.view')) {
+            $groups[] = ['Meetings', route('meetings.index'), Meeting::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'title'), 'notes'))
+                ->latest('held_on')->latest('id')->limit($perGroup)->get()
+                ->map(fn (Meeting $meeting): array => [
+                    'title' => $meeting->title,
+                    'detail' => 'Held '.$meeting->held_on->format('j M Y'),
+                    'url' => route('meetings.show', $meeting),
+                ])];
+        }
+
+        if ($me->hasPermission('toolbox_talks.view')) {
+            $groups[] = ['Toolbox talks', route('toolbox-talks.index'), ToolboxTalk::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'topic'), 'location'))
+                ->with('givenBy')->latest('given_on')->latest('id')->limit($perGroup)->get()
+                ->map(fn (ToolboxTalk $talk): array => [
+                    'title' => $talk->topic,
+                    'detail' => collect([$talk->given_on->format('j M Y'), $talk->givenBy?->name])->filter()->implode(' · '),
+                    'url' => route('toolbox-talks.show', $talk),
+                ])];
+        }
+
+        if ($me->hasPermission('pat.view')) {
+            $groups[] = ['PAT appliances', route('pat.index'), PatAppliance::query()
+                ->where(fn (Builder $query) => $lower($lower($lower($query, 'asset_code'), 'description'), 'location'))
+                ->with(['building', 'lastTest'])->orderByRaw('retired_at is not null')->orderBy('asset_code')->limit($perGroup)->get()
+                ->map(fn (PatAppliance $appliance): array => [
+                    'title' => "{$appliance->asset_code} · {$appliance->description}",
+                    'detail' => $appliance->retired_at ? 'Retired' : $appliance->place(),
+                    'url' => route('pat.show', $appliance),
+                ])];
+        }
+
+        if ($me->hasPermission('docks.view')) {
+            // Slots from a week ago onwards: older ones are history nobody looks up.
+            $groups[] = ['Dock bookings', route('docks.index'), DockBooking::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'haulier'), 'reference'))
+                ->where('starts_at', '>=', today()->subDays(7))
+                ->with('dock')->orderBy('starts_at')->limit($perGroup)->get()
+                ->map(fn (DockBooking $booking): array => [
+                    'title' => collect([$booking->haulier, $booking->reference])->filter()->implode(' · '),
+                    'detail' => "{$booking->dock->name} · {$booking->starts_at->format('D j M')} {$booking->timeRange()}",
+                    'url' => route('docks.index', ['date' => $booking->starts_at->toDateString()]).'#dock-booking-'.$booking->id,
                 ])];
         }
 

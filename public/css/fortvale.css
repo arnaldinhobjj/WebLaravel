@@ -2425,3 +2425,71 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .is-done .onboarding-tick { background: var(--success); border-color: var(--success); }
 .danger-zone { margin-top: 16px; }
 .calibration-form { margin: 12px 0 20px; } .calibration-form summary { cursor: pointer; } .calibration-form form { margin-top: 12px; }
+
+/* Lone working */
+.lone-session { border-left: 4px solid var(--success); }
+.lone-session.is-overdue { border-left-color: var(--danger); }
+.lone-session p { margin: 0 0 8px; }
+
+/* On call */
+.access-table tr.is-muted td { color: var(--text-muted); }
+.access-table tr.is-current td { background: var(--accent-soft); }
+.on-call-form select { max-width: 160px; }
+.on-call-form input[type="tel"] { width: 130px; flex: none; }
+
+/* Thanks */
+.thanks-card { margin-top: 12px; }
+.thanks-card .row-actions { justify-content: space-between; }
+.thanks-leaders { margin: 0; padding-left: 20px; }
+.thanks-leaders li { display: flex; justify-content: space-between; padding: 4px 0; }
+.emergency-form { max-width: 760px; }
+
+/* Desks */
+.desk-days { flex-wrap: wrap; }
+.desk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.desk { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-left: 4px solid var(--border); }
+.desk.is-free { border-left-color: var(--success); }
+.desk.is-mine { border-left-color: var(--accent); background: var(--accent-soft); }
+.desk.is-off { opacity: .65; }
+.desk-state { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; min-height: 30px; }
+
+/* Fleet fuel */
+.fuel-months { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; align-items: end; margin-bottom: 12px; }
+.fuel-month { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .85rem; }
+.fuel-bar { display: block; width: 60%; max-width: 48px; background: var(--accent); border-radius: 4px 4px 0 0; }
+
+/* Meetings */
+.attendee-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; max-height: 240px; overflow-y: auto; }
+.attendee-list legend { grid-column: 1 / -1; }
+
+/* Loading docks */
+.dock-day { margin-bottom: 12px; }
+.dock-day.is-off { opacity: .7; }
+.dock-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.dock-toggle { margin-left: auto; }
+.dock-slots { list-style: none; margin: 0; padding: 0; }
+.dock-slot { display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+.dock-time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.dock-slot.is-on_dock .dock-time { color: var(--accent); }
+.dock-slot.is-departed, .dock-slot.is-no_show { opacity: .65; }
+.dock-slot.is-no_show .dock-time { text-decoration: line-through; }
+@media (max-width: 640px) { .dock-slot { grid-template-columns: 1fr; gap: 4px; } }
+
+/* DSE assessments */
+.dse-question { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin: 0; padding: 10px 0; border: 0; border-top: 1px solid var(--border); }
+.dse-question legend { float: left; width: 100%; padding: 0; margin-bottom: 4px; }
+.dse-form .field { margin-top: 12px; }
+.dse-review { margin-bottom: 12px; }
+.dse-issues { margin: 8px 0; padding-left: 20px; }
+
+/* In/out board */
+.whereabouts-counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.whereabouts-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--border); vertical-align: middle; margin-right: 4px; }
+.whereabouts-dot.whereabouts-office { background: var(--success); }
+.whereabouts-dot.whereabouts-site { background: var(--accent); }
+.whereabouts-dot.whereabouts-home { background: #8b5cf6; }
+.whereabouts-dot.whereabouts-leave { background: #f59e0b; }
+.whereabouts-dot.whereabouts-out { background: var(--danger); }
+.whos-in-counts { list-style: none; margin: 0 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; font-size: 0.9375rem; }
+.whos-in-names { margin: 0 0 8px; line-height: 1.5; }
+.whos-in-link { margin: 0; font-size: 0.875rem; }
