@@ -50,4 +50,16 @@ class MailroomTest extends TestCase
         $this->get(route('mailroom.index'))->assertForbidden();
         $this->post(route('mailroom.collect', Parcel::where('user_id', $tom->id)->sole()))->assertForbidden();
     }
+
+    public function test_old_waiting_post_still_shows_after_many_newer_deliveries(): void
+    {
+        $tom = User::factory()->create();
+        Parcel::create(['user_id' => $tom->id, 'size' => 'small', 'sender' => 'Screwfix', 'received_at' => now()->subDays(20)]);
+        foreach (range(1, 55) as $daysAgo) {
+            Parcel::create(['user_id' => $tom->id, 'size' => 'letter', 'sender' => "Sender {$daysAgo}", 'received_at' => now()->subDays(20)->addHours($daysAgo), 'collected_at' => now()]);
+        }
+
+        $this->actingAs($tom)->get(route('mailroom.mine'))->assertOk()
+            ->assertSee('Small parcel from Screwfix')->assertDontSee('Nothing waiting for you');
+    }
 }

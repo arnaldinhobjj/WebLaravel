@@ -46,11 +46,11 @@ class MailroomController extends Controller
      */
     public function mine(): View
     {
-        $parcels = Parcel::where('user_id', CurrentUser::get()->id)->latest('received_at')->limit(50)->get();
+        $mine = fn () => Parcel::where('user_id', CurrentUser::get()->id);
 
         return view('mailroom.mine', [
-            'waiting' => $parcels->whereNull('collected_at')->values(),
-            'collected' => $parcels->whereNotNull('collected_at')->values(),
+            'waiting' => $mine()->whereNull('collected_at')->latest('received_at')->get(),
+            'collected' => $mine()->whereNotNull('collected_at')->latest('received_at')->limit(50)->get(),
         ]);
     }
 

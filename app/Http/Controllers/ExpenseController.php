@@ -109,10 +109,15 @@ class ExpenseController extends Controller
             throw ValidationException::withMessages(['decision' => 'Claims of '.PurchaseOrder::money(ExpenseClaim::RECEIPT_NEEDED_FROM_CENTS).' or more need a receipt before they can be approved.']);
         }
 
-        $claim->update([
+        $decided = ExpenseClaim::whereKey($claim->id)->where('status', 'pending')->update([
             'status' => $data['decision'] === 'approve' ? 'approved' : 'rejected',
             'decided_by_id' => $me->id, 'decided_at' => now(), 'decision_note' => $data['decision_note'] ?? null,
+            'updated_at' => now(),
         ]);
+        if ($decided === 0) {
+            return back()->withErrors(['decision' => 'Someone else has already decided this claim.']);
+        }
+        $claim->refresh();
         $claim->user->notify(new DueDateReminder(
             ($claim->status === 'approved' ? 'Expense approved: ' : 'Expense rejected: ')."{$claim->amount()} on {$claim->spent_on->format('j M')}",
             collect([$me->name, $claim->decision_note])->filter()->implode(' · '),
