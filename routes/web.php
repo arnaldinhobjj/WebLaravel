@@ -39,6 +39,7 @@ use App\Http\Controllers\FirstAidController;
 use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
+use App\Http\Controllers\InductionController;
 use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LeaveController;
@@ -86,6 +87,7 @@ use App\Http\Controllers\VehicleController;
 use App\Http\Controllers\VisitorController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WasteController;
+use App\Http\Controllers\WaterHygieneController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\WorkPermitController;
 use App\Http\Middleware\EnsureCurrentUser;
@@ -725,6 +727,23 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'storeArea')->middleware('can:cleaning.edit')->name('areas.store');
         Route::post('/{area}/cleaned', 'log')->whereNumber('area')->middleware('can:cleaning.log')->name('log');
         Route::delete('/{area}', 'destroyArea')->whereNumber('area')->middleware('can:cleaning.edit')->name('areas.destroy');
+    });
+
+    // Water hygiene: flushing little-used outlets and temperature checks.
+    Route::prefix('water')->name('water.')->middleware('can:water.view')->controller(WaterHygieneController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'storeOutlet')->middleware('can:water.edit')->name('outlets.store');
+        Route::post('/{outlet}/flush', 'flush')->whereNumber('outlet')->middleware('can:water.log')->name('flush');
+        Route::post('/{outlet}/temperature', 'temperature')->whereNumber('outlet')->middleware('can:water.log')->name('temperature');
+        Route::delete('/{outlet}', 'destroyOutlet')->whereNumber('outlet')->middleware('can:water.edit')->name('outlets.destroy');
+    });
+
+    // Site inductions for staff and contractors.
+    Route::prefix('inductions')->name('inductions.')->middleware('can:inductions.view')->controller(InductionController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:inductions.edit')->name('store');
+        Route::post('/{induction}/renew', 'renew')->whereNumber('induction')->middleware('can:inductions.edit')->name('renew');
+        Route::delete('/{induction}', 'destroy')->whereNumber('induction')->middleware('can:inductions.edit')->name('destroy');
     });
 
     // Suggestion box: ideas, votes and answers.

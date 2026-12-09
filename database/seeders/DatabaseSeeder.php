@@ -48,6 +48,7 @@ use App\Models\Risk;
 use App\Models\Room;
 use App\Models\Shift;
 use App\Models\Shipment;
+use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\StockItem;
 use App\Models\Stocktake;
@@ -66,6 +67,7 @@ use App\Models\Vehicle;
 use App\Models\Visitor;
 use App\Models\Warehouse;
 use App\Models\WasteCollection;
+use App\Models\WaterOutlet;
 use App\Models\WorkOrder;
 use App\Models\WorkPermit;
 use App\Services\Workflows\Workflow;
@@ -193,6 +195,8 @@ class DatabaseSeeder extends Seeder
         $this->seedHandover($people);
         $this->seedSuggestions($people);
         $this->seedPettyCash($people);
+        $this->seedWaterHygiene($people);
+        $this->seedInductions($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1498,6 +1502,50 @@ class DatabaseSeeder extends Seeder
         ];
         foreach ($entries as [$kind, $cents, $difference, $description, $daysAgo]) {
             $tin->entries()->create(['kind' => $kind, 'amount_cents' => $cents, 'difference_cents' => $difference, 'description' => $description, 'entry_on' => today()->subDays($daysAgo), 'user_id' => $priya->id]);
+        }
+    }
+
+    /**
+     * Five water outlets: one hot tap running cool, one little-used shower
+     * overdue a flush, and the rest in order.
+     */
+    private function seedWaterHygiene($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        $outlets = [
+            ['Canteen sink (hot)', 'Building C', 'hot', false, [[3, 55.2]], []],
+            ['Canteen sink (cold)', 'Building C', 'cold', false, [[3, 14.8]], []],
+            ['Ground floor toilets basin (hot)', 'Building C', 'hot', false, [[3, 47.5]], []],
+            ['Warehouse shower', 'Warehouse B', 'hot', true, [[10, 52.0]], [10, 17]],
+            ['Plant room eyewash', 'Warehouse B', 'cold', true, [[10, 13.1]], [3, 10]],
+        ];
+        foreach ($outlets as [$name, $buildingName, $supply, $littleUsed, $readings, $flushes]) {
+            $outlet = WaterOutlet::create(['name' => $name, 'building_id' => $building($buildingName), 'supply' => $supply, 'little_used' => $littleUsed]);
+            foreach ($readings as [$daysAgo, $temperature]) {
+                $outlet->checks()->create(['kind' => 'temperature', 'temperature' => $temperature, 'checked_at' => today()->subDays($daysAgo)->setTime(8, 15), 'user_id' => $people['Sam Okafor']->id]);
+            }
+            foreach ($flushes as $daysAgo) {
+                $outlet->checks()->create(['kind' => 'flush', 'checked_at' => today()->subDays($daysAgo)->setTime(8, 0), 'user_id' => $people['Sam Okafor']->id]);
+            }
+        }
+    }
+
+    /**
+     * Site inductions: most staff current, one expiring soon, and contractors
+     * including one whose induction has run out.
+     */
+    private function seedInductions($people): void
+    {
+        $helena = $people['Helena Brandt']->id;
+        $staff = [['Sam Okafor', 40], ['Tom Achebe', 120], ['Priya Natarajan', 345], ['Derek Lamar', 200]];
+        foreach ($staff as [$name, $daysAgo]) {
+            $on = today()->subDays($daysAgo);
+            SiteInduction::create(['user_id' => $people[$name]->id, 'inducted_on' => $on, 'expires_on' => $on->copy()->addMonths(SiteInduction::VALID_MONTHS), 'inducted_by_id' => $helena]);
+        }
+        $contractors = [['Jo Price', 'Sparks Electrical', 30, 'Includes working at height'], ['Marek Nowak', 'Northgate Roofing', 380, null], ['Ellie Shaw', 'CleanCo', 90, null]];
+        foreach ($contractors as [$name, $company, $daysAgo, $note]) {
+            $on = today()->subDays($daysAgo);
+            SiteInduction::create(['contractor_name' => $name, 'company' => $company, 'inducted_on' => $on, 'expires_on' => $on->copy()->addMonths(SiteInduction::VALID_MONTHS), 'inducted_by_id' => $helena, 'note' => $note]);
         }
     }
 
