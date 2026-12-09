@@ -58,7 +58,7 @@ class SiteInduction extends Model
      */
     public function scopeExpiring(Builder $query): void
     {
-        $query->whereBetween('expires_on', [today()->toDateString(), today()->addDays(self::EXPIRING_DAYS)->toDateString()]);
+        $query->whereDate('expires_on', '>=', today())->whereDate('expires_on', '<=', today()->addDays(self::EXPIRING_DAYS));
     }
 
     /**
@@ -66,7 +66,7 @@ class SiteInduction extends Model
      */
     public function scopeExpired(Builder $query): void
     {
-        $query->where('expires_on', '<', today()->toDateString());
+        $query->whereDate('expires_on', '<', today());
     }
 
     public function isContractor(): bool

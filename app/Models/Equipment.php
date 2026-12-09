@@ -186,7 +186,7 @@ class Equipment extends Model
             'warranty' => $query->where('status', '!=', 'retired')->whereNotNull('warranty_ends_on')
                 ->whereBetween('warranty_ends_on', [today(), today()->addDays(self::WARRANTY_WARNING_DAYS)]),
             'calibration' => $query->where('status', '!=', 'retired')->whereNotNull('calibration_every_months')
-                ->whereDoesntHave('calibrations', fn (Builder $calibration) => $calibration->where('next_due_on', '>', today()->addDays(self::CALIBRATION_WARNING_DAYS)->toDateString())),
+                ->whereDoesntHave('calibrations', fn (Builder $calibration) => $calibration->whereDate('next_due_on', '>', today()->addDays(self::CALIBRATION_WARNING_DAYS))),
             'retired' => $query->where('status', 'retired'),
             default => $query->where('status', '!=', 'retired'),
         };

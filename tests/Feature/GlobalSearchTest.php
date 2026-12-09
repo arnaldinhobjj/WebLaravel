@@ -7,11 +7,14 @@ use App\Models\LockerBank;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
 use App\Models\PolicyDocument;
+use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\Substance;
+use App\Models\Suggestion;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\WaterOutlet;
 use App\Models\WorkPermit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -83,5 +86,29 @@ class GlobalSearchTest extends TestCase
 
         $this->actingAs(User::factory()->withPermissions('substances.view')->create())
             ->getJson(route('find', ['q' => 'priya']))->assertExactJson(['groups' => []]);
+    }
+
+    public function test_search_finds_inductions_water_outlets_and_suggestions(): void
+    {
+        Tag::everyone()->update(['permissions' => []]);
+        $sam = User::factory()->create(['name' => 'Sam Okafor']);
+        SiteInduction::create(['contractor_name' => 'Jo Price', 'company' => 'Okafor Electrical', 'inducted_on' => today(), 'expires_on' => today()->addYear()]);
+        SiteInduction::create(['user_id' => $sam->id, 'inducted_on' => today()->subYears(2), 'expires_on' => today()->subYear()]);
+        $shower = WaterOutlet::create(['name' => 'Warehouse shower', 'supply' => 'hot']);
+        $idea = Suggestion::create(['user_id' => null, 'title' => 'Bike shelter by the warehouse', 'body' => 'Bikes get soaked.', 'status' => 'done']);
+
+        $safety = User::factory()->withPermissions('inductions.view', 'water.view', 'suggestions.view')->create();
+        $groups = $this->actingAs($safety)->getJson(route('find', ['q' => 'okafor']))->assertOk()->json('groups');
+        $this->assertSame(['Site inductions'], array_column($groups, 'label'));
+        $this->assertSame(['Sam Okafor', 'Jo Price'], array_column($groups[0]['items'], 'title'));
+        $this->assertStringStartsWith('Staff · expired', $groups[0]['items'][0]['detail']);
+
+        $groups = $this->getJson(route('find', ['q' => 'warehouse']))->json('groups');
+        $this->assertSame(['Water outlets', 'Suggestions'], array_column($groups, 'label'));
+        $this->assertSame(route('water.index').'#outlet-'.$shower->id, $groups[0]['items'][0]['url']);
+        $this->assertSame(route('suggestions.index', ['tab' => 'closed']).'#suggestion-'.$idea->id, $groups[1]['items'][0]['url']);
+
+        $this->actingAs(User::factory()->withPermissions('directory.view')->create())
+            ->getJson(route('find', ['q' => 'shower']))->assertExactJson(['groups' => []]);
     }
 }

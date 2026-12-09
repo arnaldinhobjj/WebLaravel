@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\CleaningArea;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
 use App\Models\Equipment;
@@ -9,11 +10,13 @@ use App\Models\FireAlarmTest;
 use App\Models\FireExtinguisher;
 use App\Models\Parcel;
 use App\Models\PpeIssue;
+use App\Models\SiteInduction;
 use App\Models\Substance;
 use App\Models\SupplierCertificate;
 use App\Models\TrainingRecord;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\WaterOutlet;
 use App\Notifications\DueDateReminder;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
@@ -24,7 +27,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
 #[Signature('reminders:send')]
-#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected and extinguisher services')]
+#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out and equipment calibration')]
 class SendDueDateReminders extends Command
 {
     /** Days before a contract's notice-by date to remind its owner. */
@@ -54,12 +57,19 @@ class SendDueDateReminders extends Command
     /** Days before an extinguisher's yearly service to remind fire safety editors. */
     public const EXTINGUISHER_MILESTONES = [30, 0];
 
+    /** Days before a site induction runs out to remind the person and whoever runs inductions. */
+    public const INDUCTION_MILESTONES = [30, 7, 0];
+
+    /** Days before equipment is due calibrating to remind equipment editors. */
+    public const CALIBRATION_MILESTONES = [30, 7, 0];
+
     public function handle(): int
     {
         $sent = $this->remindContractOwners() + $this->remindAboutWarranties() + $this->remindAboutTraining()
             + $this->remindActionOwners() + $this->remindAboutSupplierCertificates() + $this->remindAboutVehicles()
             + $this->remindAboutFireAlarmTest() + $this->remindAboutPpe() + $this->remindAboutSubstanceReviews()
-            + $this->remindAboutWaitingPost() + $this->remindAboutExtinguishers();
+            + $this->remindAboutWaitingPost() + $this->remindAboutExtinguishers() + $this->remindAboutCleaning()
+            + $this->remindAboutWaterChecks() + $this->remindAboutInductions() + $this->remindAboutCalibration();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -362,6 +372,118 @@ class SendDueDateReminders extends Command
                 "extinguisher-service:{$extinguisher->id}:{$date->toDateString()}:{$milestone}",
                 $wardens,
                 new DueDateReminder("Extinguisher {$extinguisher->code} is due a service {$when}", "{$extinguisher->typeName()} · {$extinguisher->location}", route('fire-safety.index', [], false).'#extinguishers'),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Areas whose cleaning is overdue, once per missed due date, to whoever
+     * runs the schedule. Areas never cleaned are left to the page.
+     */
+    private function remindAboutCleaning(): int
+    {
+        $managers = null;
+        $sent = 0;
+        foreach (CleaningArea::with('lastClean')->get() as $area) {
+            $due = $area->dueOn();
+            if ($due === null || ! $due->lt(today())) {
+                continue;
+            }
+
+            $managers ??= $this->peopleWhoCan('cleaning.edit');
+            $sent += $this->sendOnce(
+                "cleaning-overdue:{$area->id}:{$due->toDateString()}",
+                $managers,
+                new DueDateReminder("{$area->name} is overdue a clean", "It was due on {$due->format('j M')} and was last cleaned {$area->lastClean->cleaned_at->format('j M')}.", route('cleaning.index', [], false).'#area-'.$area->id),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Outlets overdue a flush or temperature check, once per missed due date,
+     * to the people who record them.
+     */
+    private function remindAboutWaterChecks(): int
+    {
+        $team = null;
+        $sent = 0;
+        foreach (WaterOutlet::with(['lastFlush', 'lastTemperature'])->get() as $outlet) {
+            $overdue = array_filter([
+                'flush' => $outlet->lastFlush !== null && $outlet->isFlushOverdue() ? $outlet->flushDueOn() : null,
+                'temperature' => $outlet->lastTemperature !== null && $outlet->isTemperatureOverdue() ? $outlet->temperatureDueOn() : null,
+            ]);
+            foreach ($overdue as $kind => $due) {
+                $team ??= $this->peopleWhoCan('water.log');
+                $sent += $this->sendOnce(
+                    "water-{$kind}:{$outlet->id}:{$due->toDateString()}",
+                    $team,
+                    new DueDateReminder($kind === 'flush' ? "{$outlet->name} is overdue a flush" : "{$outlet->name} is overdue a temperature check", "It was due on {$due->format('j M')}.", route('water.index', [], false).'#outlet-'.$outlet->id),
+                );
+            }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Site inductions running out: the member of staff, and whoever records
+     * inductions (who also books contractors back in).
+     */
+    private function remindAboutInductions(): int
+    {
+        $leads = null;
+        $sent = 0;
+        $due = SiteInduction::with('user')->whereDate('expires_on', '>=', today())->whereDate('expires_on', '<=', today()->addDays(max(self::INDUCTION_MILESTONES)))->get();
+
+        foreach ($due as $induction) {
+            $milestone = $this->milestone($induction->expires_on, self::INDUCTION_MILESTONES);
+            if ($milestone === null) {
+                continue;
+            }
+
+            $leads ??= $this->peopleWhoCan('inductions.edit');
+            $person = $induction->user !== null ? [$induction->user] : [];
+            $when = $milestone === 0 ? 'today' : 'on '.$induction->expires_on->format('j M Y');
+            $sent += $this->sendOnce(
+                "induction:{$induction->id}:{$induction->expires_on->toDateString()}:{$milestone}",
+                $leads->concat($person)->unique('id')->values(),
+                new DueDateReminder("{$induction->name()}’s site induction runs out {$when}", $induction->isContractor() ? "Contractor from {$induction->company}. Book a refresher before they are next on site." : 'Book a refresher induction.', route('inductions.index', ['q' => $induction->name()], false)),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Equipment coming up for calibration, after its last one passed.
+     */
+    private function remindAboutCalibration(): int
+    {
+        $editors = null;
+        $sent = 0;
+        $equipment = Equipment::with('lastCalibration')->whereNotNull('calibration_every_months')->where('status', '!=', 'retired')
+            ->whereHas('calibrations', fn ($query) => $query->whereDate('next_due_on', '>=', today())->whereDate('next_due_on', '<=', today()->addDays(max(self::CALIBRATION_MILESTONES))))->get();
+
+        foreach ($equipment as $item) {
+            $last = $item->lastCalibration;
+            if ($last === null || ! $last->passed) {
+                continue;
+            }
+            $milestone = $this->milestone($last->next_due_on, self::CALIBRATION_MILESTONES);
+            if ($milestone === null) {
+                continue;
+            }
+
+            $editors ??= $this->peopleWhoCan('equipment.edit');
+            $when = $milestone === 0 ? 'today' : $last->next_due_on->format('j M Y');
+            $sent += $this->sendOnce(
+                "calibration:{$item->id}:{$last->next_due_on->toDateString()}:{$milestone}",
+                $editors,
+                new DueDateReminder("{$item->label()} is due calibrating {$when}", $last->calibrated_by ? "Last calibrated by {$last->calibrated_by}." : 'Book it in with the calibration lab.', route('equipment.show', $item, false).'#calibration'),
             );
         }
 
