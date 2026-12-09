@@ -100,6 +100,7 @@ class PagePermissions
         'tags' => ['label' => 'Tags', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'departments' => ['label' => 'Departments', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'people' => ['label' => 'People', 'abilities' => ['view', 'create', 'edit']],
+        'onboarding' => ['label' => 'Onboarding', 'abilities' => ['view', 'edit']],
         'petty_cash' => ['label' => 'Petty cash', 'abilities' => ['view', 'edit']],
         'suggestions' => ['label' => 'Suggestions', 'abilities' => ['view', 'create', 'edit']],
         'announcements' => ['label' => 'Announcements', 'abilities' => ['view', 'create', 'edit', 'delete']],

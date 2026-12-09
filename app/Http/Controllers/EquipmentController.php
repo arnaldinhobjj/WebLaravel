@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Building;
 use App\Models\Equipment;
 use App\Models\PurchaseOrder;
+use App\Models\StoredFile;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Support\CurrentUser;
@@ -42,7 +43,7 @@ class EquipmentController extends Controller
             ->when($filters['building'] !== '', fn (Builder $query) => $query->where('building_id', (int) $filters['building']));
 
         return view('equipment.index', [
-            'equipment' => $filtered()->inTab($tab, $me)->with(['building', 'assignedTo', 'currentLoan'])
+            'equipment' => $filtered()->inTab($tab, $me)->with(['building', 'assignedTo', 'currentLoan', 'lastCalibration'])
                 ->orderBy($tab === 'warranty' ? 'warranty_ends_on' : 'name')->orderBy('id')
                 ->paginate(self::PER_PAGE)->withQueryString(),
             'counts' => collect(Equipment::TABS)->map(fn (string $label, string $key): int => $filtered()->inTab($key, $me)->count()),
@@ -69,7 +70,9 @@ class EquipmentController extends Controller
         $me = CurrentUser::get();
 
         return view('equipment.show', [
-            'equipment' => $equipment->load(['building', 'assignedTo', 'supplier', 'currentLoan.borrower']),
+            'equipment' => $equipment->load(['building', 'assignedTo', 'supplier', 'currentLoan.borrower', 'lastCalibration']),
+            'calibrations' => $equipment->calibrations()->with('recordedBy')->limit(20)->get(),
+            'certificates' => StoredFile::where('attachable_type', 'calibration')->whereIn('attachable_id', $equipment->calibrations()->limit(20)->pluck('id')->map(fn (int $id): string => (string) $id))->orderBy('id')->get()->groupBy('attachable_id'),
             'loans' => $equipment->loans()->with(['borrower', 'lender', 'receiver'])->limit(20)->get(),
             'people' => $me->can('equipment.lend') && $equipment->canBeLent() ? User::orderBy('name')->get(['id', 'name']) : null,
             'workOrders' => $me->can('work_orders.view') ? $equipment->workOrders()->with('assignee')->limit(50)->get() : null,
@@ -170,6 +173,7 @@ class EquipmentController extends Controller
             'purchased_on' => ['nullable', 'date'],
             'purchase_cost' => ['nullable', 'string', 'max:20', 'regex:'.PurchaseOrder::PRICE_PATTERN],
             'warranty_ends_on' => ['nullable', 'date', 'after_or_equal:purchased_on'],
+            'calibration_every_months' => ['nullable', 'integer', 'min:1', 'max:60'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ], [
             'asset_tag.unique' => 'Another piece of equipment has this asset tag.',

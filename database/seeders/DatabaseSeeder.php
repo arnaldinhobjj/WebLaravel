@@ -16,6 +16,7 @@ use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
 use App\Models\Department;
 use App\Models\Equipment;
+use App\Models\EquipmentCalibration;
 use App\Models\ExpenseClaim;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
@@ -35,6 +36,8 @@ use App\Models\LostItem;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Meter;
+use App\Models\OnboardingChecklist;
+use App\Models\OnboardingTask;
 use App\Models\OvertimeClaim;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
@@ -197,6 +200,8 @@ class DatabaseSeeder extends Seeder
         $this->seedPettyCash($people);
         $this->seedWaterHygiene($people);
         $this->seedInductions($people);
+        $this->seedOnboarding($people);
+        $this->seedCalibrations($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1546,6 +1551,44 @@ class DatabaseSeeder extends Seeder
         foreach ($contractors as [$name, $company, $daysAgo, $note]) {
             $on = today()->subDays($daysAgo);
             SiteInduction::create(['contractor_name' => $name, 'company' => $company, 'inducted_on' => $on, 'expires_on' => $on->copy()->addMonths(SiteInduction::VALID_MONTHS), 'inducted_by_id' => $helena, 'note' => $note]);
+        }
+    }
+
+    /**
+     * The standard new starter list, and Sam's checklist part way through.
+     */
+    private function seedOnboarding($people): void
+    {
+        $tasks = ['Send the welcome email and first-day details', 'Create accounts and email address', 'Order a laptop and phone', 'Issue an ID badge and door access', 'Book the site induction', 'Issue PPE', 'Assign a locker', 'Walk round the site with their manager', 'Book mandatory training', 'Check in at the end of the first month'];
+        foreach ($tasks as $position => $title) {
+            OnboardingTask::create(['title' => $title, 'position' => $position]);
+        }
+
+        $helena = $people['Helena Brandt'];
+        $checklist = OnboardingChecklist::create(['user_id' => $people['Sam Okafor']->id, 'starts_on' => today()->subDays(3), 'created_by_id' => $helena->id]);
+        foreach ($tasks as $position => $title) {
+            $done = $position < 6 && $position !== 2;
+            $checklist->items()->create(['title' => $title, 'position' => $position, 'done_by_id' => $done ? $helena->id : null, 'done_at' => $done ? today()->subDays(6 - $position)->setTime(10, 0) : null]);
+        }
+    }
+
+    /**
+     * Measuring equipment that needs calibrating: a torque wrench in date, a
+     * gas detector due within the month, and a sound level meter overdue.
+     */
+    private function seedCalibrations($people): void
+    {
+        $warehouse = Building::where('name', 'Warehouse B')->value('id');
+        $items = [
+            ['FV-0301', 'Torque wrench 40–200 Nm', 'tools', 12, 150, 'TW-88213', 'Midland Calibration Ltd'],
+            ['FV-0302', 'Four-gas detector', 'safety', 6, 165, 'GD-10457', 'SafeAir Services'],
+            ['FV-0303', 'Sound level meter', 'safety', 12, 380, 'SL-2201', 'Midland Calibration Ltd'],
+        ];
+        foreach ($items as [$tag, $name, $category, $months, $daysAgo, $certificate, $by]) {
+            $equipment = Equipment::create(['asset_tag' => $tag, 'name' => $name, 'category' => $category, 'status' => 'in_use', 'building_id' => $warehouse, 'calibration_every_months' => $months]);
+            $on = today()->subDays($daysAgo);
+            EquipmentCalibration::create(['equipment_id' => $equipment->id, 'calibrated_on' => $on, 'next_due_on' => $on->copy()->addMonths($months), 'passed' => true,
+                'certificate_number' => $certificate, 'calibrated_by' => $by, 'recorded_by_id' => $people['Sam Okafor']->id]);
         }
     }
 

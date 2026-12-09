@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\EmailTemplate;
+use App\Models\EquipmentCalibration;
 use App\Models\ExpenseClaim;
 use App\Models\Material;
 use App\Models\PettyCashEntry;
@@ -35,6 +36,7 @@ class Attachables
         'expense' => 'Expense claim',
         'substance' => 'Hazardous substance',
         'petty_cash' => 'Petty cash receipt',
+        'calibration' => 'Calibration certificate',
     ];
 
     /**
@@ -51,6 +53,7 @@ class Attachables
             'expense' => ctype_digit($id) ? ExpenseClaim::find((int) $id) : null,
             'substance' => ctype_digit($id) ? Substance::find((int) $id) : null,
             'petty_cash' => ctype_digit($id) ? PettyCashEntry::where('kind', 'spend')->find((int) $id) : null,
+            'calibration' => ctype_digit($id) ? EquipmentCalibration::find((int) $id) : null,
             default => null,
         };
     }
@@ -80,6 +83,7 @@ class Attachables
             'expense' => $record->isVisibleTo($person),
             'substance' => $person->can('substances.view'),
             'petty_cash' => $person->can('petty_cash.view'),
+            'calibration' => $person->can('equipment.view'),
         };
     }
 
@@ -97,6 +101,7 @@ class Attachables
             'expense' => self::find($type, $id)->canBeCancelledBy($person),
             'substance' => $person->can('substances.edit'),
             'petty_cash' => $person->can('petty_cash.edit'),
+            'calibration' => $person->can('equipment.edit'),
             default => false,
         };
     }
@@ -125,6 +130,7 @@ class Attachables
             'material' => $person->can('materials.edit'),
             'substance' => $person->can('substances.edit'),
             'petty_cash' => $person->can('petty_cash.edit'),
+            'calibration' => $person->can('equipment.edit'),
             default => false,
         };
     }
@@ -142,6 +148,7 @@ class Attachables
             'material' => route('materials.show', (int) $id),
             'expense' => route('expenses.show', (int) $id),
             'substance' => route('substances.show', (int) $id),
+            'calibration' => ($calibration = self::find($type, $id)) ? route('equipment.show', $calibration->equipment_id).'#calibration' : route('equipment.index'),
             'petty_cash' => ($entry = self::find($type, $id)) ? route('petty-cash.show', $entry->petty_cash_tin_id).'#entry-'.$id : route('petty-cash.index'),
             default => route('dashboard'),
         };

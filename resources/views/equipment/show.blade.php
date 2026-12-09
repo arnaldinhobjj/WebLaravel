@@ -25,12 +25,90 @@
         </div>
     </div>
 
+    @if ($equipment->isCalibrationOverdue())
+        <p class="notice notice-warning">{{ $equipment->lastCalibration === null ? 'This has never been calibrated.' : ($equipment->lastCalibration->passed ? 'Calibration was due on '.$equipment->calibrationDueOn()->format('j M Y').'.' : 'This failed its last calibration.') }} Don’t use it for measurements until it has been calibrated.</p>
+    @endif
+
     @if ($equipment->warrantyEndsSoon())
         <p class="notice notice-warning">The warranty runs out on {{ $equipment->warranty_ends_on->format('j M Y') }}. Report any faults before then.</p>
     @endif
 
     <div class="ticket-layout">
         <div>
+            @if ($equipment->needsCalibration() || $calibrations->isNotEmpty())
+                <h3 class="sub-title" id="calibration">Calibration</h3>
+                <p class="muted small">
+                    @if ($equipment->calibration_every_months) Every {{ $equipment->calibration_every_months }} {{ str('month')->plural($equipment->calibration_every_months) }}. @endif
+                    @if ($due = $equipment->calibrationDueOn()) Next due {{ $due->format('j M Y') }}. @endif
+                </p>
+                @if ($calibrations->isNotEmpty())
+                    <div class="card table-scroll">
+                        <table class="access-table">
+                            <thead><tr><th>Calibrated</th><th>Result</th><th>Certificate</th><th>Next due</th></tr></thead>
+                            <tbody>
+                                @foreach ($calibrations as $calibration)
+                                    <tr>
+                                        <td class="nowrap">{{ $calibration->calibrated_on->format('j M Y') }}<br><small class="muted">{{ $calibration->calibrated_by ?? $calibration->recordedBy?->name }}</small></td>
+                                        <td><span @class(['pill', 'pill-pass' => $calibration->passed, 'pill-fail' => ! $calibration->passed])>{{ $calibration->passed ? 'Passed' : 'Failed' }}</span>@if ($calibration->note) <br><small class="muted">{{ $calibration->note }}</small>@endif</td>
+                                        <td>
+                                            {{ $calibration->certificate_number ?? '' }}
+                                            @foreach ($certificates[(string) $calibration->id] ?? [] as $file)
+                                                <br><a href="{{ route('files.preview', $file) }}" class="small">{{ $file->name }}</a>
+                                            @endforeach
+                                        </td>
+                                        <td class="nowrap">{{ $calibration->passed ? $calibration->next_due_on->format('j M Y') : '—' }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            @endif
+            @can('equipment.edit')
+                @if ($equipment->status !== 'retired')
+                    <details class="card calibration-form" @if ($errors->calibration->any()) open @endif>
+                        <summary><strong>Record a calibration</strong></summary>
+                        <form method="POST" action="{{ route('equipment.calibrations.store', $equipment) }}" enctype="multipart/form-data">
+                            @csrf
+                            <div class="field-row field-row-2">
+                                <label class="field">
+                                    <span>Calibrated on</span>
+                                    <input type="date" name="calibrated_on" required max="{{ today()->toDateString() }}" value="{{ old('calibrated_on', today()->toDateString()) }}">
+                                    @error('calibrated_on', 'calibration') <p class="field-error">{{ $message }}</p> @enderror
+                                </label>
+                                <label class="field">
+                                    <span>Calibrate every (months)</span>
+                                    <input type="number" name="every_months" min="1" max="60" required value="{{ old('every_months', $equipment->calibration_every_months ?? 12) }}">
+                                    @error('every_months', 'calibration') <p class="field-error">{{ $message }}</p> @enderror
+                                </label>
+                                <label class="field">
+                                    <span>Certificate number</span>
+                                    <input type="text" name="certificate_number" maxlength="60" value="{{ old('certificate_number') }}">
+                                </label>
+                                <label class="field">
+                                    <span>Calibrated by</span>
+                                    <input type="text" name="calibrated_by" maxlength="120" value="{{ old('calibrated_by') }}" placeholder="e.g. Midland Calibration Ltd">
+                                </label>
+                            </div>
+                            <div class="field">
+                                <span>Result</span>
+                                <label class="check"><input type="radio" name="result" value="passed" @checked(old('result', 'passed') === 'passed')> <span>Passed</span></label>
+                                <label class="check"><input type="radio" name="result" value="failed" @checked(old('result') === 'failed')> <span>Failed (marks it in repair)</span></label>
+                            </div>
+                            <label class="field">
+                                <span>Certificate <small class="muted">(PDF or photo, optional)</small></span>
+                                <input type="file" name="certificate">
+                                @error('certificate', 'calibration') <p class="field-error">{{ $message }}</p> @enderror
+                            </label>
+                            <label class="field">
+                                <span>Note <small class="muted">(optional)</small></span>
+                                <input type="text" name="note" maxlength="300" value="{{ old('note') }}">
+                            </label>
+                            <button type="submit" class="btn btn-primary">Record calibration</button>
+                        </form>
+                    </details>
+                @endif
+            @endcan
             @if ($workOrders !== null)
                 <h3 class="sub-title">Work orders</h3>
                 @if ($workOrders->isEmpty())

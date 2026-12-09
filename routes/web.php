@@ -28,6 +28,7 @@ use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailSettingsController;
 use App\Http\Controllers\EmailTemplateController;
+use App\Http\Controllers\EquipmentCalibrationController;
 use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
@@ -51,6 +52,7 @@ use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\ParkingPermitController;
 use App\Http\Controllers\PatrolController;
@@ -481,6 +483,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('/', 'destroy')->middleware('can:equipment.delete')->name('destroy');
             Route::post('/lend', 'lend')->middleware('can:equipment.lend')->name('lend');
             Route::post('/take-back', 'takeBack')->middleware('can:equipment.lend')->name('take-back');
+            Route::post('/calibrations', [EquipmentCalibrationController::class, 'store'])->middleware('can:equipment.edit')->name('calibrations.store');
         });
     });
 
@@ -744,6 +747,17 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->middleware('can:inductions.edit')->name('store');
         Route::post('/{induction}/renew', 'renew')->whereNumber('induction')->middleware('can:inductions.edit')->name('renew');
         Route::delete('/{induction}', 'destroy')->whereNumber('induction')->middleware('can:inductions.edit')->name('destroy');
+    });
+
+    // Onboarding: new starter checklists from a standard task list.
+    Route::prefix('onboarding')->name('onboarding.')->middleware('can:onboarding.view')->controller(OnboardingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:onboarding.edit')->name('store');
+        Route::post('/tasks', 'storeTask')->middleware('can:onboarding.edit')->name('tasks.store');
+        Route::delete('/tasks/{task}', 'destroyTask')->whereNumber('task')->middleware('can:onboarding.edit')->name('tasks.destroy');
+        Route::get('/{checklist}', 'show')->whereNumber('checklist')->name('show');
+        Route::post('/{checklist}/items/{item}', 'toggle')->whereNumber(['checklist', 'item'])->middleware('can:onboarding.edit')->name('toggle');
+        Route::delete('/{checklist}', 'destroy')->whereNumber('checklist')->middleware('can:onboarding.edit')->name('destroy');
     });
 
     // Suggestion box: ideas, votes and answers.
