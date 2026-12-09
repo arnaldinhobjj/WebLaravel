@@ -25,7 +25,7 @@ class ThanksTest extends TestCase
         $this->actingAs($tom)->post(route('thanks.store'), ['to_id' => $sam->id, 'value' => 'safety', 'message' => 'Spotted the loose racking.']);
         $this->post(route('thanks.store'), ['to_id' => $priya->id, 'value' => 'customers', 'message' => 'Calmed down an angry caller.']);
 
-        $this->assertSame('Priya Natarajan thanked you for Going the extra mile', $sam->notifications()->oldest()->first()->data['title']);
+        $this->assertEqualsCanonicalizing(['Priya Natarajan thanked you for Going the extra mile', 'Tom Achebe thanked you for Working safely'], $sam->notifications->pluck('data.title')->all());
         $this->actingAs($sam)->get(route('thanks.index'))->assertOk()
             ->assertSee('thanked 2 times')
             ->assertSeeInOrder(['Most thanked this month', 'Sam Okafor', '2', 'Priya Natarajan', '1']);
