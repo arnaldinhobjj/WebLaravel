@@ -43,7 +43,7 @@
         @can('pulse.results')
             <div>
                 <h3 class="sub-title">Results</h3>
-                <p class="muted small">A week shows once {{ \App\Models\PulseAnswer::MIN_TO_SHOW }} or more people have answered.</p>
+                <p class="muted small">A week’s results show once it has ended, if {{ \App\Models\PulseAnswer::MIN_TO_SHOW }} or more people answered.</p>
                 <div class="card table-scroll">
                     <table class="access-table">
                         <thead><tr><th>Week of</th><th class="num">Answers</th><th class="num">Average</th><th>Spread (1 → 5)</th></tr></thead>
@@ -66,6 +66,8 @@
                                                     <span class="pulse-spread-{{ $score }}" style="flex-grow: {{ $count }}" title="{{ $count }} × {{ $score }}"></span>
                                                 @endforeach
                                             </span>
+                                        @elseif ($row['open'])
+                                            <span class="muted small">Shows when the week ends</span>
                                         @elseif ($row['count'] > 0)
                                             <span class="muted small">Too few answers</span>
                                         @endif

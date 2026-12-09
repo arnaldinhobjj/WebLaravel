@@ -70,9 +70,11 @@ class PulseController extends Controller
 
     /**
      * The last few weeks, newest first, with how many answered, the average
-     * and the spread of scores, hidden for weeks with too few answers.
+     * and the spread of scores. Scores stay hidden for weeks with too few
+     * answers, and for the current week until it ends, so comparing the
+     * results before and after one answer can't reveal it.
      *
-     * @return Collection<int, array{start: string, label: string, count: int, shown: bool, average: ?float, spread: array<int, int>}>
+     * @return Collection<int, array{start: string, label: string, count: int, open: bool, shown: bool, average: ?float, spread: array<int, int>}>
      */
     private function weeks(CarbonImmutable $current): Collection
     {
@@ -83,12 +85,14 @@ class PulseController extends Controller
         return collect(range(0, PulseAnswer::WEEKS_SHOWN - 1))->map(function (int $ago) use ($current, $answers): array {
             $start = $current->subWeeks($ago);
             $scores = ($answers->get($start->toDateString()) ?? collect())->pluck('score');
-            $shown = $scores->count() >= PulseAnswer::MIN_TO_SHOW;
+            $open = $ago === 0;
+            $shown = ! $open && $scores->count() >= PulseAnswer::MIN_TO_SHOW;
 
             return [
                 'start' => $start->toDateString(),
                 'label' => $start->format('j M'),
                 'count' => $scores->count(),
+                'open' => $open,
                 'shown' => $shown,
                 'average' => $shown ? round((float) $scores->avg(), 1) : null,
                 'spread' => $shown ? collect(PulseAnswer::SCORES)->keys()->mapWithKeys(fn (int $score): array => [$score => $scores->filter(fn (int $given): bool => $given === $score)->count()])->all() : [],

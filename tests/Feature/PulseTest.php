@@ -39,7 +39,7 @@ class PulseTest extends TestCase
         $this->get(route('pulse.index'))->assertSee('How was your week?');
     }
 
-    public function test_results_show_only_weeks_with_enough_answers(): void
+    public function test_results_show_only_finished_weeks_with_enough_answers(): void
     {
         $this->travelTo('2026-12-09 10:00:00');
         foreach ([[5, 'Great team'], [3, null], [1, 'Too much overtime']] as [$score, $comment]) {
@@ -50,7 +50,15 @@ class PulseTest extends TestCase
         }
 
         $hr = User::factory()->withPermissions('pulse.view', 'pulse.results')->create();
+
+        // The current week shows only how many answered, so one new answer can't be picked out.
         $this->actingAs($hr)->get(route('pulse.index'))->assertOk()
+            ->assertSeeInOrder(['Results', '7 Dec', '3', 'Shows when the week ends'])
+            ->assertDontSee('3.0')->assertDontSee('Great team')->assertDontSee('Comments, week of 7 Dec');
+        $this->get(route('pulse.index', ['week' => '2026-12-07']))->assertOk()->assertDontSee('Great team');
+
+        $this->travelTo('2026-12-14 09:00:00');
+        $this->get(route('pulse.index'))->assertOk()
             ->assertSeeInOrder(['Results', '7 Dec', '3', '3.0', '30 Nov', '2', 'Too few answers'])
             ->assertSeeInOrder(['Comments, week of 7 Dec', 'Too much overtime', 'Great team'])
             ->assertDontSee('Quiet week secret');
