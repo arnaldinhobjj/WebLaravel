@@ -27,6 +27,7 @@ use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DeskController;
 use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\DockController;
+use App\Http\Controllers\DseController;
 use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailSettingsController;
 use App\Http\Controllers\EmailTemplateController;
@@ -102,6 +103,7 @@ use App\Http\Controllers\VisitorController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WasteController;
 use App\Http\Controllers\WaterHygieneController;
+use App\Http\Controllers\WhereaboutsController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\WorkPermitController;
 use App\Http\Middleware\EnsureCurrentUser;
@@ -948,6 +950,20 @@ Route::middleware('auth')->group(function () {
         Route::get('/totals/export', 'exportTotals')->middleware('can:overtime.approve')->name('totals.export');
         Route::post('/{claim}/cancel', 'cancel')->whereNumber('claim')->name('cancel');
         Route::post('/{claim}/decide', 'decide')->whereNumber('claim')->middleware('can:overtime.approve')->name('decide');
+    });
+
+    // DSE: workstation self-assessments and their review.
+    Route::prefix('dse')->name('dse.')->middleware('can:dse.view')->controller(DseController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:dse.create')->name('store');
+        Route::post('/{assessment}/review', 'review')->whereNumber('assessment')->middleware('can:dse.edit')->name('review');
+    });
+
+    // In/out board: where everyone is today.
+    Route::prefix('in-out')->name('whereabouts.')->middleware('can:whereabouts.view')->controller(WhereaboutsController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::put('/', 'update')->name('update');
+        Route::delete('/', 'clear')->name('clear');
     });
 
     // Toolbox talks: short safety talks and who heard them.

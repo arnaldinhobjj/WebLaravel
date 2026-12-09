@@ -17,6 +17,7 @@ use App\Models\Dashboard;
 use App\Models\Department;
 use App\Models\Desk;
 use App\Models\DeskBooking;
+use App\Models\DseAssessment;
 use App\Models\EmergencyContact;
 use App\Models\Equipment;
 use App\Models\EquipmentCalibration;
@@ -85,6 +86,7 @@ use App\Models\Visitor;
 use App\Models\Warehouse;
 use App\Models\WasteCollection;
 use App\Models\WaterOutlet;
+use App\Models\Whereabouts;
 use App\Models\WorkOrder;
 use App\Models\WorkPermit;
 use App\Services\Workflows\Workflow;
@@ -228,6 +230,8 @@ class DatabaseSeeder extends Seeder
         $this->seedToolboxTalks($people);
         $this->seedDocks($people);
         $this->seedPat($people);
+        $this->seedDseAssessments($people);
+        $this->seedWhereabouts($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1870,6 +1874,47 @@ class DatabaseSeeder extends Seeder
             foreach ($tests as [$daysAgo, $passed, $note]) {
                 $appliance->tests()->create(['tested_on' => today()->subDays($daysAgo), 'passed' => $passed, 'tested_by' => 'Sparks Electrical Ltd', 'note' => $note, 'user_id' => $people['Alex Morgan']->id]);
             }
+        }
+    }
+
+    /**
+     * DSE assessments for the office staff: one awaiting review, one reviewed,
+     * one out of date.
+     */
+    private function seedDseAssessments($people): void
+    {
+        // [who, days ago, issues, comments, review note, reviewed by]
+        $assessments = [
+            ['Priya Natarajan', 4, ['chair', 'feet'], 'The chair height lever is broken and my feet don’t reach the floor.', null, null],
+            ['Helena Brandt', 60, ['glare'], 'Sun on the screen in the afternoons.', 'Blinds fitted in the planning office.', 'Alex Morgan'],
+            ['Alex Morgan', 120, [], null, null, null],
+            ['Sam Okafor', 400, [], null, null, null],
+        ];
+        foreach ($assessments as [$who, $daysAgo, $issues, $comments, $reviewNote, $reviewedBy]) {
+            DseAssessment::create([
+                'user_id' => $people[$who]->id, 'completed_on' => today()->subDays($daysAgo), 'issues' => $issues, 'issue_count' => count($issues), 'comments' => $comments,
+                'review_note' => $reviewNote, 'reviewed_by_id' => $reviewedBy ? $people[$reviewedBy]->id : null, 'reviewed_at' => $reviewedBy ? now()->subDays($daysAgo - 3) : null,
+            ]);
+        }
+    }
+
+    /**
+     * Today's in/out board and a couple of entries for later in the week.
+     */
+    private function seedWhereabouts($people): void
+    {
+        // [who, days from today, status, note]
+        $entries = [
+            ['Alex Morgan', 0, 'office', null],
+            ['Priya Natarajan', 0, 'home', 'On Teams all day'],
+            ['Tom Achebe', 0, 'site', 'Warehouse B until 2pm'],
+            ['Derek Lamar', 0, 'office', 'Gatehouse'],
+            ['Sam Okafor', 0, 'out', 'Dentist, back at 11'],
+            ['Priya Natarajan', 1, 'office', null],
+            ['Alex Morgan', 2, 'home', null],
+        ];
+        foreach ($entries as [$who, $inDays, $status, $note]) {
+            Whereabouts::create(['user_id' => $people[$who]->id, 'on_date' => today()->addDays($inDays), 'status' => $status, 'note' => $note]);
         }
     }
 
