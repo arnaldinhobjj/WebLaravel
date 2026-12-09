@@ -99,7 +99,8 @@ class LockerController extends Controller
 
         abort_if($locker->user_id !== null, 422, 'Release the locker before marking it out of order.');
         $data = $request->validate(['note' => ['required', 'string', 'max:200']], ['note.required' => 'Say what is wrong with it.']);
-        $locker->update(['out_of_order' => true, 'note' => $data['note']]);
+        $broken = Locker::whereKey($locker->id)->whereNull('user_id')->update(['out_of_order' => true, 'note' => $data['note'], 'updated_at' => now()]);
+        abort_if($broken === 0, 422, 'Release the locker before marking it out of order.');
 
         return back()->with('status', "Marked locker {$locker->label()} out of order.");
     }
