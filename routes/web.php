@@ -26,6 +26,7 @@ use App\Http\Controllers\DefaultDashboardController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DeskController;
 use App\Http\Controllers\DirectoryController;
+use App\Http\Controllers\DockController;
 use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailSettingsController;
 use App\Http\Controllers\EmailTemplateController;
@@ -61,6 +62,7 @@ use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OnCallController;
 use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\ParkingPermitController;
+use App\Http\Controllers\PatController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\PestControlController;
@@ -603,6 +605,17 @@ Route::middleware('auth')->group(function () {
         Route::get('/assets/export', 'export')->name('assets.export');
     });
 
+    // Docks: hauliers' slots on the loading docks.
+    Route::prefix('docks')->name('docks.')->middleware('can:docks.view')->controller(DockController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/bookings', 'book')->middleware('can:docks.create')->name('book');
+        Route::post('/bookings/{booking}/arrive', 'arrive')->whereNumber('booking')->middleware('can:docks.edit')->name('arrive');
+        Route::post('/bookings/{booking}/depart', 'depart')->whereNumber('booking')->middleware('can:docks.edit')->name('depart');
+        Route::delete('/bookings/{booking}', 'cancel')->whereNumber('booking')->middleware('can:docks.create')->name('cancel');
+        Route::post('/', 'store')->middleware('can:docks.edit')->name('store');
+        Route::post('/{dock}/toggle', 'toggle')->whereNumber('dock')->middleware('can:docks.edit')->name('toggle');
+    });
+
     // Supplies: stationery and consumables people ask stores for.
     Route::prefix('supplies')->name('supplies.')->middleware('can:supplies.view')->controller(SupplyRequestController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -770,6 +783,18 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'storeArea')->middleware('can:cleaning.edit')->name('areas.store');
         Route::post('/{area}/cleaned', 'log')->whereNumber('area')->middleware('can:cleaning.log')->name('log');
         Route::delete('/{area}', 'destroyArea')->whereNumber('area')->middleware('can:cleaning.edit')->name('areas.destroy');
+    });
+
+    // PAT testing: portable appliances and their electrical safety tests.
+    Route::prefix('pat')->name('pat.')->middleware('can:pat.view')->controller(PatController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:pat.edit')->name('store');
+        Route::prefix('/{appliance}')->whereNumber('appliance')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:pat.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:pat.edit')->name('retire');
+            Route::post('/tests', 'storeTest')->middleware('can:pat.test')->name('tests.store');
+        });
     });
 
     // Pest control: sightings and contractor visits.

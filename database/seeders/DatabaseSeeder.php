@@ -34,6 +34,7 @@ use App\Models\Inspection;
 use App\Models\InspectionTemplate;
 use App\Models\Invoice;
 use App\Models\LeaveRequest;
+use App\Models\LoadingDock;
 use App\Models\Locker;
 use App\Models\LockerBank;
 use App\Models\LoneWorkSession;
@@ -48,6 +49,7 @@ use App\Models\OnCallWeek;
 use App\Models\OvertimeClaim;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
+use App\Models\PatAppliance;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
 use App\Models\PestSighting;
@@ -224,6 +226,8 @@ class DatabaseSeeder extends Seeder
         $this->seedPestControl($people);
         $this->seedMeetings($people);
         $this->seedToolboxTalks($people);
+        $this->seedDocks($people);
+        $this->seedPat($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1813,6 +1817,59 @@ class DatabaseSeeder extends Seeder
                 'location' => $where, 'notes' => $notes, 'user_id' => $people[$givenBy]->id,
             ]);
             $talk->attendees()->sync(collect($attendees)->map(fn (string $name): int => $people[$name]->id)->all());
+        }
+    }
+
+    /**
+     * Three docks at Warehouse B with today's and tomorrow's slots.
+     */
+    private function seedDocks($people): void
+    {
+        $warehouseB = Building::where('name', 'Warehouse B')->value('id');
+        $docks = collect(['Dock 1', 'Dock 2', 'Dock 3'])->mapWithKeys(fn (string $name): array => [$name => LoadingDock::create(['name' => $name, 'building_id' => $warehouseB])]);
+        $docks['Dock 3']->update(['out_of_use' => true]);
+
+        // [dock, day from today, from, to, kind, haulier, reference, booked by, arrived and left (minutes after the start)]
+        $slots = [
+            ['Dock 1', 0, '06:30', '07:30', 'delivery', 'Nordic Fixings', 'PO-0042', 'Priya Natarajan', [5, 50]],
+            ['Dock 1', 0, '10:00', '11:00', 'delivery', 'Bracken Timber', 'PO-0045', 'Priya Natarajan', null],
+            ['Dock 2', 0, '08:00', '09:30', 'collection', 'Swift Haulage', 'Job 1187', 'Sam Okafor', [-10, null]],
+            ['Dock 2', 0, '13:00', '14:00', 'delivery', 'Kestrel Packaging', null, 'Sam Okafor', null],
+            ['Dock 1', 1, '07:00', '08:00', 'delivery', 'Nordic Fixings', 'PO-0047', 'Priya Natarajan', null],
+            ['Dock 2', 1, '09:00', '11:00', 'collection', 'Swift Haulage', 'Job 1192', 'Sam Okafor', null],
+        ];
+        foreach ($slots as [$dock, $inDays, $from, $to, $kind, $haulier, $reference, $bookedBy, $times]) {
+            $startsAt = today()->addDays($inDays)->setTimeFromTimeString($from);
+            $docks[$dock]->bookings()->create([
+                'kind' => $kind, 'haulier' => $haulier, 'reference' => $reference, 'user_id' => $people[$bookedBy]->id,
+                'starts_at' => $startsAt, 'ends_at' => today()->addDays($inDays)->setTimeFromTimeString($to),
+                'arrived_at' => $times ? $startsAt->copy()->addMinutes($times[0]) : null,
+                'departed_at' => $times && $times[1] !== null ? $startsAt->copy()->addMinutes($times[1]) : null,
+            ]);
+        }
+    }
+
+    /**
+     * A PAT register: most appliances in date, one failed, a couple due.
+     */
+    private function seedPat($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [code, appliance, building, where, retest months, tests: [days ago, passed, note]]
+        $appliances = [
+            ['PAT-0001', 'Kettle', 'Building C', 'Canteen', 12, [[300, true, null]]],
+            ['PAT-0002', 'Microwave', 'Building C', 'Canteen', 12, [[300, true, null]]],
+            ['PAT-0003', 'Fan heater', 'Gatehouse', 'Gatehouse office', 12, [[375, true, null], [10, false, 'Thermal cut-out not working']]],
+            ['PAT-0004', 'Extension lead, 4 way', 'Warehouse B', 'Goods in desk', 6, [[170, true, null]]],
+            ['PAT-0005', 'Label printer', 'Warehouse B', 'Goods in desk', 24, [[200, true, null]]],
+            ['PAT-0006', 'Floor scrubber charger', 'Warehouse B', 'Charging bay', 12, [[380, true, null]]],
+            ['PAT-0007', 'Desk fan', 'Building C', 'Planning office', 12, []],
+        ];
+        foreach ($appliances as [$code, $description, $buildingName, $where, $months, $tests]) {
+            $appliance = PatAppliance::create(['asset_code' => $code, 'description' => $description, 'building_id' => $building($buildingName), 'location' => $where, 'retest_months' => $months]);
+            foreach ($tests as [$daysAgo, $passed, $note]) {
+                $appliance->tests()->create(['tested_on' => today()->subDays($daysAgo), 'passed' => $passed, 'tested_by' => 'Sparks Electrical Ltd', 'note' => $note, 'user_id' => $people['Alex Morgan']->id]);
+            }
         }
     }
 

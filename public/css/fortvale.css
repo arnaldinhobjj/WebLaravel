@@ -2461,3 +2461,16 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 /* Meetings */
 .attendee-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; max-height: 240px; overflow-y: auto; }
 .attendee-list legend { grid-column: 1 / -1; }
+
+/* Loading docks */
+.dock-day { margin-bottom: 12px; }
+.dock-day.is-off { opacity: .7; }
+.dock-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.dock-toggle { margin-left: auto; }
+.dock-slots { list-style: none; margin: 0; padding: 0; }
+.dock-slot { display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+.dock-time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.dock-slot.is-on_dock .dock-time { color: var(--accent); }
+.dock-slot.is-departed, .dock-slot.is-no_show { opacity: .65; }
+.dock-slot.is-no_show .dock-time { text-decoration: line-through; }
+@media (max-width: 640px) { .dock-slot { grid-template-columns: 1fr; gap: 4px; } }
