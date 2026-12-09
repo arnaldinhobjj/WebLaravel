@@ -70,7 +70,10 @@ class LockerController extends Controller
             throw ValidationException::withMessages(['user_id' => "They already have locker {$already->label()}. Release it first."]);
         }
 
-        $locker->update(['user_id' => $data['user_id'], 'assigned_on' => today()]);
+        $assigned = Locker::whereKey($locker->id)->whereNull('user_id')->where('out_of_order', false)
+            ->update(['user_id' => $data['user_id'], 'assigned_on' => today()->toDateString(), 'updated_at' => now()]);
+        abort_if($assigned === 0, 422, 'That locker isn’t free.');
+        $locker->refresh();
 
         return back()->with('status', "Gave locker {$locker->label()} to {$locker->holder->name}.");
     }
