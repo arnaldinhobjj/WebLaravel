@@ -2,15 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Models\Desk;
 use App\Models\Locker;
 use App\Models\LockerBank;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
+use App\Models\PestSighting;
 use App\Models\PolicyDocument;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\Substance;
 use App\Models\Suggestion;
+use App\Models\SupplyRequest;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\Vehicle;
@@ -110,5 +113,29 @@ class GlobalSearchTest extends TestCase
 
         $this->actingAs(User::factory()->withPermissions('directory.view')->create())
             ->getJson(route('find', ['q' => 'shower']))->assertExactJson(['groups' => []]);
+    }
+
+    public function test_search_finds_desks_supplies_requests_and_pest_sightings(): void
+    {
+        Tag::everyone()->update(['permissions' => []]);
+        $priya = User::factory()->withPermissions('desks.view', 'supplies.view', 'pests.view')->create(['name' => 'Priya Natarajan']);
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        $desk = Desk::create(['code' => 'C1-07', 'area' => 'By the printer']);
+        $mine = SupplyRequest::create(['user_id' => $priya->id, 'item' => 'Printer toner', 'quantity' => 2]);
+        $toms = SupplyRequest::create(['user_id' => $tom->id, 'item' => 'Printer paper', 'quantity' => 5, 'status' => 'fulfilled']);
+        $sighting = PestSighting::create(['location' => 'Printer room', 'pest' => 'rodents']);
+
+        $groups = $this->actingAs($priya)->getJson(route('find', ['q' => 'printer']))->assertOk()->json('groups');
+        $this->assertSame(['Desks', 'Supplies requests', 'Pest sightings'], array_column($groups, 'label'));
+        $this->assertSame(route('desks.index').'#desk-'.$desk->id, $groups[0]['items'][0]['url']);
+        $this->assertSame(['2 × Printer toner'], array_column($groups[1]['items'], 'title'));
+        $this->assertSame(route('supplies.index', ['tab' => 'mine']).'#supply-'.$mine->id, $groups[1]['items'][0]['url']);
+        $this->assertSame(['Rats or mice: Printer room'], array_column($groups[2]['items'], 'title'));
+        $this->assertSame(route('pests.index').'#sighting-'.$sighting->id, $groups[2]['items'][0]['url']);
+
+        $stores = User::factory()->withPermissions('supplies.view', 'supplies.edit')->create();
+        $groups = $this->actingAs($stores)->getJson(route('find', ['q' => 'printer']))->json('groups');
+        $this->assertSame(['Supplies requests'], array_column($groups, 'label'));
+        $this->assertSame([route('supplies.index', ['tab' => 'done']).'#supply-'.$toms->id, route('supplies.index', ['tab' => 'waiting']).'#supply-'.$mine->id], array_column($groups[0]['items'], 'url'));
     }
 }

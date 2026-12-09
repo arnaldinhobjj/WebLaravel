@@ -20,3 +20,6 @@ Schedule::command('files:empty-trash')->daily()->name('fortvale-empty-file-trash
 
 // Contract notice dates and warranties that are coming up go in the bell.
 Schedule::command('reminders:send')->dailyAt('07:00')->name('fortvale-due-date-reminders')->withoutOverlapping();
+
+// Lone workers who miss a check-in can't wait for the morning run.
+Schedule::command('reminders:send --lone-working')->everyFiveMinutes()->name('fortvale-lone-working-reminders')->withoutOverlapping();

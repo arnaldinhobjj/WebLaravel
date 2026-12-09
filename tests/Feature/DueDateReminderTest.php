@@ -11,12 +11,17 @@ use App\Models\EquipmentCalibration;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireExtinguisher;
+use App\Models\LoneWorkSession;
+use App\Models\OnCallWeek;
 use App\Models\Parcel;
+use App\Models\PestSighting;
+use App\Models\PestVisit;
 use App\Models\PpeIssue;
 use App\Models\SiteInduction;
 use App\Models\Substance;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
+use App\Models\SupplyRequest;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
 use App\Models\User;
@@ -189,5 +194,46 @@ class DueDateReminderTest extends TestCase
         $this->assertCount(1, $safetyLead->notifications);
         $this->assertSame('TW-01 Torque wrench is due calibrating 8 Jan 2027', $engineer->notifications->sole()->data['title']);
         $this->assertSame('Last calibrated by Midland Calibration.', $engineer->notifications->sole()->data['detail']);
+    }
+
+    public function test_lone_working_on_call_supplies_and_pest_visits_are_reminded(): void
+    {
+        $this->travelTo('2026-12-11 07:00:00');
+        $monitor = User::factory()->withPermissions('lone_working.view', 'lone_working.monitor')->create();
+        $helena = User::factory()->withPermissions('lone_working.view', 'lone_working.monitor')->create(['name' => 'Helena Brandt']);
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        $stores = User::factory()->withPermissions('supplies.view', 'supplies.edit')->create();
+        $facilities = User::factory()->withPermissions('pests.view', 'pests.edit')->create();
+
+        $session = LoneWorkSession::create([
+            'user_id' => $helena->id, 'location' => 'Plant room', 'activity' => 'Boiler service', 'phone' => '07700 900123', 'check_every_minutes' => 30,
+            'started_at' => '2026-12-11 06:00:00', 'expected_end_at' => '2026-12-11 10:00:00', 'last_check_in_at' => '2026-12-11 06:00:00',
+        ]);
+        OnCallWeek::create(['week_starting' => '2026-12-14', 'user_id' => $tom->id]);
+        OnCallWeek::create(['week_starting' => '2026-12-21', 'user_id' => $tom->id]);
+        $paper = SupplyRequest::create(['user_id' => $tom->id, 'item' => 'A4 paper', 'quantity' => 5]);
+        $paper->forceFill(['created_at' => '2026-12-08 09:00:00'])->save();
+        SupplyRequest::create(['user_id' => $tom->id, 'item' => 'Biros', 'quantity' => 10]);
+        PestVisit::create(['visited_on' => '2026-11-20', 'contractor' => 'Northgate', 'next_visit_on' => '2026-12-18']);
+        PestSighting::create(['location' => 'Bin store', 'pest' => 'rodents']);
+
+        // The missed check-in (to the other monitor, not Helena), Tom's week, the paper and the visit.
+        $this->artisan('reminders:send')->expectsOutput('Sent 4 reminders.')->assertSuccessful();
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+
+        $this->assertSame('Helena Brandt has missed a check-in', $monitor->notifications->sole()->data['title']);
+        $this->assertSame('Working alone at Plant room, due 06:30. Call 07700 900123.', $monitor->notifications->sole()->data['detail']);
+        $this->assertCount(0, $helena->notifications);
+        $this->assertSame('You’re on call next week, 14 Dec to 20 Dec', $tom->notifications->sole()->data['title']);
+        $this->assertSame('1 supplies request waiting more than 2 days', $stores->notifications->sole()->data['title']);
+        $this->assertSame('Pest control visit on 18 Dec', $facilities->notifications->sole()->data['title']);
+        $this->assertSame('1 open sighting to show the contractor.', $facilities->notifications->sole()->data['detail']);
+
+        // Checking in clears it; missing the next one tells the monitors again, from the frequent run.
+        $session->update(['last_check_in_at' => '2026-12-11 07:00:00']);
+        $this->artisan('reminders:send --lone-working')->expectsOutput('Sent 0 reminders.');
+        $this->travelTo('2026-12-11 07:35:00');
+        $this->artisan('reminders:send --lone-working')->expectsOutput('Sent 1 reminder.');
+        $this->assertCount(2, $monitor->fresh()->notifications);
     }
 }

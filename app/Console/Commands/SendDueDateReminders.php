@@ -8,11 +8,16 @@ use App\Models\CorrectiveAction;
 use App\Models\Equipment;
 use App\Models\FireAlarmTest;
 use App\Models\FireExtinguisher;
+use App\Models\LoneWorkSession;
+use App\Models\OnCallWeek;
 use App\Models\Parcel;
+use App\Models\PestSighting;
+use App\Models\PestVisit;
 use App\Models\PpeIssue;
 use App\Models\SiteInduction;
 use App\Models\Substance;
 use App\Models\SupplierCertificate;
+use App\Models\SupplyRequest;
 use App\Models\TrainingRecord;
 use App\Models\User;
 use App\Models\Vehicle;
@@ -26,8 +31,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
-#[Signature('reminders:send')]
-#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out and equipment calibration')]
+#[Signature('reminders:send {--lone-working : Only check for lone workers who have missed a check-in}')]
+#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out, equipment calibration, missed lone-worker check-ins, on-call weeks, supplies requests waiting and pest control visits')]
 class SendDueDateReminders extends Command
 {
     /** Days before a contract's notice-by date to remind its owner. */
@@ -63,13 +68,27 @@ class SendDueDateReminders extends Command
     /** Days before equipment is due calibrating to remind equipment editors. */
     public const CALIBRATION_MILESTONES = [30, 7, 0];
 
+    /** Days before an on-call week to remind the person. */
+    public const ON_CALL_MILESTONES = [3, 0];
+
+    /** Days before the next pest control visit to remind facilities. */
+    public const PEST_VISIT_MILESTONES = [7, 0];
+
     public function handle(): int
     {
+        if ($this->option('lone-working')) {
+            $sent = $this->remindAboutLoneWorkers();
+            $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
+
+            return self::SUCCESS;
+        }
+
         $sent = $this->remindContractOwners() + $this->remindAboutWarranties() + $this->remindAboutTraining()
             + $this->remindActionOwners() + $this->remindAboutSupplierCertificates() + $this->remindAboutVehicles()
             + $this->remindAboutFireAlarmTest() + $this->remindAboutPpe() + $this->remindAboutSubstanceReviews()
             + $this->remindAboutWaitingPost() + $this->remindAboutExtinguishers() + $this->remindAboutCleaning()
-            + $this->remindAboutWaterChecks() + $this->remindAboutInductions() + $this->remindAboutCalibration();
+            + $this->remindAboutWaterChecks() + $this->remindAboutInductions() + $this->remindAboutCalibration()
+            + $this->remindAboutLoneWorkers() + $this->remindAboutOnCall() + $this->remindAboutWaitingSupplies() + $this->remindAboutPestVisit();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -488,6 +507,99 @@ class SendDueDateReminders extends Command
         }
 
         return $sent;
+    }
+
+    /**
+     * Lone workers who have missed a check-in or their finish time: the
+     * monitors are told once for each missed check-in. Runs every few minutes
+     * with --lone-working as well as with the daily reminders.
+     */
+    private function remindAboutLoneWorkers(): int
+    {
+        $monitors = null;
+        $sent = 0;
+        foreach (LoneWorkSession::active()->with('user')->get() as $session) {
+            if (! $session->isOverdue()) {
+                continue;
+            }
+
+            $monitors ??= $this->peopleWhoCan('lone_working.monitor');
+            $due = $session->nextCheckInDue();
+            $what = $due->equalTo($session->expected_end_at) ? 'should have finished' : 'has missed a check-in';
+            $sent += $this->sendOnce(
+                "lone-work-overdue:{$session->id}:{$due->timestamp}",
+                $monitors->reject(fn (User $monitor): bool => $monitor->id === $session->user_id)->values(),
+                new DueDateReminder("{$session->user->name} {$what}", "Working alone at {$session->location}, due {$due->format('H:i')}. Call {$session->phone}.", route('lone-working.index', [], false)),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Whoever is on call is reminded a few days before their week and on the
+     * Monday it starts.
+     */
+    private function remindAboutOnCall(): int
+    {
+        $sent = 0;
+        $weeks = OnCallWeek::with('user')->whereDate('week_starting', '>=', today())->whereDate('week_starting', '<=', today()->addDays(max(self::ON_CALL_MILESTONES)))->get();
+        foreach ($weeks as $week) {
+            $milestone = $this->milestone($week->week_starting, self::ON_CALL_MILESTONES);
+            if ($milestone === null || $week->user === null) {
+                continue;
+            }
+
+            $range = $week->week_starting->format('j M').' to '.$week->week_starting->copy()->addDays(6)->format('j M');
+            $sent += $this->sendOnce(
+                "on-call:{$week->id}:{$week->user_id}:{$milestone}",
+                collect([$week->user]),
+                new DueDateReminder($milestone === 0 ? "You’re on call from today, {$range}" : "You’re on call next week, {$range}", 'Keep your phone charged and with you.', route('on-call.index', [], false)),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Stores are told about supplies requests that have waited too long; a
+     * new reminder only goes out when the list of waiting requests changes.
+     */
+    private function remindAboutWaitingSupplies(): int
+    {
+        $waiting = SupplyRequest::waiting()->where('created_at', '<', now()->subDays(SupplyRequest::WAITING_DAYS))->oldest()->get();
+        if ($waiting->isEmpty()) {
+            return 0;
+        }
+
+        $count = $waiting->count();
+        $oldest = $waiting->first();
+
+        return $this->sendOnce(
+            'supplies-waiting:'.$waiting->pluck('id')->sort()->implode(','),
+            $this->peopleWhoCan('supplies.edit'),
+            new DueDateReminder("{$count} supplies ".str('request')->plural($count).' waiting more than '.SupplyRequest::WAITING_DAYS.' days', "The oldest is {$oldest->quantity} × {$oldest->item}, asked {$oldest->created_at->format('j M')}.", route('supplies.index', ['tab' => 'waiting'], false)),
+        );
+    }
+
+    /**
+     * The next pest control visit, booked at the last one.
+     */
+    private function remindAboutPestVisit(): int
+    {
+        $next = PestVisit::nextDueOn();
+        $milestone = $next === null ? null : $this->milestone($next, self::PEST_VISIT_MILESTONES);
+        if ($milestone === null) {
+            return 0;
+        }
+
+        $open = PestSighting::open()->count();
+
+        return $this->sendOnce(
+            "pest-visit:{$next->toDateString()}:{$milestone}",
+            $this->peopleWhoCan('pests.edit'),
+            new DueDateReminder('Pest control visit '.($milestone === 0 ? 'today' : 'on '.$next->format('j M')), $open ? "{$open} open ".str('sighting')->plural($open).' to show the contractor.' : 'No open sightings.', route('pests.index', [], false)),
+        );
     }
 
     /**

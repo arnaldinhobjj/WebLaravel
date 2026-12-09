@@ -2,14 +2,17 @@
 
 namespace App\Services;
 
+use App\Models\Desk;
 use App\Models\Locker;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
+use App\Models\PestSighting;
 use App\Models\PolicyDocument;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\Substance;
 use App\Models\Suggestion;
+use App\Models\SupplyRequest;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WaterOutlet;
@@ -177,6 +180,44 @@ class GlobalSearch
                     'title' => $suggestion->title,
                     'detail' => $suggestion->statusLabel(),
                     'url' => route('suggestions.index', array_filter(['tab' => in_array($suggestion->status, Suggestion::TABS['open'], true) ? null : 'closed'])).'#suggestion-'.$suggestion->id,
+                ])];
+        }
+
+        if ($me->hasPermission('desks.view')) {
+            $groups[] = ['Desks', route('desks.index'), Desk::query()
+                ->where(fn (Builder $query) => $lower($lower($lower($query, 'code'), 'area'), 'features'))
+                ->with('building')->orderBy('code')->limit($perGroup)->get()
+                ->map(fn (Desk $desk): array => [
+                    'title' => "Desk {$desk->code}",
+                    'detail' => $desk->out_of_use ? 'Out of use' : collect([$desk->building?->name, $desk->area])->filter()->implode(' · '),
+                    'url' => route('desks.index').'#desk-'.$desk->id,
+                ])];
+        }
+
+        if ($me->hasPermission('supplies.view')) {
+            // Stores search every request; everyone else only their own.
+            $handlesSupplies = $me->hasPermission('supplies.edit');
+            $groups[] = ['Supplies requests', route('supplies.index'), SupplyRequest::query()
+                ->where(fn (Builder $query) => $lower($query, 'item'))
+                ->when(! $handlesSupplies, fn (Builder $query) => $query->whereBelongsTo($me))
+                ->with('user')->latest()->latest('id')->limit($perGroup)->get()
+                ->map(fn (SupplyRequest $supply): array => [
+                    'title' => "{$supply->quantity} × {$supply->item}",
+                    'detail' => $supply->statusLabel().' · '.$supply->user->name,
+                    'url' => route('supplies.index', ['tab' => ! $handlesSupplies ? 'mine' : match ($supply->status) {
+                        'waiting' => 'waiting', 'cancelled' => 'mine', default => 'done',
+                    }]).'#supply-'.$supply->id,
+                ])];
+        }
+
+        if ($me->hasPermission('pests.view')) {
+            $groups[] = ['Pest sightings', route('pests.index'), PestSighting::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'location'), 'note'))
+                ->with('building')->orderByRaw('resolved_at is not null')->latest()->limit($perGroup)->get()
+                ->map(fn (PestSighting $sighting): array => [
+                    'title' => "{$sighting->pestLabel()}: {$sighting->place()}",
+                    'detail' => $sighting->resolved_at ? 'Closed '.$sighting->resolved_at->format('j M Y') : 'Open since '.$sighting->created_at->format('j M'),
+                    'url' => route('pests.index').($sighting->resolved_at ? '' : '#sighting-'.$sighting->id),
                 ])];
         }
 
