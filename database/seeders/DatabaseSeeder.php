@@ -32,12 +32,14 @@ use App\Models\Invoice;
 use App\Models\LeaveRequest;
 use App\Models\Locker;
 use App\Models\LockerBank;
+use App\Models\LoneWorkSession;
 use App\Models\LostItem;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Meter;
 use App\Models\OnboardingChecklist;
 use App\Models\OnboardingTask;
+use App\Models\OnCallWeek;
 use App\Models\OvertimeClaim;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
@@ -202,6 +204,8 @@ class DatabaseSeeder extends Seeder
         $this->seedInductions($people);
         $this->seedOnboarding($people);
         $this->seedCalibrations($people);
+        $this->seedLoneWorking($people);
+        $this->seedOnCall($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1589,6 +1593,31 @@ class DatabaseSeeder extends Seeder
             $on = today()->subDays($daysAgo);
             EquipmentCalibration::create(['equipment_id' => $equipment->id, 'calibrated_on' => $on, 'next_due_on' => $on->copy()->addMonths($months), 'passed' => true,
                 'certificate_number' => $certificate, 'calibrated_by' => $by, 'recorded_by_id' => $people['Sam Okafor']->id]);
+        }
+    }
+
+    /**
+     * Tom working alone in the gatehouse tonight, overdue a check-in, and an
+     * earlier session that finished normally.
+     */
+    private function seedLoneWorking($people): void
+    {
+        LoneWorkSession::create(['user_id' => $people['Tom Achebe']->id, 'location' => 'Gatehouse', 'activity' => 'Night security cover', 'phone' => '07700 900412', 'check_every_minutes' => 60,
+            'started_at' => now()->subHours(3), 'expected_end_at' => now()->addHours(5), 'last_check_in_at' => now()->subMinutes(75)]);
+        LoneWorkSession::create(['user_id' => $people['Sam Okafor']->id, 'location' => 'Plant room, Building C', 'activity' => 'Filter change on AHU 2', 'check_every_minutes' => 30,
+            'started_at' => now()->subDay()->setTime(17, 0), 'expected_end_at' => now()->subDay()->setTime(19, 0), 'last_check_in_at' => now()->subDay()->setTime(18, 30),
+            'ended_at' => now()->subDay()->setTime(18, 52), 'ended_by_id' => $people['Sam Okafor']->id]);
+    }
+
+    /**
+     * The on-call rota: last week, this week and the next few, with one gap.
+     */
+    private function seedOnCall($people): void
+    {
+        $monday = OnCallWeek::mondayOf(today());
+        $rota = [-1 => ['Sam Okafor', '07700 900123'], 0 => ['Tom Achebe', '07700 900412'], 1 => ['Alex Morgan', '07700 900301'], 2 => ['Sam Okafor', '07700 900123'], 4 => ['Derek Lamar', '07700 900556']];
+        foreach ($rota as $offset => [$name, $phone]) {
+            OnCallWeek::create(['week_starting' => $monday->copy()->addWeeks($offset), 'user_id' => $people[$name]->id, 'phone' => $phone]);
         }
     }
 

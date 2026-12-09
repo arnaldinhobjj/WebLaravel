@@ -46,6 +46,7 @@ use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LockerController;
 use App\Http\Controllers\LoginController;
+use App\Http\Controllers\LoneWorkingController;
 use App\Http\Controllers\LostItemController;
 use App\Http\Controllers\MailroomController;
 use App\Http\Controllers\MaintenanceController;
@@ -53,6 +54,7 @@ use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OnboardingController;
+use App\Http\Controllers\OnCallController;
 use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\ParkingPermitController;
 use App\Http\Controllers\PatrolController;
@@ -739,6 +741,20 @@ Route::middleware('auth')->group(function () {
         Route::post('/{outlet}/flush', 'flush')->whereNumber('outlet')->middleware('can:water.log')->name('flush');
         Route::post('/{outlet}/temperature', 'temperature')->whereNumber('outlet')->middleware('can:water.log')->name('temperature');
         Route::delete('/{outlet}', 'destroyOutlet')->whereNumber('outlet')->middleware('can:water.edit')->name('outlets.destroy');
+    });
+
+    // On call: who to ring out of hours, week by week.
+    Route::prefix('on-call')->name('on-call.')->middleware('can:on_call.view')->controller(OnCallController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'assign')->middleware('can:on_call.edit')->name('assign');
+    });
+
+    // Lone working: check-ins for people working on their own.
+    Route::prefix('lone-working')->name('lone-working.')->middleware('can:lone_working.view')->controller(LoneWorkingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'start')->middleware('can:lone_working.create')->name('start');
+        Route::post('/{session}/check-in', 'checkIn')->whereNumber('session')->name('check-in');
+        Route::post('/{session}/finish', 'finish')->whereNumber('session')->name('finish');
     });
 
     // Site inductions for staff and contractors.
