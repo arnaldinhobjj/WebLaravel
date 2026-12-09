@@ -91,7 +91,10 @@ class ExpenseController extends Controller
     public function cancel(ExpenseClaim $claim): RedirectResponse
     {
         abort_unless($claim->canBeCancelledBy(CurrentUser::get()), 403);
-        $claim->update(['status' => 'cancelled']);
+        $cancelled = ExpenseClaim::whereKey($claim->id)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]);
+        if ($cancelled === 0) {
+            return back()->withErrors(['status' => 'This claim has already been decided, so it can’t be cancelled.']);
+        }
 
         return back()->with('status', "Cancelled your claim for {$claim->amount()}.");
     }
