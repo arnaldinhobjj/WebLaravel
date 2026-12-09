@@ -9,6 +9,7 @@ use App\Enums\WidgetScope;
 use App\Models\CorrectiveAction;
 use App\Models\DashboardWidget;
 use App\Models\KeyIssue;
+use App\Models\Parcel;
 use App\Models\PolicyDocument;
 use App\Models\RoomBooking;
 use App\Models\Shift;
@@ -253,6 +254,7 @@ class DashboardWidgets
             'bookings' => $me->can('rooms.view') ? RoomBooking::where('user_id', $me->id)->overlapping($today, $tomorrow)->with('room')->orderBy('starts_at')->get() : null,
             'actions' => CorrectiveAction::where('owner_id', $me->id)->whereNull('done_at')
                 ->where('due_on', '<', today()->addDays(8)->toDateString())->orderBy('due_on')->limit(self::LIST_LIMIT)->get(),
+            'parcels' => Parcel::where('user_id', $me->id)->waiting()->orderBy('received_at')->get(),
             'keys' => KeyIssue::where('user_id', $me->id)->whereNull('returned_at')->with('siteKey')->orderBy('due_back_on')->get(),
             'policies' => $me->can('policies.view') ? PolicyDocument::toConfirmBy($me)->orderBy('title')->get() : null,
         ];

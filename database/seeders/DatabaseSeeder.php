@@ -14,19 +14,26 @@ use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
 use App\Models\Department;
 use App\Models\Equipment;
+use App\Models\ExpenseClaim;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireDrill;
+use App\Models\FireExtinguisher;
+use App\Models\FirstAidKit;
+use App\Models\FirstAidTreatment;
 use App\Models\Incident;
 use App\Models\Inspection;
 use App\Models\InspectionTemplate;
 use App\Models\Invoice;
 use App\Models\LeaveRequest;
+use App\Models\Locker;
+use App\Models\LockerBank;
 use App\Models\LostItem;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Meter;
 use App\Models\OvertimeClaim;
+use App\Models\Parcel;
 use App\Models\ParkingPermit;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
@@ -40,6 +47,7 @@ use App\Models\Shipment;
 use App\Models\SiteKey;
 use App\Models\StockItem;
 use App\Models\Stocktake;
+use App\Models\Substance;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
 use App\Models\SupplierRating;
@@ -170,6 +178,12 @@ class DatabaseSeeder extends Seeder
         $this->seedPpe($people);
         $this->seedPolicies($people);
         $this->seedOvertime($people);
+        $this->seedExpenses($people);
+        $this->seedParcels($people);
+        $this->seedSubstances($people);
+        $this->seedFirstAid($people);
+        $this->seedLockers($people);
+        $this->seedVehicleChecks($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1062,6 +1076,18 @@ class DatabaseSeeder extends Seeder
             'notes' => 'The power house could not hear the sounder over the compressor.', 'user_id' => $people['Tom Achebe']->id]);
         FireDrill::create(['held_at' => today()->subMonths(2)->setTime(14, 15), 'evacuation_seconds' => 158, 'people_count' => 81,
             'notes' => 'Better. Visitors were slow to leave the meeting rooms.', 'user_id' => $people['Tom Achebe']->id]);
+
+        foreach ([
+            ['FE-01', 'water', 'Main entrance, by reception', 'Building C', 5],
+            ['FE-02', 'co2', 'Server room door', 'Building C', 5],
+            ['FE-03', 'wet_chemical', 'Canteen kitchen', 'Building C', 11],
+            ['FE-04', 'foam', 'Roller door, bay 1', 'Warehouse B', 13],
+            ['FE-05', 'powder', 'By the compressor', 'Power house', 2],
+            ['FE-06', 'co2', 'Gatehouse desk', 'Gatehouse', null],
+        ] as [$code, $type, $location, $buildingName, $monthsAgo]) {
+            FireExtinguisher::create(['code' => $code, 'type' => $type, 'location' => $location, 'building_id' => $building($buildingName),
+                'last_serviced_on' => $monthsAgo === null ? null : today()->subMonths($monthsAgo)->subDays(4)]);
+        }
     }
 
     /**
@@ -1218,6 +1244,158 @@ class DatabaseSeeder extends Seeder
                 'decided_by_id' => $status === 'pending' ? null : $alex->id, 'decided_at' => $status === 'pending' ? null : today()->subDays($daysAgo - 1)->setTime(9, 0),
                 'decision_note' => $status === 'rejected' ? 'Office hours work; take the time back instead.' : null,
             ]);
+        }
+    }
+
+    /**
+     * Expense claims: a month of approved ones and a few waiting. No receipt
+     * files are seeded, so the larger waiting claim shows as needing one.
+     */
+    private function seedExpenses($people): void
+    {
+        $alex = $people['Alex Morgan'];
+        // [person, days ago, category, pence, merchant, description, status]
+        $claims = [
+            ['Tom Achebe', 38, 'travel', 2340, 'Northern Rail', 'Train to the Leeds depot audit', 'approved'],
+            ['Derek Lamar', 35, 'equipment', 1899, 'Screwfix', 'Replacement crimping tool', 'approved'],
+            ['Priya Natarajan', 31, 'meals', 1450, 'Pret', 'Lunch at the supplier review', 'approved'],
+            ['Sam Okafor', 20, 'parking', 850, 'NCP Piccadilly', 'Parking for the customs office visit', 'approved'],
+            ['Derek Lamar', 8, 'training', 3200, null, 'Electrical regulations handbook', 'rejected'],
+            ['Tom Achebe', 3, 'parking', 600, 'Council car park', 'Parking at the Building C contractor meeting', 'pending'],
+            ['Sam Okafor', 2, 'accommodation', 8900, 'Premier Inn', 'Night before the early Hull shipment', 'pending'],
+        ];
+        foreach ($claims as [$person, $daysAgo, $category, $cents, $merchant, $description, $status]) {
+            ExpenseClaim::create([
+                'user_id' => $people[$person]->id, 'spent_on' => today()->subDays($daysAgo), 'category' => $category, 'amount_cents' => $cents,
+                'merchant' => $merchant, 'description' => $description, 'status' => $status,
+                'decided_by_id' => $status === 'pending' ? null : $alex->id, 'decided_at' => $status === 'pending' ? null : today()->subDays($daysAgo - 2)->setTime(10, 0),
+                'decision_note' => $status === 'rejected' ? 'Order it through a purchase order instead.' : null,
+            ]);
+        }
+    }
+
+    /**
+     * The mailroom: a few things waiting (one for days), and some collected.
+     */
+    private function seedParcels($people): void
+    {
+        $reception = $people['Priya Natarajan'];
+        // [for, size, carrier, sender, shelf, hours ago, collected hours ago, collected by]
+        $parcels = [
+            ['Alex Morgan', 'small', 'DPD', 'Screwfix', 'A1', 2, null, null],
+            ['Tom Achebe', 'large', 'DHL', 'RS Components', 'Floor', 5, null, null],
+            ['Derek Lamar', 'letter', 'Royal Mail', 'HMRC', 'Pigeonholes', 100, null, null],
+            ['Sam Okafor', 'small', 'Evri', 'Amazon', 'A3', 30, 26, null],
+            ['Alex Morgan', 'letter', 'Royal Mail', 'NatWest', null, 72, 70, 'Alex Morgan'],
+            ['Derek Lamar', 'pallet', 'Palletways', 'Toolstation Trade', 'Goods in', 50, 47, 'Tom Achebe'],
+        ];
+        foreach ($parcels as [$for, $size, $carrier, $sender, $shelf, $hoursAgo, $collectedHoursAgo, $collectedBy]) {
+            Parcel::create([
+                'user_id' => $people[$for]->id, 'size' => $size, 'carrier' => $carrier, 'sender' => $sender, 'shelf' => $shelf,
+                'received_at' => now()->subHours($hoursAgo), 'received_by_id' => $reception->id,
+                'collected_at' => $collectedHoursAgo === null ? null : now()->subHours($collectedHoursAgo),
+                'collected_by' => $collectedHoursAgo === null ? null : ($collectedBy ?? $for),
+                'handed_over_by_id' => $collectedHoursAgo === null ? null : $reception->id,
+            ]);
+        }
+    }
+
+    /**
+     * The COSHH register: a handful of substances, one overdue for review,
+     * one due soon and one no longer kept.
+     */
+    private function seedSubstances($people): void
+    {
+        $derek = $people['Derek Lamar'];
+        // [name, supplier, hazards, stored, quantity, used for, controls, first aid, months since review, archived]
+        $substances = [
+            ['Heavy-duty degreaser', 'Arrow Chemicals', ['harmful', 'environment'], 'Chemical store, Warehouse B', '4 × 5 L', 'Cleaning engine parts in the workshop', "Use in a ventilated area.\nNitrile gloves and goggles.", 'Eyes: rinse with water for 15 minutes. Skin: wash with soap and water.', 3, false],
+            ['Sodium hypochlorite (bleach)', 'Bunzl Cleaning', ['corrosive', 'environment'], 'Cleaners’ cupboard, Building C', '6 × 5 L', 'Washroom cleaning', "Never mix with acids or ammonia.\nGloves and goggles.", 'Eyes: rinse for 15 minutes and get medical help.', 11.5, false],
+            ['Acetylene', 'BOC', ['flammable', 'gas'], 'Gas cage, Power house', '2 cylinders', 'Welding and cutting', "Hot work permit needed.\nStore upright, chained, away from oxygen.", 'Burns: cool with water for 20 minutes.', 14, false],
+            ['Two-pack epoxy floor paint', 'Watco', ['harmful', 'health', 'flammable'], 'Paint store, Warehouse B', '3 kits', 'Repainting the loading bay floor', 'Ventilate; respirator with A2 filter.', 'Move to fresh air. Get medical help if breathing is difficult.', 6, false],
+            ['Hydraulic oil ISO 46', 'Morris Lubricants', ['environment'], 'Plant room', '1 × 205 L drum', 'Forklift and dock leveller top-ups', 'Drip tray; spill kit next to the drum.', 'Skin: wash with soap and water.', 2, false],
+            ['Chlorine tablets', 'Pool Supplies Ltd', ['oxidising', 'corrosive', 'toxic'], 'Plant room', null, 'Old water treatment', null, null, 20, true],
+        ];
+        foreach ($substances as [$name, $supplier, $hazards, $stored, $quantity, $usedFor, $controls, $firstAid, $monthsAgo, $archived]) {
+            Substance::create([
+                'name' => $name, 'supplier' => $supplier, 'hazards' => $hazards, 'stored_at' => $stored, 'quantity' => $quantity, 'used_for' => $usedFor,
+                'controls' => $controls, 'first_aid' => $firstAid, 'owner_id' => $derek->id,
+                'reviewed_on' => today()->subDays((int) round($monthsAgo * 30.4)),
+                'archived_at' => $archived ? now()->subMonths(4) : null,
+            ]);
+        }
+    }
+
+    /**
+     * First aid: four kits (one overdue, one short) and a few treatments.
+     */
+    private function seedFirstAid($people): void
+    {
+        $priya = $people['Priya Natarajan'];
+        // [name, where, days since last check, fully stocked, note]
+        $kits = [
+            ['Reception kit', 'Behind the reception desk, Building C', 12, true, null],
+            ['Warehouse B kit', 'Wall by the goods-in door', 20, false, 'Out of eye wash pods; ordered more'],
+            ['Workshop kit', 'Power house workshop, by the sink', 40, true, null],
+            ['Gatehouse kit', 'Gatehouse office', 5, true, 'Restocked plasters'],
+        ];
+        foreach ($kits as [$name, $where, $daysAgo, $stocked, $note]) {
+            FirstAidKit::create(['name' => $name, 'location' => $where])->checks()->create([
+                'checked_at' => now()->subDays($daysAgo)->setTime(9, 30), 'fully_stocked' => $stocked, 'note' => $note, 'user_id' => $priya->id,
+            ]);
+        }
+
+        // [person or visitor, days ago, where, injury, treatment, outcome]
+        $treatments = [
+            ['Tom Achebe', 2, 'Warehouse B, bay 4', 'Cut to left thumb on a pallet strap', 'Cleaned and dressed', 'work'],
+            ['Visitor: Jo Brennan (Arrow Chemicals)', 9, 'Car park', 'Twisted ankle stepping off the kerb', 'Ice pack and rest', 'home'],
+            ['Sam Okafor', 16, 'Plant room', 'Hydraulic oil in the eye', 'Eye wash for 15 minutes', 'hospital'],
+            ['Derek Lamar', 30, 'Workshop', 'Minor burn to the forearm', 'Cooled under water for 20 minutes, dressed', 'work'],
+        ];
+        foreach ($treatments as [$who, $daysAgo, $where, $injury, $treatment, $outcome]) {
+            $visitor = str_starts_with($who, 'Visitor: ') ? substr($who, 9) : null;
+            FirstAidTreatment::create([
+                'occurred_at' => now()->subDays($daysAgo)->setTime(11, 15), 'user_id' => $visitor === null ? $people[$who]->id : null, 'patient_name' => $visitor,
+                'location' => $where, 'injury' => $injury, 'treatment' => $treatment, 'outcome' => $outcome, 'treated_by_id' => $priya->id,
+            ]);
+        }
+    }
+
+    /**
+     * Two banks of lockers, a few held and one out of order.
+     */
+    private function seedLockers($people): void
+    {
+        $changing = LockerBank::create(['name' => 'Changing room B', 'location' => 'Warehouse B, ground floor', 'prefix' => 'B']);
+        $changing->lockers()->createMany(collect(range(1, 24))->map(fn (int $number): array => ['number' => $number])->all());
+        $office = LockerBank::create(['name' => 'Gatehouse', 'location' => 'Gatehouse, by the staff door', 'prefix' => 'G']);
+        $office->lockers()->createMany(collect(range(1, 8))->map(fn (int $number): array => ['number' => $number])->all());
+
+        foreach ([['B', 3, 'Tom Achebe', 210], ['B', 4, 'Sam Okafor', 160], ['B', 11, 'Derek Lamar', 400], ['G', 1, 'Priya Natarajan', 90]] as [$prefix, $number, $person, $daysAgo]) {
+            Locker::whereBelongsTo($prefix === 'B' ? $changing : $office, 'bank')->where('number', $number)
+                ->update(['user_id' => $people[$person]->id, 'assigned_on' => today()->subDays($daysAgo)]);
+        }
+        Locker::whereBelongsTo($changing, 'bank')->where('number', 7)->update(['out_of_order' => true, 'note' => 'Lock jammed; locksmith booked']);
+    }
+
+    /**
+     * Walkaround checks on the vehicles in use: mostly fine, one with a
+     * defect still safe to drive.
+     */
+    private function seedVehicleChecks($people): void
+    {
+        $drivers = [$people['Tom Achebe'], $people['Sam Okafor'], $people['Derek Lamar']];
+        foreach (Vehicle::where('status', 'active')->orderBy('id')->get() as $index => $vehicle) {
+            foreach ([6, 3, 1] as $daysAgo) {
+                $defect = $index === 0 && $daysAgo === 1;
+                $vehicle->checks()->create([
+                    'user_id' => ($vehicle->user_id !== null ? $vehicle->driver : $drivers[($index + $daysAgo) % 3])->id,
+                    'checked_at' => now()->subDays($daysAgo)->setTime(7, 40),
+                    'defects' => $defect ? ['wipers'] : [],
+                    'note' => $defect ? 'Screenwash empty; topped up from the store but the nearside blade is split.' : null,
+                    'safe_to_drive' => true,
+                ]);
+            }
         }
     }
 

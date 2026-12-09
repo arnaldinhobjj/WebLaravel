@@ -6,7 +6,10 @@ use App\Models\Contract;
 use App\Models\CorrectiveAction;
 use App\Models\Equipment;
 use App\Models\FireAlarmTest;
+use App\Models\FireExtinguisher;
+use App\Models\Parcel;
 use App\Models\PpeIssue;
+use App\Models\Substance;
 use App\Models\SupplierCertificate;
 use App\Models\TrainingRecord;
 use App\Models\User;
@@ -21,7 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
 #[Signature('reminders:send')]
-#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests and PPE')]
+#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected and extinguisher services')]
 class SendDueDateReminders extends Command
 {
     /** Days before a contract's notice-by date to remind its owner. */
@@ -45,11 +48,18 @@ class SendDueDateReminders extends Command
     /** Days before PPE should be replaced to remind the person and PPE managers. */
     public const PPE_MILESTONES = [14, 0];
 
+    /** Days before a substance's yearly review to remind its owner and substance editors. */
+    public const SUBSTANCE_MILESTONES = [30, 0];
+
+    /** Days before an extinguisher's yearly service to remind fire safety editors. */
+    public const EXTINGUISHER_MILESTONES = [30, 0];
+
     public function handle(): int
     {
         $sent = $this->remindContractOwners() + $this->remindAboutWarranties() + $this->remindAboutTraining()
             + $this->remindActionOwners() + $this->remindAboutSupplierCertificates() + $this->remindAboutVehicles()
-            + $this->remindAboutFireAlarmTest() + $this->remindAboutPpe();
+            + $this->remindAboutFireAlarmTest() + $this->remindAboutPpe() + $this->remindAboutSubstanceReviews()
+            + $this->remindAboutWaitingPost() + $this->remindAboutExtinguishers();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -270,6 +280,88 @@ class SendDueDateReminders extends Command
                 "ppe:{$issue->id}:{$issue->replace_by->toDateString()}:{$milestone}",
                 $managers->concat([$issue->person])->unique('id')->values(),
                 new DueDateReminder("{$issue->person->name}’s {$issue->kindLabel()} should be replaced {$when}", $issue->label(), route('ppe.person', $issue->user_id, false)),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Substances still kept whose yearly assessment review is coming up.
+     */
+    private function remindAboutSubstanceReviews(): int
+    {
+        $editors = null;
+        $sent = 0;
+        $due = Substance::with('owner')->reviewDue()->whereNotNull('reviewed_on')->get();
+
+        foreach ($due as $substance) {
+            $date = $substance->reviewDueOn();
+            $milestone = $this->milestone($date, self::SUBSTANCE_MILESTONES);
+            if ($milestone === null) {
+                continue;
+            }
+
+            $editors ??= $this->peopleWhoCan('substances.edit');
+            $owner = $substance->owner?->hasPermission('substances.view') ? [$substance->owner] : [];
+            $when = $milestone === 0 ? 'today' : $date->format('j M Y');
+            $sent += $this->sendOnce(
+                "substance-review:{$substance->id}:{$date->toDateString()}:{$milestone}",
+                $editors->concat($owner)->unique('id')->values(),
+                new DueDateReminder("The assessment for {$substance->name} is due a review {$when}", 'Check the safety data sheet is current and the controls still work.', route('substances.show', $substance, false)),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Post that has been waiting longer than it should; the person it is for
+     * is reminded once.
+     */
+    private function remindAboutWaitingPost(): int
+    {
+        $sent = 0;
+        $waiting = Parcel::with('recipient')->whereNull('collected_at')
+            ->where('received_at', '<', now()->subDays(Parcel::COLLECT_WITHIN_DAYS))->get();
+
+        foreach ($waiting as $parcel) {
+            if ($parcel->recipient === null) {
+                continue;
+            }
+
+            $sent += $this->sendOnce(
+                "parcel-waiting:{$parcel->id}",
+                collect([$parcel->recipient]),
+                new DueDateReminder('Your post is still waiting at reception', "{$parcel->label()}, in since {$parcel->received_at->format('j M')}.", route('mailroom.mine', [], false)),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Extinguishers coming up for their yearly service.
+     */
+    private function remindAboutExtinguishers(): int
+    {
+        $wardens = null;
+        $sent = 0;
+        $due = FireExtinguisher::serviceDueBy(today()->addDays(max(self::EXTINGUISHER_MILESTONES)))->whereNotNull('last_serviced_on')->get();
+
+        foreach ($due as $extinguisher) {
+            $date = $extinguisher->serviceDueOn();
+            $milestone = $this->milestone($date, self::EXTINGUISHER_MILESTONES);
+            if ($milestone === null) {
+                continue;
+            }
+
+            $wardens ??= $this->peopleWhoCan('fire_safety.edit');
+            $when = $milestone === 0 ? 'today' : $date->format('j M Y');
+            $sent += $this->sendOnce(
+                "extinguisher-service:{$extinguisher->id}:{$date->toDateString()}:{$milestone}",
+                $wardens,
+                new DueDateReminder("Extinguisher {$extinguisher->code} is due a service {$when}", "{$extinguisher->typeName()} · {$extinguisher->location}", route('fire-safety.index', [], false).'#extinguishers'),
             );
         }
 

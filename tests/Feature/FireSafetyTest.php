@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireDrill;
+use App\Models\FireExtinguisher;
 use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -62,8 +63,33 @@ class FireSafetyTest extends TestCase
         $viewer = User::factory()->withPermissions('fire_safety.view')->create();
         $this->actingAs($viewer)->get(route('fire-safety.index'))->assertOk()->assertDontSee('Record the weekly test');
         $this->post(route('fire-safety.call-points.store'), ['code' => 'CP-09', 'location' => 'Yard'])->assertForbidden();
+        $this->post(route('fire-safety.extinguishers.store'), ['code' => 'FE-09', 'type' => 'co2', 'location' => 'Yard'])->assertForbidden();
 
         Tag::everyone()->update(['permissions' => []]);
         $this->actingAs(User::factory()->create())->get(route('fire-safety.index'))->assertForbidden();
+    }
+
+    public function test_extinguisher_register_tracks_the_yearly_service(): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+        $officer = User::factory()->withPermissions('fire_safety.view', 'fire_safety.edit')->create();
+
+        $this->actingAs($officer)->post(route('fire-safety.extinguishers.store'), ['code' => 'fe-01', 'type' => 'co2', 'location' => 'Server room', 'last_serviced_on' => '2026-01-20'])
+            ->assertSessionHas('status', 'Added extinguisher FE-01.');
+        $this->post(route('fire-safety.extinguishers.store'), ['code' => 'FE-02', 'type' => 'foam', 'location' => 'Bay 1', 'last_serviced_on' => '2025-11-30'])->assertSessionHasNoErrors();
+        $this->post(route('fire-safety.extinguishers.store'), ['code' => 'FE-01', 'type' => 'halon', 'location' => 'Yard', 'last_serviced_on' => '2027-01-01'])
+            ->assertSessionHasErrorsIn('extinguisher', ['code' => 'There is already an extinguisher with that number.', 'type', 'last_serviced_on']);
+
+        $this->get(route('fire-safety.index'))->assertOk()->assertSee('1 overdue a service')->assertSee('20 Jan 2027');
+
+        $overdue = FireExtinguisher::where('code', 'FE-02')->sole();
+        $this->assertSame(['FE-02'], FireExtinguisher::serviceDueBy(today())->pluck('code')->all());
+
+        $this->post(route('fire-safety.extinguishers.serviced', $overdue))
+            ->assertSessionHas('status', 'Extinguisher FE-02 is next due a service on 7 Dec 2027.');
+        $this->get(route('fire-safety.index'))->assertSee('All 2 in date');
+
+        $this->delete(route('fire-safety.extinguishers.destroy', $overdue))->assertSessionHas('status', 'Removed extinguisher FE-02.');
+        $this->assertSame(['FE-01'], FireExtinguisher::pluck('code')->all());
     }
 }

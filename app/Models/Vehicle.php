@@ -72,6 +72,16 @@ class Vehicle extends Model
     }
 
     /**
+     * Walkaround checks, newest first.
+     *
+     * @return HasMany<VehicleCheck, $this>
+     */
+    public function checks(): HasMany
+    {
+        return $this->hasMany(VehicleCheck::class)->latest('checked_at')->latest('id');
+    }
+
+    /**
      * In use, with the MOT or service due within the window or already past.
      *
      * @param  Builder<Vehicle>  $query

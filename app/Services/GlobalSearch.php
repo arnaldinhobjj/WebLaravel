@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Locker;
+use App\Models\Parcel;
 use App\Models\ParkingPermit;
 use App\Models\PolicyDocument;
 use App\Models\SiteKey;
+use App\Models\Substance;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WorkPermit;
@@ -12,7 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The search box across registers: people, keys, parking, permits to work,
- * the fleet and policies. Each part is only searched when the person may see
+ * the fleet, policies, hazardous substances, post and lockers. Each part is only searched when the person may see
  * that register.
  */
 class GlobalSearch
@@ -99,6 +102,43 @@ class GlobalSearch
                 ->where(fn (Builder $query) => $lower($lower($lower($query, 'title'), 'summary'), 'body'))
                 ->orderBy('title')->limit($perGroup)->get()
                 ->map(fn (PolicyDocument $policy): array => ['title' => $policy->title, 'detail' => $policy->summary ?? 'Version '.$policy->version, 'url' => route('policies.show', $policy)])];
+        }
+
+        if ($me->hasPermission('substances.view')) {
+            $groups[] = ['Hazardous substances', route('substances.index', ['q' => $term]), Substance::query()
+                ->whereNull('archived_at')
+                ->where(fn (Builder $query) => $lower($lower($lower($query, 'name'), 'supplier'), 'stored_at'))
+                ->orderBy('name')->limit($perGroup)->get()
+                ->map(fn (Substance $substance): array => ['title' => $substance->name, 'detail' => collect([$substance->supplier, $substance->stored_at])->filter()->implode(' · '), 'url' => route('substances.show', $substance)])];
+        }
+
+        if ($me->hasPermission('mailroom.view')) {
+            $groups[] = ['Post', route('mailroom.index', ['q' => $term]), Parcel::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'tracking'), 'sender')
+                    ->orWhereHas('recipient', fn (Builder $person) => $person->whereRaw('lower(name) like ?', [$like])))
+                ->with('recipient')->latest('received_at')->limit($perGroup)->get()
+                ->map(fn (Parcel $parcel): array => [
+                    'title' => "{$parcel->recipient?->name}: {$parcel->label()}",
+                    'detail' => $parcel->collected_at ? 'collected '.$parcel->collected_at->format('j M Y') : 'waiting since '.$parcel->received_at->format('j M'),
+                    'url' => route('mailroom.index', ['q' => $parcel->tracking ?: $parcel->recipient?->name, 'tab' => $parcel->collected_at ? 'collected' : 'waiting']),
+                ])];
+        }
+
+        if ($me->hasPermission('lockers.view')) {
+            $label = (preg_match('/^([a-z0-9]+)-(\d+)$/i', $term, $match) || preg_match('/^([a-z]+)(\d+)$/i', $term, $match)) ? [mb_strtoupper($match[1]), (int) $match[2]] : null;
+            $groups[] = ['Lockers', route('lockers.index', ['q' => $term]), Locker::query()
+                ->where(function (Builder $query) use ($like, $label): void {
+                    $query->whereHas('holder', fn (Builder $person) => $person->whereRaw('lower(name) like ?', [$like]));
+                    if ($label !== null) {
+                        $query->orWhere(fn (Builder $exact) => $exact->where('number', $label[1])->whereHas('bank', fn (Builder $bank) => $bank->where('prefix', $label[0])));
+                    }
+                })
+                ->with(['bank', 'holder'])->orderBy('locker_bank_id')->orderBy('number')->limit($perGroup)->get()
+                ->map(fn (Locker $locker): array => [
+                    'title' => "Locker {$locker->label()}",
+                    'detail' => collect([$locker->bank->name, $locker->holder?->name ?? ($locker->out_of_order ? 'out of order' : 'free')])->implode(' · '),
+                    'url' => route('lockers.show', $locker->bank),
+                ])];
         }
 
         return collect($groups)

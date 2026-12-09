@@ -48,7 +48,8 @@ class ApprovalsAndExportsTest extends TestCase
 
         $this->actingAs($person)->get(route('reports.exports'))->assertOk()
             ->assertSee(route('tickets.export', ['status' => 'all']))->assertSee(route('stock.export'))
-            ->assertDontSee(route('invoices.export'))->assertDontSee(route('reports.compliance.export'));
+            ->assertSee(route('reports.training-gaps.export'))
+            ->assertDontSee(route('invoices.export'))->assertDontSee(route('reports.compliance.export'))->assertDontSee(route('expenses.totals.export'));
 
         Tag::everyone()->update(['permissions' => []]);
         $this->actingAs(User::factory()->create())->get(route('reports.exports'))->assertForbidden();

@@ -6,6 +6,7 @@ use App\Models\Building;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireDrill;
+use App\Models\FireExtinguisher;
 use App\Support\CurrentUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -15,7 +16,8 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
- * The fire safety log: weekly alarm tests by call point, and fire drills.
+ * The fire safety log: weekly alarm tests by call point, fire drills and
+ * the extinguisher register.
  */
 class FireSafetyController extends Controller
 {
@@ -23,6 +25,7 @@ class FireSafetyController extends Controller
     {
         $callPoints = FireCallPoint::with(['building', 'lastTest'])->orderBy('code')->get();
         $lastDrill = FireDrill::latest('held_at')->first();
+        $extinguishers = FireExtinguisher::with('building')->orderBy('code')->get();
 
         return view('fire-safety.index', [
             'callPoints' => $callPoints,
@@ -31,6 +34,8 @@ class FireSafetyController extends Controller
             'recentTests' => FireAlarmTest::with(['callPoint', 'user'])->latest('tested_at')->limit(15)->get(),
             'drills' => FireDrill::with(['building', 'user'])->latest('held_at')->limit(20)->get(),
             'nextDrillDue' => $lastDrill?->held_at->copy()->startOfDay()->addMonths(FireDrill::EVERY_MONTHS),
+            'extinguishers' => $extinguishers,
+            'extinguishersDue' => $extinguishers->filter(fn (FireExtinguisher $extinguisher): bool => $extinguisher->serviceState() === 'overdue')->count(),
             'buildings' => Building::orderBy('name')->get(['id', 'name', 'code']),
         ]);
     }
@@ -98,5 +103,40 @@ class FireSafetyController extends Controller
         $callPoint->delete();
 
         return redirect()->route('fire-safety.index')->with('status', "Removed call point {$callPoint->code} and its tests.");
+    }
+
+    public function storeExtinguisher(Request $request): RedirectResponse
+    {
+        $request->merge(['code' => mb_strtoupper(trim((string) $request->input('code')))]);
+        $data = $request->validateWithBag('extinguisher', [
+            'code' => ['required', 'string', 'max:20', Rule::unique(FireExtinguisher::class, 'code')],
+            'type' => ['required', Rule::in(array_keys(FireExtinguisher::TYPES))],
+            'location' => ['required', 'string', 'max:160'],
+            'building_id' => ['nullable', 'integer', Rule::exists(Building::class, 'id')],
+            'last_serviced_on' => ['nullable', 'date', 'before_or_equal:today'],
+        ], ['code.unique' => 'There is already an extinguisher with that number.']);
+
+        $extinguisher = FireExtinguisher::create($data);
+
+        return redirect()->route('fire-safety.index')->with('status', "Added extinguisher {$extinguisher->code}.");
+    }
+
+    /**
+     * Mark an extinguisher as serviced today, or on the day the contractor came.
+     */
+    public function serviceExtinguisher(Request $request, FireExtinguisher $extinguisher): RedirectResponse
+    {
+        $data = $request->validate(['serviced_on' => ['nullable', 'date', 'before_or_equal:today']]);
+
+        $extinguisher->update(['last_serviced_on' => $data['serviced_on'] ?? today()]);
+
+        return redirect()->route('fire-safety.index')->with('status', "Extinguisher {$extinguisher->code} is next due a service on {$extinguisher->serviceDueOn()->format('j M Y')}.");
+    }
+
+    public function destroyExtinguisher(FireExtinguisher $extinguisher): RedirectResponse
+    {
+        $extinguisher->delete();
+
+        return redirect()->route('fire-safety.index')->with('status', "Removed extinguisher {$extinguisher->code}.");
     }
 }

@@ -228,8 +228,13 @@ class FileController extends Controller
 
     public function destroy(StoredFile $file): RedirectResponse
     {
-        $this->authorizeFile($file, 'delete');
-        $file->delete();
+        DB::connection($file->getConnectionName())->transaction(function () use ($file): void {
+            if ($file->attachable_type !== null) {
+                Attachables::lockOwner($file->attachable_type, (string) $file->attachable_id);
+            }
+            $this->authorizeFile($file, 'delete');
+            $file->delete();
+        });
 
         return back()->with('status', "“{$file->name}” moved to the trash.");
     }

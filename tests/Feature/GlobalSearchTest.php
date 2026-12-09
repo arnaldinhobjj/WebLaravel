@@ -2,9 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\Locker;
+use App\Models\LockerBank;
+use App\Models\Parcel;
 use App\Models\ParkingPermit;
 use App\Models\PolicyDocument;
 use App\Models\SiteKey;
+use App\Models\Substance;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\Vehicle;
@@ -55,5 +59,29 @@ class GlobalSearchTest extends TestCase
         $groups = $this->actingAs($clerk)->getJson(route('find', ['q' => 'gate']))->assertOk()->json('groups');
         $this->assertSame(['Policies'], array_column($groups, 'label'));
         $this->assertSame(['Gate etiquette'], array_column($groups[0]['items'], 'title'));
+    }
+
+    public function test_search_finds_post_lockers_and_substances(): void
+    {
+        Tag::everyone()->update(['permissions' => []]);
+        $priya = User::factory()->create(['name' => 'Priya Shah']);
+        $bank = LockerBank::create(['name' => 'Changing room B', 'location' => 'Building C', 'prefix' => 'B']);
+        Locker::create(['locker_bank_id' => $bank->id, 'number' => 12, 'user_id' => $priya->id, 'assigned_on' => today()]);
+        Parcel::create(['user_id' => $priya->id, 'size' => 'small', 'sender' => 'Screwfix', 'tracking' => 'DPD123', 'received_at' => now()]);
+        $bleach = Substance::factory()->create(['name' => 'Thick bleach', 'archived_at' => null]);
+        Substance::factory()->create(['name' => 'Old bleach', 'archived_at' => now()]);
+
+        $reception = User::factory()->withPermissions('mailroom.view', 'lockers.view', 'substances.view')->create();
+        $groups = $this->actingAs($reception)->getJson(route('find', ['q' => 'priya']))->assertOk()->json('groups');
+        $this->assertSame(['Post', 'Lockers'], array_column($groups, 'label'));
+        $this->assertSame('Priya Shah: Small parcel from Screwfix', $groups[0]['items'][0]['title']);
+        $this->assertSame(route('mailroom.index', ['q' => 'DPD123', 'tab' => 'waiting']), $groups[0]['items'][0]['url']);
+        $this->assertSame('Changing room B · Priya Shah', $groups[1]['items'][0]['detail']);
+
+        $this->getJson(route('find', ['q' => 'b-12']))->assertJsonPath('groups.0.items.0.title', 'Locker B-12')->assertJsonPath('groups.0.items.0.url', route('lockers.show', $bank));
+        $this->getJson(route('find', ['q' => 'bleach']))->assertJsonCount(1, 'groups.0.items')->assertJsonPath('groups.0.items.0.url', route('substances.show', $bleach));
+
+        $this->actingAs(User::factory()->withPermissions('substances.view')->create())
+            ->getJson(route('find', ['q' => 'priya']))->assertExactJson(['groups' => []]);
     }
 }

@@ -1,7 +1,7 @@
 {{-- The viewer's own day: each part shows only when it applies to them. --}}
 @php
     $nothing = ($data['shifts'] ?? collect())->isEmpty() && ($data['bookings'] ?? collect())->isEmpty() && $data['actions']->isEmpty()
-        && $data['keys']->isEmpty() && ($data['policies'] ?? collect())->isEmpty();
+        && $data['keys']->isEmpty() && ($data['parcels'] ?? collect())->isEmpty() && ($data['policies'] ?? collect())->isEmpty();
 @endphp
 <p class="my-day-date muted">{{ today()->format('l j F') }}</p>
 @if ($nothing)
@@ -30,6 +30,11 @@
                 @if ($issue->due_back_on)
                     <span @class(['due-badge', 'is-overdue' => $issue->due_back_on->lt(today())])>Back {{ $issue->due_back_on->isToday() ? 'today' : $issue->due_back_on->format('j M') }}</span>
                 @endif
+            </li>
+        @endforeach
+        @foreach ($data['parcels'] ?? [] as $parcel)
+            <li class="dashboard-list-item">
+                <span class="dashboard-list-text"><x-icon name="package" :size="14" /> <a href="{{ route('mailroom.mine') }}">{{ $parcel->label() }}</a> <span class="muted">· waiting at reception</span></span>
             </li>
         @endforeach
         @foreach ($data['policies'] ?? [] as $policy)

@@ -11,6 +11,11 @@
             <p class="page-sub">{{ $vehicle->kindLabel() }} · {{ $vehicle->statusLabel() }} · {{ $vehicle->driver ? 'Driven by '.$vehicle->driver->name : 'Pool vehicle' }}</p>
         </div>
         <div class="page-head-actions">
+            @if ($vehicle->status === 'active')
+                @can('fleet.check')
+                    <a href="{{ route('fleet.checks.create', $vehicle) }}" class="btn btn-primary"><x-icon name="list-checks" :size="16" /> Walkaround check</a>
+                @endcan
+            @endif
             @can('fleet.edit')
                 <a href="{{ route('fleet.edit', $vehicle) }}" class="btn">Edit</a>
             @endcan
@@ -35,6 +40,33 @@
                                     <td class="num">{{ $previous ? '+'.number_format($reading->odometer - $previous->odometer) : '—' }}</td>
                                     <td>{{ $reading->note ?? '' }}</td>
                                     <td>{{ $reading->user?->name ?? '—' }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+            <h3 class="sub-title" id="checks">Walkaround checks</h3>
+            @if ($checks->isEmpty())
+                <p class="muted">No checks yet.</p>
+            @else
+                <div class="card table-scroll">
+                    <table class="access-table">
+                        <thead><tr><th>When</th><th>By</th><th>Result</th></tr></thead>
+                        <tbody>
+                            @foreach ($checks as $check)
+                                <tr>
+                                    <td class="nowrap">{{ $check->checked_at->format('j M Y, H:i') }}</td>
+                                    <td class="nowrap">{{ $check->user?->name ?? '—' }}</td>
+                                    <td>
+                                        @if ($check->defects === [])
+                                            <span class="pill pill-pass">All OK</span>
+                                        @else
+                                            <span class="pill pill-fail">{{ $check->safe_to_drive ? 'Defect' : 'Not safe to drive' }}</span>
+                                            {{ implode(', ', $check->defectLabels()) }}
+                                            @if ($check->note) <br><span class="muted small">{{ $check->note }}</span> @endif
+                                        @endif
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>

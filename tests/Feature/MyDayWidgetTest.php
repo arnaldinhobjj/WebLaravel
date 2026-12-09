@@ -7,6 +7,7 @@ use App\Enums\DashboardWidgetType;
 use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
 use App\Models\KeyIssue;
+use App\Models\Parcel;
 use App\Models\PolicyDocument;
 use App\Models\Room;
 use App\Models\RoomBooking;
@@ -33,6 +34,8 @@ class MyDayWidgetTest extends TestCase
         CorrectiveAction::factory()->create(['owner_id' => $me->id, 'title' => 'Fit a guard to the saw', 'due_on' => '2026-12-05']);
         CorrectiveAction::factory()->create(['owner_id' => $me->id, 'title' => 'Far off action', 'due_on' => '2027-02-01']);
         KeyIssue::create(['site_key_id' => SiteKey::factory()->create(['code' => 'K-7', 'opens' => 'Plant room'])->id, 'user_id' => $me->id, 'due_back_on' => '2026-12-07']);
+        Parcel::create(['user_id' => $me->id, 'size' => 'small', 'sender' => 'Screwfix', 'received_at' => now()]);
+        Parcel::create(['user_id' => $me->id, 'size' => 'letter', 'sender' => 'NatWest', 'received_at' => now(), 'collected_at' => now(), 'collected_by' => 'Me']);
         $policy = new PolicyDocument(['title' => 'Lone working']);
         $policy->publish('Check in every 2 hours.', null, $other);
 
@@ -40,7 +43,7 @@ class MyDayWidgetTest extends TestCase
         $dashboard->addWidget(DashboardWidgetType::MyDay);
 
         $this->actingAs($me)->get(route('dashboards.show', $dashboard))->assertOk()
-            ->assertSeeInOrder(['Monday 7 December', 'Shift 06:00–14:00', 'Gatehouse', '10:00 Weekly safety meeting', 'Fit a guard to the saw', 'Overdue', 'K-7', 'Back today', 'Lone working'])
+            ->assertSeeInOrder(['Monday 7 December', 'Shift 06:00–14:00', 'Gatehouse', '10:00 Weekly safety meeting', 'Fit a guard to the saw', 'Overdue', 'K-7', 'Back today', 'Small parcel from Screwfix', 'Lone working'])->assertDontSee('NatWest')
             ->assertDontSee('Night cover')->assertDontSee('Far off action');
 
         Tag::everyone()->update(['permissions' => ['dashboards.view']]);
