@@ -49,6 +49,8 @@ use App\Models\Parcel;
 use App\Models\ParkingPermit;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
+use App\Models\PestSighting;
+use App\Models\PestVisit;
 use App\Models\PettyCashTin;
 use App\Models\PolicyDocument;
 use App\Models\PpeIssue;
@@ -66,6 +68,7 @@ use App\Models\Suggestion;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
 use App\Models\SupplierRating;
+use App\Models\SupplyRequest;
 use App\Models\Tag;
 use App\Models\Team;
 use App\Models\Thanks;
@@ -215,6 +218,8 @@ class DatabaseSeeder extends Seeder
         $this->seedEmergencyContacts($people);
         $this->seedDesks($people);
         $this->seedFuel($people);
+        $this->seedSupplyRequests($people);
+        $this->seedPestControl($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1705,6 +1710,54 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
         }
+    }
+
+    /**
+     * A few supply requests: some waiting for stores, some already dealt with.
+     */
+    private function seedSupplyRequests($people): void
+    {
+        // [who, item, how many, note, status, handled by, response, hours ago]
+        $requests = [
+            ['Priya Natarajan', 'A4 printer paper (reams)', 5, 'For the planning office', 'waiting', null, null, 50],
+            ['Helena Brandt', 'Whiteboard markers', 2, null, 'waiting', null, null, 6],
+            ['Derek Lamar', 'Visitor lanyards', 50, 'Running low at the gatehouse', 'waiting', null, null, 2],
+            ['Tom Achebe', 'Hi-vis vest, size L', 1, null, 'fulfilled', 'Sam Okafor', null, 30],
+            ['Alex Morgan', 'Ergonomic chair', 1, null, 'declined', 'Sam Okafor', 'Ask facilities for a workstation assessment first', 75],
+        ];
+        foreach ($requests as [$who, $item, $quantity, $note, $status, $handledBy, $response, $hoursAgo]) {
+            $request = SupplyRequest::create([
+                'user_id' => $people[$who]->id, 'item' => $item, 'quantity' => $quantity, 'note' => $note, 'status' => $status,
+                'handled_by_id' => $handledBy ? $people[$handledBy]->id : null, 'handled_at' => $handledBy ? now()->subHours($hoursAgo - 4) : null, 'response' => $response,
+            ]);
+            $request->forceFill(['created_at' => now()->subHours($hoursAgo)])->save();
+        }
+    }
+
+    /**
+     * Monthly pest contractor visits and a couple of open sightings.
+     */
+    private function seedPestControl($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        foreach ([[84, 'No activity. Bait boxes checked.'], [56, 'Droppings in Warehouse B loading bay; extra bait boxes laid.'], [28, 'No further activity in the loading bay.']] as [$daysAgo, $findings]) {
+            $visit = PestVisit::create([
+                'visited_on' => today()->subDays($daysAgo), 'contractor' => 'Northgate Pest Services', 'findings' => $findings,
+                'next_visit_on' => today()->subDays($daysAgo - 28), 'user_id' => $people['Alex Morgan']->id,
+            ]);
+            if ($daysAgo === 56) {
+                PestSighting::create([
+                    'building_id' => $building('Warehouse B'), 'location' => 'Loading bay', 'pest' => 'rodents', 'note' => 'Droppings by the pallet stack',
+                    'reported_by_id' => $people['Tom Achebe']->id, 'resolved_at' => today()->subDays(56)->setTime(11, 0), 'resolved_by_id' => $people['Alex Morgan']->id,
+                    'resolution' => 'Dealt with on the visit', 'pest_visit_id' => $visit->id,
+                ])->forceFill(['created_at' => today()->subDays(58)->setTime(8, 20)])->save();
+            }
+        }
+
+        PestSighting::create(['building_id' => $building('Building C'), 'location' => 'Canteen, behind the drinks fridge', 'pest' => 'insects', 'note' => 'A few cockroaches when the lights went on', 'reported_by_id' => $people['Helena Brandt']->id])
+            ->forceFill(['created_at' => now()->subDays(2)])->save();
+        PestSighting::create(['location' => 'Gatehouse roof', 'pest' => 'birds', 'note' => 'Pigeons nesting above the barrier', 'reported_by_id' => $people['Derek Lamar']->id])
+            ->forceFill(['created_at' => now()->subHours(5)])->save();
     }
 
     /**

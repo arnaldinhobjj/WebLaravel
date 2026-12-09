@@ -62,6 +62,7 @@ use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\ParkingPermitController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
+use App\Http\Controllers\PestControlController;
 use App\Http\Controllers\PettyCashController;
 use App\Http\Controllers\PolicyController;
 use App\Http\Controllers\PpeController;
@@ -80,6 +81,7 @@ use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\SubstanceController;
 use App\Http\Controllers\SuggestionController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SupplyRequestController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\ThanksController;
@@ -599,6 +601,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/assets/export', 'export')->name('assets.export');
     });
 
+    // Supplies: stationery and consumables people ask stores for.
+    Route::prefix('supplies')->name('supplies.')->middleware('can:supplies.view')->controller(SupplyRequestController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:supplies.create')->name('store');
+        Route::post('/{supplyRequest}/handle', 'handle')->whereNumber('supplyRequest')->middleware('can:supplies.edit')->name('handle');
+        Route::post('/{supplyRequest}/cancel', 'cancel')->whereNumber('supplyRequest')->name('cancel');
+    });
+
     // Shipments: deliveries coming in and consignments going out.
     Route::prefix('shipments')->name('shipments.')->middleware('can:shipments.view')->controller(ShipmentController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -742,6 +752,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'storeArea')->middleware('can:cleaning.edit')->name('areas.store');
         Route::post('/{area}/cleaned', 'log')->whereNumber('area')->middleware('can:cleaning.log')->name('log');
         Route::delete('/{area}', 'destroyArea')->whereNumber('area')->middleware('can:cleaning.edit')->name('areas.destroy');
+    });
+
+    // Pest control: sightings and contractor visits.
+    Route::prefix('pests')->name('pests.')->middleware('can:pests.view')->controller(PestControlController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/sightings', 'storeSighting')->middleware('can:pests.create')->name('sightings.store');
+        Route::post('/sightings/{sighting}/resolve', 'resolve')->whereNumber('sighting')->middleware('can:pests.edit')->name('sightings.resolve');
+        Route::post('/visits', 'storeVisit')->middleware('can:pests.edit')->name('visits.store');
     });
 
     // Water hygiene: flushing little-used outlets and temperature checks.
