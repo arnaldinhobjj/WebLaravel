@@ -2379,3 +2379,11 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .check-items { list-style: none; margin: 0 0 12px; padding: 0; }
 .check-items > li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .check-items > li:last-child { border-bottom: 0; }
+
+/* Shift handover */
+.handover-follow-ups li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.handover-note { margin-bottom: 12px; }
+.handover-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.handover-head form { margin: 0; }
+.handover-body { white-space: pre-line; margin: 8px 0 0; }
+.handover-follow-up { margin: 8px 0 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--text); }

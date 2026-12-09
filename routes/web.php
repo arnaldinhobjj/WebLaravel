@@ -15,6 +15,7 @@ use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CalendarFeedController;
+use App\Http\Controllers\CleaningController;
 use App\Http\Controllers\ComplianceReportController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\CorrectiveActionController;
@@ -35,6 +36,7 @@ use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\FindController;
 use App\Http\Controllers\FireSafetyController;
 use App\Http\Controllers\FirstAidController;
+use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InspectionController;
@@ -249,6 +251,14 @@ Route::middleware('auth')->group(function () {
     Route::prefix('directory')->name('directory.')->middleware('can:directory.view')->group(function () {
         Route::get('/', [DirectoryController::class, 'index'])->name('index');
         Route::get('/{person:username}', [DirectoryController::class, 'show'])->name('show');
+    });
+
+    // Shift handover: notes for the next shift and open follow-ups.
+    Route::prefix('handover')->name('handover.')->middleware('can:handover.view')->controller(HandoverController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:handover.create')->name('store');
+        Route::post('/{note}/read', 'acknowledge')->whereNumber('note')->middleware('can:handover.create')->name('acknowledge');
+        Route::post('/{note}/resolve', 'resolve')->whereNumber('note')->middleware('can:handover.create')->name('resolve');
     });
 
     // Staff rota, a week at a time.
@@ -705,6 +715,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/{policy}/edit', 'edit')->whereNumber('policy')->middleware('can:policies.edit')->name('edit');
         Route::put('/{policy}', 'update')->whereNumber('policy')->middleware('can:policies.edit')->name('update');
         Route::delete('/{policy}', 'destroy')->whereNumber('policy')->middleware('can:policies.delete')->name('destroy');
+    });
+
+    // Cleaning: areas on a daily, weekly or monthly schedule, signed off when cleaned.
+    Route::prefix('cleaning')->name('cleaning.')->middleware('can:cleaning.view')->controller(CleaningController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'storeArea')->middleware('can:cleaning.edit')->name('areas.store');
+        Route::post('/{area}/cleaned', 'log')->whereNumber('area')->middleware('can:cleaning.log')->name('log');
+        Route::delete('/{area}', 'destroyArea')->whereNumber('area')->middleware('can:cleaning.edit')->name('areas.destroy');
     });
 
     // Lockers: banks of lockers and who has each one.

@@ -9,6 +9,8 @@ use App\Models\AccessCredential;
 use App\Models\Announcement;
 use App\Models\Budget;
 use App\Models\Building;
+use App\Models\CleaningArea;
+use App\Models\CleaningLog;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
@@ -21,6 +23,7 @@ use App\Models\FireDrill;
 use App\Models\FireExtinguisher;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidTreatment;
+use App\Models\HandoverNote;
 use App\Models\Incident;
 use App\Models\Inspection;
 use App\Models\InspectionTemplate;
@@ -184,6 +187,8 @@ class DatabaseSeeder extends Seeder
         $this->seedFirstAid($people);
         $this->seedLockers($people);
         $this->seedVehicleChecks($people);
+        $this->seedCleaning($people);
+        $this->seedHandover($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1396,6 +1401,54 @@ class DatabaseSeeder extends Seeder
                     'safe_to_drive' => true,
                 ]);
             }
+        }
+    }
+
+    /**
+     * Five areas on the cleaning schedule, signed off over the last week;
+     * the warehouse toilets are overdue and the server room was never done.
+     */
+    private function seedCleaning($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        $areas = collect([
+            ['Canteen', 'Building C', 'daily', 'Wipe tables, empty bins, mop the floor.', 0],
+            ['Ground floor toilets', 'Building C', 'daily', 'Restock paper and soap, clean basins.', 0],
+            ['Warehouse toilets', 'Warehouse B', 'daily', null, 3],
+            ['Reception', 'Building C', 'weekly', 'Vacuum, dust the desk and chairs.', 4],
+            ['Server room', 'Building C', 'monthly', 'Dust only; no liquids near the racks.', null],
+        ])->map(fn (array $area): array => [CleaningArea::create(['name' => $area[0], 'building_id' => $building($area[1]), 'frequency' => $area[2], 'instructions' => $area[3]]), $area[4]]);
+
+        foreach ($areas as [$area, $daysAgo]) {
+            if ($daysAgo === null) {
+                continue;
+            }
+            foreach (range($daysAgo + 2, $daysAgo) as $day) {
+                CleaningLog::create(['cleaning_area_id' => $area->id, 'cleaned_at' => today()->subDays($day)->setTime(7, 30), 'user_id' => $people['Sam Okafor']->id,
+                    'note' => $day === $daysAgo && $area->name === 'Canteen' ? 'Bins were overflowing; asked for an extra one.' : null]);
+            }
+        }
+    }
+
+    /**
+     * The last few shift handovers: one follow-up still open, one resolved,
+     * and the latest note not read yet.
+     */
+    private function seedHandover($people): void
+    {
+        $notes = [
+            ['late', 3, 21, 'Tom Achebe', "Quiet evening. Two late deliveries booked in for the morning.\nYard lights on the north side flickering.", 'North yard lights flickering', 'Sam Okafor'],
+            ['night', 2, 5, 'Derek Lamar', 'Two alarm activations from the loading bay sensor, both false. Patrols done on time.', null, null],
+            ['early', 1, 13, 'Sam Okafor', 'Busy morning in goods in. Chiller in the canteen tripped twice; reset both times.', 'Canteen chiller keeps tripping, engineer needed', null],
+            ['late', 0, 21, 'Tom Achebe', 'Everything handed back. Spare keys K-14 still out with the cleaners.', null, null],
+        ];
+        foreach ($notes as [$shift, $daysAgo, $hour, $author, $body, $followUp, $resolver]) {
+            $written = today()->subDays($daysAgo)->setTime($hour, 45);
+            HandoverNote::create([
+                'shift' => $shift, 'user_id' => $people[$author]->id, 'written_at' => $written, 'body' => $body, 'follow_up' => $followUp,
+                'acknowledged_by_id' => $daysAgo > 0 ? $people['Helena Brandt']->id : null, 'acknowledged_at' => $daysAgo > 0 ? $written->copy()->addMinutes(25) : null,
+                'resolved_by_id' => $resolver ? $people[$resolver]->id : null, 'resolved_at' => $resolver ? $written->copy()->addDay() : null,
+            ]);
         }
     }
 
