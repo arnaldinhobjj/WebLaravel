@@ -52,6 +52,7 @@ use App\Http\Controllers\InductionController;
 use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LeaveController;
+use App\Http\Controllers\LiftingEquipmentController;
 use App\Http\Controllers\LockerController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\LoneWorkingController;
@@ -74,6 +75,7 @@ use App\Http\Controllers\PettyCashController;
 use App\Http\Controllers\PolicyController;
 use App\Http\Controllers\PoolVehicleController;
 use App\Http\Controllers\PpeController;
+use App\Http\Controllers\PulseController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\ReturnToWorkController;
 use App\Http\Controllers\RiskController;
@@ -805,6 +807,18 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{area}', 'destroyArea')->whereNumber('area')->middleware('can:cleaning.edit')->name('areas.destroy');
     });
 
+    // Lifting equipment: LOLER register and thorough examinations.
+    Route::prefix('lifting')->name('lifting.')->middleware('can:lifting.view')->controller(LiftingEquipmentController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:lifting.edit')->name('store');
+        Route::prefix('/{equipment}')->whereNumber('equipment')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:lifting.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:lifting.edit')->name('retire');
+            Route::post('/examinations', 'storeExamination')->middleware('can:lifting.edit')->name('examinations.store');
+        });
+    });
+
     // Gritting: winter gritting rounds, the areas they cover and salt stock.
     Route::prefix('gritting')->name('gritting.')->middleware('can:gritting.view')->controller(GrittingController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -898,6 +912,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/{checklist}', 'show')->whereNumber('checklist')->name('show');
         Route::post('/{checklist}/items/{item}', 'toggle')->whereNumber(['checklist', 'item'])->middleware('can:onboarding.edit')->name('toggle');
         Route::delete('/{checklist}', 'destroy')->whereNumber('checklist')->middleware('can:onboarding.edit')->name('destroy');
+    });
+
+    // Pulse: the anonymous weekly how-was-your-week question.
+    Route::prefix('pulse')->name('pulse.')->middleware('can:pulse.view')->controller(PulseController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
     });
 
     // Thanks: public thank-yous between colleagues.

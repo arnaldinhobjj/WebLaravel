@@ -39,6 +39,7 @@ use App\Models\Inspection;
 use App\Models\InspectionTemplate;
 use App\Models\Invoice;
 use App\Models\LeaveRequest;
+use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
 use App\Models\Locker;
 use App\Models\LockerBank;
@@ -62,6 +63,8 @@ use App\Models\PestVisit;
 use App\Models\PettyCashTin;
 use App\Models\PolicyDocument;
 use App\Models\PpeIssue;
+use App\Models\PulseAnswer;
+use App\Models\PulseSubmission;
 use App\Models\PurchaseOrder;
 use App\Models\Risk;
 use App\Models\Room;
@@ -243,6 +246,8 @@ class DatabaseSeeder extends Seeder
         $this->seedAsbestos($people);
         $this->seedFridges($people);
         $this->seedGritting($people);
+        $this->seedPulse($people);
+        $this->seedLiftingEquipment($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2034,6 +2039,64 @@ class DatabaseSeeder extends Seeder
                 'done_at' => today()->subDays($daysAgo)->setTime($hour, 30), 'areas' => $areas ?? GrittingArea::orderBy('position')->pluck('name')->all(),
                 'salt_kg' => $kg, 'air_temp_c' => $air, 'note' => $note, 'user_id' => $people['Sam Okafor']->id,
             ]);
+        }
+    }
+
+    /**
+     * Six weeks of pulse answers, a dip three weeks ago, and this week's
+     * started by a few people (not Alex, who can still answer).
+     */
+    private function seedPulse($people): void
+    {
+        $week = PulseAnswer::currentWeek();
+        // [weeks ago, scores, comments]
+        $weeks = [
+            [5, [4, 4, 3, 5, 4, 3, 4, 2], ['Good week, the new rota helps.']],
+            [4, [4, 3, 4, 5, 4, 4, 3], []],
+            [3, [2, 3, 2, 1, 3, 2, 4, 3, 2], ['Too much overtime with two people off.', 'Heating in Building C was off all Tuesday.', 'Felt rushed all week.']],
+            [2, [3, 3, 4, 2, 3, 4, 3, 4], ['Better now the cover is sorted.']],
+            [1, [4, 5, 4, 3, 4, 5, 4, 4, 3], ['Thanks for the pizza on Friday!', 'Quiet, got lots done.']],
+            [0, [4, 3], []],
+        ];
+        foreach ($weeks as [$weeksAgo, $scores, $comments]) {
+            foreach ($scores as $i => $score) {
+                PulseAnswer::create(['week_start' => $week->subWeeks($weeksAgo), 'score' => $score, 'comment' => $comments[$i] ?? null]);
+            }
+        }
+        foreach (['Sam Okafor', 'Priya Natarajan'] as $name) {
+            PulseSubmission::create(['user_id' => $people[$name]->id, 'week_start' => $week]);
+        }
+    }
+
+    /**
+     * Lifting equipment: forklifts in date, a sling with defects to fix, a
+     * hoist overdue, a pallet lift that failed and a new sling not yet examined.
+     */
+    private function seedLiftingEquipment($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [ref, name, kind, building, where, swl kg, lifts people, months, [[days ago, result, defects, fix in days]]]
+        $items = [
+            ['LE-01', 'Counterbalance forklift FL-1', 'forklift', 'Warehouse B', 'Loading bay 1', 2500, false, 12, [[400, 'pass', null, null], [35, 'pass', null, null]]],
+            ['LE-02', 'Reach truck FL-2', 'forklift', 'Warehouse B', 'Racking aisles', 1600, false, 12, [[340, 'pass', null, null]]],
+            ['LE-03', 'Chain sling, 2 leg', 'accessory', 'Warehouse B', 'Sling rack', 2000, false, 6, [[20, 'defects', 'Hook safety latch worn on one leg', 10]]],
+            ['LE-04', 'Electric chain hoist', 'hoist', 'Building C', 'Plant room', 1000, false, 12, [[390, 'pass', null, null]]],
+            ['LE-05', 'Scissor lift', 'platform', 'Warehouse B', 'Charging bay', 230, true, 6, [[60, 'pass', null, null]]],
+            ['LE-06', 'Goods lift', 'lift', 'Building C', 'Rear stairwell', 1500, false, 12, [[15, 'fail', 'Door interlock not working; lift isolated', null]]],
+            ['LE-07', 'Round sling, 1 t', 'accessory', 'Warehouse B', 'Sling rack', 1000, false, 6, []],
+        ];
+        foreach ($items as [$reference, $name, $kind, $buildingName, $where, $swl, $liftsPeople, $months, $exams]) {
+            $item = LiftingEquipment::create([
+                'reference' => $reference, 'name' => $name, 'kind' => $kind, 'building_id' => $building($buildingName), 'location' => $where,
+                'swl_kg' => $swl, 'lifts_people' => $liftsPeople, 'exam_months' => $months,
+            ]);
+            foreach ($exams as [$daysAgo, $result, $defects, $fixIn]) {
+                $item->examinations()->create([
+                    'examined_on' => today()->subDays($daysAgo), 'examiner' => 'Allied Lifting Inspections', 'result' => $result,
+                    'defects' => $defects, 'fix_by' => $fixIn ? today()->subDays($daysAgo)->addDays($fixIn + 20) : null,
+                    'report_ref' => 'ALI-'.(4100 + $daysAgo), 'user_id' => $people['Sam Okafor']->id,
+                ]);
+            }
         }
     }
 
