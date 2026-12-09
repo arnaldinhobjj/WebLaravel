@@ -83,7 +83,7 @@
                     @else
                         <ul class="plain-list pulse-comments">
                             @foreach ($comments as $answer)
-                                <li><span class="badge">{{ $answer->score }}</span> {{ $answer->comment }}</li>
+                                <li><span class="tab-count">{{ $answer->score }}</span> {{ $answer->comment }}</li>
                             @endforeach
                         </ul>
                     @endif

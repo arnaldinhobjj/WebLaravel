@@ -2,8 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\AfterHoursRequest;
+use App\Models\AsbestosItem;
 use App\Models\Desk;
 use App\Models\DockBooking;
+use App\Models\Fridge;
+use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
 use App\Models\Locker;
 use App\Models\LockerBank;
@@ -168,5 +172,37 @@ class GlobalSearchTest extends TestCase
 
         $nobody = User::factory()->create();
         $this->actingAs($nobody)->getJson(route('find', ['q' => 'forklift']))->assertExactJson(['groups' => []]);
+    }
+
+    public function test_search_finds_asbestos_fridges_lifting_equipment_and_out_of_hours_requests(): void
+    {
+        $this->travelTo('2026-12-09 14:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $sam = User::factory()->withPermissions('asbestos.view', 'fridges.view', 'lifting.view', 'after_hours.view', 'after_hours.approve')->create(['name' => 'Sam Okafor']);
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        $board = AsbestosItem::create(['reference' => 'ACM-04', 'material' => 'Insulating board', 'location' => 'Plant room', 'reinspect_months' => 12]);
+        $fridge = Fridge::create(['name' => 'Plant room vaccine fridge', 'kind' => 'medical', 'min_c' => 2, 'max_c' => 8]);
+        $hoist = LiftingEquipment::create(['reference' => 'LE-04', 'name' => 'Plant room hoist', 'kind' => 'hoist', 'location' => 'Building C', 'swl_kg' => 1000, 'exam_months' => 12]);
+        $tonight = AfterHoursRequest::create(['user_id' => $tom->id, 'area' => 'Plant room', 'starts_at' => '2026-12-09 20:00', 'ends_at' => '2026-12-09 22:00', 'reason' => 'Chiller alarm', 'status' => 'approved']);
+        $waiting = AfterHoursRequest::create(['user_id' => $tom->id, 'starts_at' => '2026-12-12 09:00', 'ends_at' => '2026-12-12 12:00', 'reason' => 'Plant room tidy', 'status' => 'pending']);
+        AfterHoursRequest::create(['user_id' => $tom->id, 'starts_at' => '2026-12-01 20:00', 'ends_at' => '2026-12-01 22:00', 'reason' => 'Plant room past', 'status' => 'approved']);
+
+        $groups = $this->actingAs($sam)->getJson(route('find', ['q' => 'plant room']))->assertOk()->json('groups');
+        $this->assertSame(['Asbestos', 'Fridges', 'Lifting equipment', 'Out of hours'], array_column($groups, 'label'));
+        $this->assertSame(['ACM-04 · Insulating board', route('asbestos.show', $board)], [$groups[0]['items'][0]['title'], $groups[0]['items'][0]['url']]);
+        $this->assertSame(route('fridges.show', $fridge), $groups[1]['items'][0]['url']);
+        $this->assertSame(['LE-04 · Plant room hoist', '1 t · Building C'], [$groups[2]['items'][0]['title'], $groups[2]['items'][0]['detail']]);
+        $this->assertSame([
+            route('after-hours.index', ['tab' => 'tonight']).'#request-'.$tonight->id,
+            route('after-hours.index', ['tab' => 'pending']).'#request-'.$waiting->id,
+        ], array_column($groups[3]['items'], 'url'));
+        $this->assertSame('Tom Achebe · Chiller alarm', $groups[3]['items'][0]['title']);
+
+        // Requests are found by who made them too.
+        $this->assertCount(2, collect($this->getJson(route('find', ['q' => 'achebe']))->json('groups'))->firstWhere('label', 'Out of hours')['items']);
+
+        // Without the approve permission, other people's requests stay out.
+        $viewer = User::factory()->withPermissions('after_hours.view')->create();
+        $this->actingAs($viewer)->getJson(route('find', ['q' => 'plant room']))->assertExactJson(['groups' => []]);
     }
 }

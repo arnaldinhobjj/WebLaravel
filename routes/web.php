@@ -4,6 +4,7 @@ use App\Http\Controllers\AccessController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\ActionRunController;
 use App\Http\Controllers\ActivityController;
+use App\Http\Controllers\AfterHoursController;
 use App\Http\Controllers\AiController;
 use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
@@ -805,6 +806,17 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'storeArea')->middleware('can:cleaning.edit')->name('areas.store');
         Route::post('/{area}/cleaned', 'log')->whereNumber('area')->middleware('can:cleaning.log')->name('log');
         Route::delete('/{area}', 'destroyArea')->whereNumber('area')->middleware('can:cleaning.edit')->name('areas.destroy');
+    });
+
+    // Out of hours: requests to be on site outside normal hours, approved by security.
+    Route::prefix('out-of-hours')->name('after-hours.')->middleware('can:after_hours.view')->controller(AfterHoursController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:after_hours.create')->name('store');
+        Route::prefix('/{afterHours}')->whereNumber('afterHours')->group(function () {
+            Route::post('/approve', 'approve')->middleware('can:after_hours.approve')->name('approve');
+            Route::post('/decline', 'decline')->middleware('can:after_hours.approve')->name('decline');
+            Route::post('/cancel', 'cancel')->name('cancel');
+        });
     });
 
     // Lifting equipment: LOLER register and thorough examinations.

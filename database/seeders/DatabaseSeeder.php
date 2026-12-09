@@ -6,6 +6,7 @@ use App\Enums\DashboardVisibility;
 use App\Enums\DashboardWidgetType;
 use App\Enums\WidgetScope;
 use App\Models\AccessCredential;
+use App\Models\AfterHoursRequest;
 use App\Models\Announcement;
 use App\Models\AsbestosItem;
 use App\Models\Budget;
@@ -248,6 +249,7 @@ class DatabaseSeeder extends Seeder
         $this->seedGritting($people);
         $this->seedPulse($people);
         $this->seedLiftingEquipment($people);
+        $this->seedAfterHours($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2097,6 +2099,32 @@ class DatabaseSeeder extends Seeder
                     'report_ref' => 'ALI-'.(4100 + $daysAgo), 'user_id' => $people['Sam Okafor']->id,
                 ]);
             }
+        }
+    }
+
+    /**
+     * Out-of-hours requests: two approved for tonight, one waiting for
+     * security, one at the weekend, and a declined one from last week.
+     */
+    private function seedAfterHours($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        $today = today();
+        $nextSaturday = $today->copy()->next(Carbon::SATURDAY);
+        // [who, building, area, start, end, reason, status, decided by, note]
+        $requests = [
+            ['Tom Achebe', 'Building C', 'Server room', $today->copy()->setTime(19, 30), $today->copy()->setTime(23, 0), 'Core switch firmware upgrade', 'approved', 'Sam Okafor', null],
+            ['Derek Lamar', 'Warehouse B', 'Goods in', $today->copy()->addDay()->setTime(5, 0), $today->copy()->addDay()->setTime(7, 0), 'Early delivery from the port', 'approved', 'Sam Okafor', 'Gate code changed: ask at the gatehouse'],
+            ['Priya Natarajan', 'Building C', 'Finance office', $today->copy()->addDays(2)->setTime(18, 30), $today->copy()->addDays(2)->setTime(21, 0), 'Month-end close', 'pending', null, null],
+            ['Helena Brandt', 'Warehouse B', null, $nextSaturday->copy()->setTime(8, 0), $nextSaturday->copy()->setTime(13, 0), 'Stocktake prep', 'approved', 'Sam Okafor', null],
+            ['Tom Achebe', 'Building C', 'Roof plant', $today->copy()->subDays(6)->setTime(20, 0), $today->copy()->subDays(6)->setTime(22, 0), 'Look at the chiller alarm', 'declined', 'Sam Okafor', 'Not alone on the roof at night: book it with a contractor'],
+        ];
+        foreach ($requests as [$who, $buildingName, $area, $startsAt, $endsAt, $reason, $status, $decidedBy, $note]) {
+            AfterHoursRequest::create([
+                'user_id' => $people[$who]->id, 'building_id' => $building($buildingName), 'area' => $area, 'starts_at' => $startsAt, 'ends_at' => $endsAt,
+                'reason' => $reason, 'status' => $status, 'decided_by_id' => $decidedBy ? $people[$decidedBy]->id : null,
+                'decided_at' => $decidedBy ? $startsAt->copy()->subDays(1) : null, 'decision_note' => $note,
+            ]);
         }
     }
 

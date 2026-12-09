@@ -2524,3 +2524,7 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .pulse-spread-5 { background: #2e8b57; }
 .pulse-comments li { padding: 6px 0; border-bottom: 1px solid var(--border); }
 .access-table tr.is-selected td { background: var(--accent-soft); }
+
+/* Out-of-hours requests */
+.after-hours-decide { display: grid; gap: 6px; margin-top: 8px; min-width: 200px; }
+.after-hours-buttons { display: flex; gap: 6px; }
