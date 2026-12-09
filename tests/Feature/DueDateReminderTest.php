@@ -2,14 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Models\CleaningArea;
+use App\Models\CleaningLog;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
 use App\Models\Equipment;
+use App\Models\EquipmentCalibration;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireExtinguisher;
 use App\Models\Parcel;
 use App\Models\PpeIssue;
+use App\Models\SiteInduction;
 use App\Models\Substance;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
@@ -17,6 +21,8 @@ use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\WaterCheck;
+use App\Models\WaterOutlet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -148,5 +154,40 @@ class DueDateReminderTest extends TestCase
         $this->artisan('reminders:send');
         $this->assertSame('The assessment for Thick bleach is due a review today', $safetyLead->fresh()->notifications->sortByDesc('created_at')->first()->data['title']);
         $this->assertCount(2, $tom->fresh()->notifications);
+    }
+
+    public function test_cleaning_water_inductions_and_calibration_are_reminded(): void
+    {
+        $this->travelTo('2026-12-09 07:00:00');
+        $facilities = User::factory()->withPermissions('cleaning.view', 'cleaning.edit', 'water.view', 'water.log')->create();
+        $safetyLead = User::factory()->withPermissions('inductions.view', 'inductions.edit')->create();
+        $engineer = User::factory()->withPermissions('equipment.view', 'equipment.edit')->create();
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+
+        $canteen = CleaningArea::create(['name' => 'Canteen', 'frequency' => 'daily']);
+        CleaningLog::create(['cleaning_area_id' => $canteen->id, 'cleaned_at' => '2026-12-06 08:00:00']);
+        CleaningArea::create(['name' => 'Never cleaned', 'frequency' => 'weekly']);
+        $reception = CleaningArea::create(['name' => 'Reception', 'frequency' => 'weekly']);
+        CleaningLog::create(['cleaning_area_id' => $reception->id, 'cleaned_at' => '2026-12-05 08:00:00']);
+
+        $shower = WaterOutlet::create(['name' => 'Gym shower', 'supply' => 'hot', 'little_used' => true]);
+        WaterCheck::create(['water_outlet_id' => $shower->id, 'kind' => 'flush', 'checked_at' => '2026-11-30 08:00:00']);
+        WaterCheck::create(['water_outlet_id' => $shower->id, 'kind' => 'temperature', 'temperature' => 55, 'checked_at' => '2026-12-01 08:00:00']);
+
+        SiteInduction::create(['user_id' => $tom->id, 'inducted_on' => '2025-12-16', 'expires_on' => '2026-12-16']);
+        SiteInduction::create(['contractor_name' => 'Jo Price', 'company' => 'Sparks', 'inducted_on' => '2026-03-01', 'expires_on' => '2027-03-01']);
+
+        $wrench = Equipment::factory()->create(['asset_tag' => 'TW-01', 'name' => 'Torque wrench', 'status' => 'in_use', 'calibration_every_months' => 12]);
+        EquipmentCalibration::create(['equipment_id' => $wrench->id, 'calibrated_on' => '2026-01-08', 'next_due_on' => '2027-01-08', 'passed' => true, 'calibrated_by' => 'Midland Calibration']);
+
+        // Canteen overdue clean, the shower's flush, Tom's induction (to Tom and the lead), the wrench.
+        $this->artisan('reminders:send')->expectsOutput('Sent 5 reminders.')->assertSuccessful();
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+
+        $this->assertEqualsCanonicalizing(['Canteen is overdue a clean', 'Gym shower is overdue a flush'], $facilities->notifications->pluck('data.title')->all());
+        $this->assertSame('Tom Achebe’s site induction runs out on 16 Dec 2026', $tom->notifications->sole()->data['title']);
+        $this->assertCount(1, $safetyLead->notifications);
+        $this->assertSame('TW-01 Torque wrench is due calibrating 8 Jan 2027', $engineer->notifications->sole()->data['title']);
+        $this->assertSame('Last calibrated by Midland Calibration.', $engineer->notifications->sole()->data['detail']);
     }
 }

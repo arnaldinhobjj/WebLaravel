@@ -15,6 +15,7 @@ use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CalendarFeedController;
+use App\Http\Controllers\CleaningController;
 use App\Http\Controllers\ComplianceReportController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\CorrectiveActionController;
@@ -27,6 +28,7 @@ use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailSettingsController;
 use App\Http\Controllers\EmailTemplateController;
+use App\Http\Controllers\EquipmentCalibrationController;
 use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
@@ -35,8 +37,10 @@ use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\FindController;
 use App\Http\Controllers\FireSafetyController;
 use App\Http\Controllers\FirstAidController;
+use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
+use App\Http\Controllers\InductionController;
 use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LeaveController;
@@ -48,10 +52,12 @@ use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\ParkingPermitController;
 use App\Http\Controllers\PatrolController;
 use App\Http\Controllers\PersonController;
+use App\Http\Controllers\PettyCashController;
 use App\Http\Controllers\PolicyController;
 use App\Http\Controllers\PpeController;
 use App\Http\Controllers\PurchaseOrderController;
@@ -67,6 +73,7 @@ use App\Http\Controllers\SiteKeyController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\SubstanceController;
+use App\Http\Controllers\SuggestionController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TeamController;
@@ -82,6 +89,7 @@ use App\Http\Controllers\VehicleController;
 use App\Http\Controllers\VisitorController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WasteController;
+use App\Http\Controllers\WaterHygieneController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\WorkPermitController;
 use App\Http\Middleware\EnsureCurrentUser;
@@ -249,6 +257,14 @@ Route::middleware('auth')->group(function () {
     Route::prefix('directory')->name('directory.')->middleware('can:directory.view')->group(function () {
         Route::get('/', [DirectoryController::class, 'index'])->name('index');
         Route::get('/{person:username}', [DirectoryController::class, 'show'])->name('show');
+    });
+
+    // Shift handover: notes for the next shift and open follow-ups.
+    Route::prefix('handover')->name('handover.')->middleware('can:handover.view')->controller(HandoverController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:handover.create')->name('store');
+        Route::post('/{note}/read', 'acknowledge')->whereNumber('note')->middleware('can:handover.create')->name('acknowledge');
+        Route::post('/{note}/resolve', 'resolve')->whereNumber('note')->middleware('can:handover.create')->name('resolve');
     });
 
     // Staff rota, a week at a time.
@@ -467,6 +483,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('/', 'destroy')->middleware('can:equipment.delete')->name('destroy');
             Route::post('/lend', 'lend')->middleware('can:equipment.lend')->name('lend');
             Route::post('/take-back', 'takeBack')->middleware('can:equipment.lend')->name('take-back');
+            Route::post('/calibrations', [EquipmentCalibrationController::class, 'store'])->middleware('can:equipment.edit')->name('calibrations.store');
         });
     });
 
@@ -705,6 +722,63 @@ Route::middleware('auth')->group(function () {
         Route::get('/{policy}/edit', 'edit')->whereNumber('policy')->middleware('can:policies.edit')->name('edit');
         Route::put('/{policy}', 'update')->whereNumber('policy')->middleware('can:policies.edit')->name('update');
         Route::delete('/{policy}', 'destroy')->whereNumber('policy')->middleware('can:policies.delete')->name('destroy');
+    });
+
+    // Cleaning: areas on a daily, weekly or monthly schedule, signed off when cleaned.
+    Route::prefix('cleaning')->name('cleaning.')->middleware('can:cleaning.view')->controller(CleaningController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'storeArea')->middleware('can:cleaning.edit')->name('areas.store');
+        Route::post('/{area}/cleaned', 'log')->whereNumber('area')->middleware('can:cleaning.log')->name('log');
+        Route::delete('/{area}', 'destroyArea')->whereNumber('area')->middleware('can:cleaning.edit')->name('areas.destroy');
+    });
+
+    // Water hygiene: flushing little-used outlets and temperature checks.
+    Route::prefix('water')->name('water.')->middleware('can:water.view')->controller(WaterHygieneController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'storeOutlet')->middleware('can:water.edit')->name('outlets.store');
+        Route::post('/{outlet}/flush', 'flush')->whereNumber('outlet')->middleware('can:water.log')->name('flush');
+        Route::post('/{outlet}/temperature', 'temperature')->whereNumber('outlet')->middleware('can:water.log')->name('temperature');
+        Route::delete('/{outlet}', 'destroyOutlet')->whereNumber('outlet')->middleware('can:water.edit')->name('outlets.destroy');
+    });
+
+    // Site inductions for staff and contractors.
+    Route::prefix('inductions')->name('inductions.')->middleware('can:inductions.view')->controller(InductionController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:inductions.edit')->name('store');
+        Route::post('/{induction}/renew', 'renew')->whereNumber('induction')->middleware('can:inductions.edit')->name('renew');
+        Route::delete('/{induction}', 'destroy')->whereNumber('induction')->middleware('can:inductions.edit')->name('destroy');
+    });
+
+    // Onboarding: new starter checklists from a standard task list.
+    Route::prefix('onboarding')->name('onboarding.')->middleware('can:onboarding.view')->controller(OnboardingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:onboarding.edit')->name('store');
+        Route::post('/tasks', 'storeTask')->middleware('can:onboarding.edit')->name('tasks.store');
+        Route::delete('/tasks/{task}', 'destroyTask')->whereNumber('task')->middleware('can:onboarding.edit')->name('tasks.destroy');
+        Route::get('/{checklist}', 'show')->whereNumber('checklist')->name('show');
+        Route::post('/{checklist}/items/{item}', 'toggle')->whereNumber(['checklist', 'item'])->middleware('can:onboarding.edit')->name('toggle');
+        Route::delete('/{checklist}', 'destroy')->whereNumber('checklist')->middleware('can:onboarding.edit')->name('destroy');
+    });
+
+    // Suggestion box: ideas, votes and answers.
+    Route::prefix('suggestions')->name('suggestions.')->middleware('can:suggestions.view')->controller(SuggestionController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:suggestions.create')->name('store');
+        Route::post('/{suggestion}/vote', 'vote')->whereNumber('suggestion')->middleware('can:suggestions.create')->name('vote');
+        Route::post('/{suggestion}/respond', 'respond')->whereNumber('suggestion')->middleware('can:suggestions.edit')->name('respond');
+        Route::delete('/{suggestion}', 'destroy')->whereNumber('suggestion')->middleware('can:suggestions.edit')->name('destroy');
+    });
+
+    // Petty cash: tins, what was spent, top-ups and cash counts.
+    Route::prefix('petty-cash')->name('petty-cash.')->middleware('can:petty_cash.view')->controller(PettyCashController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:petty_cash.edit')->name('store');
+        Route::get('/{tin}', 'show')->whereNumber('tin')->name('show');
+        Route::patch('/{tin}', 'update')->whereNumber('tin')->middleware('can:petty_cash.edit')->name('update');
+        Route::delete('/{tin}', 'destroy')->whereNumber('tin')->middleware('can:petty_cash.edit')->name('destroy');
+        Route::post('/{tin}/spend', 'spend')->whereNumber('tin')->middleware('can:petty_cash.edit')->name('spend');
+        Route::post('/{tin}/top-up', 'topUp')->whereNumber('tin')->middleware('can:petty_cash.edit')->name('top-up');
+        Route::post('/{tin}/count', 'count')->whereNumber('tin')->middleware('can:petty_cash.edit')->name('count');
     });
 
     // Lockers: banks of lockers and who has each one.

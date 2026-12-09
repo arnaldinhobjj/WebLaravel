@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,7 +18,7 @@ use Illuminate\Validation\ValidationException;
  * A piece of equipment worth keeping track of: where it is, who has it,
  * whether it works, and when its warranty runs out.
  */
-#[Fillable(['asset_tag', 'name', 'category', 'serial', 'status', 'building_id', 'location', 'assigned_to_id', 'supplier_id', 'purchased_on', 'purchase_cost_cents', 'warranty_ends_on', 'notes'])]
+#[Fillable(['asset_tag', 'name', 'category', 'serial', 'status', 'building_id', 'location', 'assigned_to_id', 'supplier_id', 'purchased_on', 'purchase_cost_cents', 'warranty_ends_on', 'calibration_every_months', 'notes'])]
 class Equipment extends Model
 {
     /** @use HasFactory<EquipmentFactory> */
@@ -32,7 +33,7 @@ class Equipment extends Model
     public const STATUSES = ['in_use' => 'In use', 'in_store' => 'In store', 'in_repair' => 'In repair', 'retired' => 'Retired'];
 
     /** @var array<string, string> */
-    public const TABS = ['all' => 'All', 'mine' => 'With me', 'on_loan' => 'On loan', 'in_repair' => 'In repair', 'warranty' => 'Warranty ending', 'retired' => 'Retired'];
+    public const TABS = ['all' => 'All', 'mine' => 'With me', 'on_loan' => 'On loan', 'in_repair' => 'In repair', 'warranty' => 'Warranty ending', 'calibration' => 'Calibration due', 'retired' => 'Retired'];
 
     /**
      * Years over which each category is written off, straight line to nothing.
@@ -43,6 +44,9 @@ class Equipment extends Model
 
     /** Warranties ending within this many days are listed under "Warranty ending". */
     public const WARRANTY_WARNING_DAYS = 60;
+
+    /** Calibration due within this many days is flagged. */
+    public const CALIBRATION_WARNING_DAYS = 30;
 
     public function getConnectionName(): ?string
     {
@@ -61,6 +65,7 @@ class Equipment extends Model
             'purchased_on' => 'date',
             'purchase_cost_cents' => 'integer',
             'warranty_ends_on' => 'date',
+            'calibration_every_months' => 'integer',
         ];
     }
 
@@ -180,9 +185,59 @@ class Equipment extends Model
             'in_repair' => $query->where('status', 'in_repair'),
             'warranty' => $query->where('status', '!=', 'retired')->whereNotNull('warranty_ends_on')
                 ->whereBetween('warranty_ends_on', [today(), today()->addDays(self::WARRANTY_WARNING_DAYS)]),
+            'calibration' => $query->where('status', '!=', 'retired')->whereNotNull('calibration_every_months')
+                ->whereDoesntHave('calibrations', fn (Builder $calibration) => $calibration->whereDate('next_due_on', '>', today()->addDays(self::CALIBRATION_WARNING_DAYS))),
             'retired' => $query->where('status', 'retired'),
             default => $query->where('status', '!=', 'retired'),
         };
+    }
+
+    /**
+     * @return HasMany<EquipmentCalibration, $this>
+     */
+    public function calibrations(): HasMany
+    {
+        return $this->hasMany(EquipmentCalibration::class)->orderByDesc('calibrated_on')->orderByDesc('id');
+    }
+
+    /**
+     * @return HasOne<EquipmentCalibration, $this>
+     */
+    public function lastCalibration(): HasOne
+    {
+        return $this->hasOne(EquipmentCalibration::class)->ofMany(['calibrated_on' => 'max', 'id' => 'max']);
+    }
+
+    public function needsCalibration(): bool
+    {
+        return $this->calibration_every_months !== null && $this->status !== 'retired';
+    }
+
+    /**
+     * When it next needs calibrating: as the last certificate says, or today
+     * if it has never been calibrated. Null if it isn't calibrated.
+     */
+    public function calibrationDueOn(): ?Carbon
+    {
+        if (! $this->needsCalibration()) {
+            return null;
+        }
+
+        return $this->lastCalibration?->next_due_on ?? today();
+    }
+
+    public function isCalibrationOverdue(): bool
+    {
+        $due = $this->calibrationDueOn();
+
+        return $due !== null && ($this->lastCalibration === null || $due->lt(today()) || ! $this->lastCalibration->passed);
+    }
+
+    public function isCalibrationDueSoon(): bool
+    {
+        $due = $this->calibrationDueOn();
+
+        return $due !== null && ! $this->isCalibrationOverdue() && $due->lte(today()->addDays(self::CALIBRATION_WARNING_DAYS));
     }
 
     public function isUnderWarranty(): bool

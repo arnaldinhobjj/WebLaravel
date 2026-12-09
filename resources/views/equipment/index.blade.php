@@ -69,7 +69,14 @@
                         <tr>
                             <td class="nowrap"><a href="{{ route('equipment.show', $item) }}"><strong>{{ $item->asset_tag }}</strong></a></td>
                             <td>{{ $item->name }} <span class="muted small">{{ $item->categoryLabel() }}</span></td>
-                            <td>@include('equipment._status', ['equipment' => $item])</td>
+                            <td>
+                                @include('equipment._status', ['equipment' => $item])
+                                @if ($item->isCalibrationOverdue())
+                                    <br><span class="due-badge is-overdue">Calibration overdue</span>
+                                @elseif ($item->isCalibrationDueSoon())
+                                    <br><span class="due-badge">Calibrate by {{ $item->calibrationDueOn()->format('j M') }}</span>
+                                @endif
+                            </td>
                             <td>{{ collect([$item->building?->label(), $item->location])->filter()->implode(' · ') ?: '—' }}</td>
                             <td>
                                 {{ $item->assignedTo?->name ?? '—' }}

@@ -6,16 +6,20 @@ use App\Models\Locker;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
 use App\Models\PolicyDocument;
+use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\Substance;
+use App\Models\Suggestion;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\WaterOutlet;
 use App\Models\WorkPermit;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The search box across registers: people, keys, parking, permits to work,
- * the fleet, policies, hazardous substances, post and lockers. Each part is only searched when the person may see
+ * the fleet, policies, hazardous substances, post, lockers, site inductions, water
+ * outlets and suggestions. Each part is only searched when the person may see
  * that register.
  */
 class GlobalSearch
@@ -138,6 +142,41 @@ class GlobalSearch
                     'title' => "Locker {$locker->label()}",
                     'detail' => collect([$locker->bank->name, $locker->holder?->name ?? ($locker->out_of_order ? 'out of order' : 'free')])->implode(' · '),
                     'url' => route('lockers.show', $locker->bank),
+                ])];
+        }
+
+        if ($me->hasPermission('inductions.view')) {
+            $groups[] = ['Site inductions', route('inductions.index', ['q' => $term]), SiteInduction::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'contractor_name'), 'company')
+                    ->orWhereHas('user', fn (Builder $person) => $person->whereRaw('lower(name) like ?', [$like])))
+                ->with('user')->orderBy('expires_on')->limit($perGroup)->get()
+                ->map(fn (SiteInduction $induction): array => [
+                    'title' => $induction->name(),
+                    'detail' => ($induction->isContractor() ? $induction->company : 'Staff').' · '.($induction->isExpired() ? 'expired ' : 'valid until ').$induction->expires_on->format('j M Y'),
+                    'url' => route('inductions.index', ['q' => $induction->isContractor() ? $induction->contractor_name : $induction->user?->name]),
+                ])];
+        }
+
+        if ($me->hasPermission('water.view')) {
+            $groups[] = ['Water outlets', route('water.index'), WaterOutlet::query()
+                ->where(fn (Builder $query) => $lower($query, 'name'))
+                ->with('building')->orderBy('name')->limit($perGroup)->get()
+                ->map(fn (WaterOutlet $outlet): array => [
+                    'title' => $outlet->name,
+                    'detail' => collect([$outlet->supplyLabel(), $outlet->building?->name])->filter()->implode(' · '),
+                    'url' => route('water.index').'#outlet-'.$outlet->id,
+                ])];
+        }
+
+        if ($me->hasPermission('suggestions.view')) {
+            // Only the idea itself is searched, so an anonymous author can't be found by name.
+            $groups[] = ['Suggestions', route('suggestions.index'), Suggestion::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'title'), 'body'))
+                ->latest()->limit($perGroup)->get()
+                ->map(fn (Suggestion $suggestion): array => [
+                    'title' => $suggestion->title,
+                    'detail' => $suggestion->statusLabel(),
+                    'url' => route('suggestions.index', array_filter(['tab' => in_array($suggestion->status, Suggestion::TABS['open'], true) ? null : 'closed'])).'#suggestion-'.$suggestion->id,
                 ])];
         }
 

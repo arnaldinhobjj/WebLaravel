@@ -9,11 +9,14 @@ use App\Models\AccessCredential;
 use App\Models\Announcement;
 use App\Models\Budget;
 use App\Models\Building;
+use App\Models\CleaningArea;
+use App\Models\CleaningLog;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
 use App\Models\Department;
 use App\Models\Equipment;
+use App\Models\EquipmentCalibration;
 use App\Models\ExpenseClaim;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
@@ -21,6 +24,7 @@ use App\Models\FireDrill;
 use App\Models\FireExtinguisher;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidTreatment;
+use App\Models\HandoverNote;
 use App\Models\Incident;
 use App\Models\Inspection;
 use App\Models\InspectionTemplate;
@@ -32,11 +36,14 @@ use App\Models\LostItem;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Meter;
+use App\Models\OnboardingChecklist;
+use App\Models\OnboardingTask;
 use App\Models\OvertimeClaim;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
+use App\Models\PettyCashTin;
 use App\Models\PolicyDocument;
 use App\Models\PpeIssue;
 use App\Models\PurchaseOrder;
@@ -44,10 +51,12 @@ use App\Models\Risk;
 use App\Models\Room;
 use App\Models\Shift;
 use App\Models\Shipment;
+use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\StockItem;
 use App\Models\Stocktake;
 use App\Models\Substance;
+use App\Models\Suggestion;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
 use App\Models\SupplierRating;
@@ -61,6 +70,7 @@ use App\Models\Vehicle;
 use App\Models\Visitor;
 use App\Models\Warehouse;
 use App\Models\WasteCollection;
+use App\Models\WaterOutlet;
 use App\Models\WorkOrder;
 use App\Models\WorkPermit;
 use App\Services\Workflows\Workflow;
@@ -184,6 +194,14 @@ class DatabaseSeeder extends Seeder
         $this->seedFirstAid($people);
         $this->seedLockers($people);
         $this->seedVehicleChecks($people);
+        $this->seedCleaning($people);
+        $this->seedHandover($people);
+        $this->seedSuggestions($people);
+        $this->seedPettyCash($people);
+        $this->seedWaterHygiene($people);
+        $this->seedInductions($people);
+        $this->seedOnboarding($people);
+        $this->seedCalibrations($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1396,6 +1414,181 @@ class DatabaseSeeder extends Seeder
                     'safe_to_drive' => true,
                 ]);
             }
+        }
+    }
+
+    /**
+     * Five areas on the cleaning schedule, signed off over the last week;
+     * the warehouse toilets are overdue and the server room was never done.
+     */
+    private function seedCleaning($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        $areas = collect([
+            ['Canteen', 'Building C', 'daily', 'Wipe tables, empty bins, mop the floor.', 0],
+            ['Ground floor toilets', 'Building C', 'daily', 'Restock paper and soap, clean basins.', 0],
+            ['Warehouse toilets', 'Warehouse B', 'daily', null, 3],
+            ['Reception', 'Building C', 'weekly', 'Vacuum, dust the desk and chairs.', 4],
+            ['Server room', 'Building C', 'monthly', 'Dust only; no liquids near the racks.', null],
+        ])->map(fn (array $area): array => [CleaningArea::create(['name' => $area[0], 'building_id' => $building($area[1]), 'frequency' => $area[2], 'instructions' => $area[3]]), $area[4]]);
+
+        foreach ($areas as [$area, $daysAgo]) {
+            if ($daysAgo === null) {
+                continue;
+            }
+            foreach (range($daysAgo + 2, $daysAgo) as $day) {
+                CleaningLog::create(['cleaning_area_id' => $area->id, 'cleaned_at' => today()->subDays($day)->setTime(7, 30), 'user_id' => $people['Sam Okafor']->id,
+                    'note' => $day === $daysAgo && $area->name === 'Canteen' ? 'Bins were overflowing; asked for an extra one.' : null]);
+            }
+        }
+    }
+
+    /**
+     * The last few shift handovers: one follow-up still open, one resolved,
+     * and the latest note not read yet.
+     */
+    private function seedHandover($people): void
+    {
+        $notes = [
+            ['late', 3, 21, 'Tom Achebe', "Quiet evening. Two late deliveries booked in for the morning.\nYard lights on the north side flickering.", 'North yard lights flickering', 'Sam Okafor'],
+            ['night', 2, 5, 'Derek Lamar', 'Two alarm activations from the loading bay sensor, both false. Patrols done on time.', null, null],
+            ['early', 1, 13, 'Sam Okafor', 'Busy morning in goods in. Chiller in the canteen tripped twice; reset both times.', 'Canteen chiller keeps tripping, engineer needed', null],
+            ['late', 0, 21, 'Tom Achebe', 'Everything handed back. Spare keys K-14 still out with the cleaners.', null, null],
+        ];
+        foreach ($notes as [$shift, $daysAgo, $hour, $author, $body, $followUp, $resolver]) {
+            $written = today()->subDays($daysAgo)->setTime($hour, 45);
+            HandoverNote::create([
+                'shift' => $shift, 'user_id' => $people[$author]->id, 'written_at' => $written, 'body' => $body, 'follow_up' => $followUp,
+                'acknowledged_by_id' => $daysAgo > 0 ? $people['Helena Brandt']->id : null, 'acknowledged_at' => $daysAgo > 0 ? $written->copy()->addMinutes(25) : null,
+                'resolved_by_id' => $resolver ? $people[$resolver]->id : null, 'resolved_at' => $resolver ? $written->copy()->addDay() : null,
+            ]);
+        }
+    }
+
+    /**
+     * Four ideas in the suggestion box with votes: one anonymous, one planned
+     * with an answer, and one done.
+     */
+    private function seedSuggestions($people): void
+    {
+        $ideas = [
+            ['Covered bike shelter by the gatehouse', 'Bikes get soaked every time it rains, and a few people would cycle in if there was somewhere dry.', 'Priya Natarajan', 'planned', 'Quote booked with the groundworks contractor for January.', 5],
+            ['Better coffee in the canteen', 'The machine coffee is awful. A bean-to-cup machine would pay for itself.', null, 'new', null, 4],
+            ['Shared van booking calendar', 'Pool vans are double booked most weeks. A simple calendar would fix it.', 'Tom Achebe', 'reviewing', null, 3],
+            ['Hand dryers in the warehouse toilets', 'Paper towels run out on the late shift.', 'Sam Okafor', 'done', 'Fitted on 2 December.', 2],
+        ];
+        $voters = collect($people)->values();
+        foreach ($ideas as $i => [$title, $body, $author, $status, $response, $votes]) {
+            $suggestion = Suggestion::create([
+                'title' => $title, 'body' => $body, 'user_id' => $author ? $people[$author]->id : null, 'status' => $status, 'response' => $response,
+                'responded_by_id' => $status === 'new' ? null : $people['Helena Brandt']->id, 'responded_at' => $status === 'new' ? null : now()->subDays(2),
+            ]);
+            $suggestion->forceFill(['created_at' => now()->subDays(20 - $i * 4)])->save();
+            $suggestion->voters()->attach($voters->take($votes)->pluck('id')->all());
+        }
+    }
+
+    /**
+     * The reception petty cash tin: a few spends (one missing its receipt), a
+     * top-up and a count that came up 50p short.
+     */
+    private function seedPettyCash($people): void
+    {
+        $priya = $people['Priya Natarajan'];
+        $tin = PettyCashTin::create(['name' => 'Reception tin', 'float_cents' => 15000, 'holder_id' => $priya->id]);
+        $entries = [
+            ['top_up', 15000, null, 'Opening float', 21],
+            ['spend', 1240, null, 'Milk and tea bags', 18],
+            ['spend', 875, null, 'Postage for returned parcel', 12],
+            ['spend', 2399, null, 'Replacement kettle', 9],
+            ['count', 10436, -50, 'Weekly count', 7],
+            ['top_up', 4564, null, 'Back up to the float', 7],
+            ['spend', 460, null, 'Batteries for the visitor sign-in tablet', 3],
+        ];
+        foreach ($entries as [$kind, $cents, $difference, $description, $daysAgo]) {
+            $tin->entries()->create(['kind' => $kind, 'amount_cents' => $cents, 'difference_cents' => $difference, 'description' => $description, 'entry_on' => today()->subDays($daysAgo), 'user_id' => $priya->id]);
+        }
+    }
+
+    /**
+     * Five water outlets: one hot tap running cool, one little-used shower
+     * overdue a flush, and the rest in order.
+     */
+    private function seedWaterHygiene($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        $outlets = [
+            ['Canteen sink (hot)', 'Building C', 'hot', false, [[3, 55.2]], []],
+            ['Canteen sink (cold)', 'Building C', 'cold', false, [[3, 14.8]], []],
+            ['Ground floor toilets basin (hot)', 'Building C', 'hot', false, [[3, 47.5]], []],
+            ['Warehouse shower', 'Warehouse B', 'hot', true, [[10, 52.0]], [10, 17]],
+            ['Plant room eyewash', 'Warehouse B', 'cold', true, [[10, 13.1]], [3, 10]],
+        ];
+        foreach ($outlets as [$name, $buildingName, $supply, $littleUsed, $readings, $flushes]) {
+            $outlet = WaterOutlet::create(['name' => $name, 'building_id' => $building($buildingName), 'supply' => $supply, 'little_used' => $littleUsed]);
+            foreach ($readings as [$daysAgo, $temperature]) {
+                $outlet->checks()->create(['kind' => 'temperature', 'temperature' => $temperature, 'checked_at' => today()->subDays($daysAgo)->setTime(8, 15), 'user_id' => $people['Sam Okafor']->id]);
+            }
+            foreach ($flushes as $daysAgo) {
+                $outlet->checks()->create(['kind' => 'flush', 'checked_at' => today()->subDays($daysAgo)->setTime(8, 0), 'user_id' => $people['Sam Okafor']->id]);
+            }
+        }
+    }
+
+    /**
+     * Site inductions: most staff current, one expiring soon, and contractors
+     * including one whose induction has run out.
+     */
+    private function seedInductions($people): void
+    {
+        $helena = $people['Helena Brandt']->id;
+        $staff = [['Sam Okafor', 40], ['Tom Achebe', 120], ['Priya Natarajan', 345], ['Derek Lamar', 200]];
+        foreach ($staff as [$name, $daysAgo]) {
+            $on = today()->subDays($daysAgo);
+            SiteInduction::create(['user_id' => $people[$name]->id, 'inducted_on' => $on, 'expires_on' => $on->copy()->addMonths(SiteInduction::VALID_MONTHS), 'inducted_by_id' => $helena]);
+        }
+        $contractors = [['Jo Price', 'Sparks Electrical', 30, 'Includes working at height'], ['Marek Nowak', 'Northgate Roofing', 380, null], ['Ellie Shaw', 'CleanCo', 90, null]];
+        foreach ($contractors as [$name, $company, $daysAgo, $note]) {
+            $on = today()->subDays($daysAgo);
+            SiteInduction::create(['contractor_name' => $name, 'company' => $company, 'inducted_on' => $on, 'expires_on' => $on->copy()->addMonths(SiteInduction::VALID_MONTHS), 'inducted_by_id' => $helena, 'note' => $note]);
+        }
+    }
+
+    /**
+     * The standard new starter list, and Sam's checklist part way through.
+     */
+    private function seedOnboarding($people): void
+    {
+        $tasks = ['Send the welcome email and first-day details', 'Create accounts and email address', 'Order a laptop and phone', 'Issue an ID badge and door access', 'Book the site induction', 'Issue PPE', 'Assign a locker', 'Walk round the site with their manager', 'Book mandatory training', 'Check in at the end of the first month'];
+        foreach ($tasks as $position => $title) {
+            OnboardingTask::create(['title' => $title, 'position' => $position]);
+        }
+
+        $helena = $people['Helena Brandt'];
+        $checklist = OnboardingChecklist::create(['user_id' => $people['Sam Okafor']->id, 'starts_on' => today()->subDays(3), 'created_by_id' => $helena->id]);
+        foreach ($tasks as $position => $title) {
+            $done = $position < 6 && $position !== 2;
+            $checklist->items()->create(['title' => $title, 'position' => $position, 'done_by_id' => $done ? $helena->id : null, 'done_at' => $done ? today()->subDays(6 - $position)->setTime(10, 0) : null]);
+        }
+    }
+
+    /**
+     * Measuring equipment that needs calibrating: a torque wrench in date, a
+     * gas detector due within the month, and a sound level meter overdue.
+     */
+    private function seedCalibrations($people): void
+    {
+        $warehouse = Building::where('name', 'Warehouse B')->value('id');
+        $items = [
+            ['FV-0301', 'Torque wrench 40–200 Nm', 'tools', 12, 150, 'TW-88213', 'Midland Calibration Ltd'],
+            ['FV-0302', 'Four-gas detector', 'safety', 6, 165, 'GD-10457', 'SafeAir Services'],
+            ['FV-0303', 'Sound level meter', 'safety', 12, 380, 'SL-2201', 'Midland Calibration Ltd'],
+        ];
+        foreach ($items as [$tag, $name, $category, $months, $daysAgo, $certificate, $by]) {
+            $equipment = Equipment::create(['asset_tag' => $tag, 'name' => $name, 'category' => $category, 'status' => 'in_use', 'building_id' => $warehouse, 'calibration_every_months' => $months]);
+            $on = today()->subDays($daysAgo);
+            EquipmentCalibration::create(['equipment_id' => $equipment->id, 'calibrated_on' => $on, 'next_due_on' => $on->copy()->addMonths($months), 'passed' => true,
+                'certificate_number' => $certificate, 'calibrated_by' => $by, 'recorded_by_id' => $people['Sam Okafor']->id]);
         }
     }
 

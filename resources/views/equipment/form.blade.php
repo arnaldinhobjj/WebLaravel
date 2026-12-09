@@ -95,6 +95,11 @@
                     <input type="date" name="warranty_ends_on" value="{{ old('warranty_ends_on', $equipment->warranty_ends_on?->toDateString()) }}" @error('warranty_ends_on') aria-invalid="true" @enderror>
                     @error('warranty_ends_on') <p class="field-error">{{ $message }}</p> @enderror
                 </label>
+                <label class="field">
+                    <span>Calibrate every <small>(months, if it needs calibrating)</small></span>
+                    <input type="number" name="calibration_every_months" min="1" max="60" value="{{ old('calibration_every_months', $equipment->calibration_every_months) }}" @error('calibration_every_months') aria-invalid="true" @enderror>
+                    @error('calibration_every_months') <p class="field-error">{{ $message }}</p> @enderror
+                </label>
             </div>
             <label class="field">
                 <span>Supplier <small>(optional)</small></span>
