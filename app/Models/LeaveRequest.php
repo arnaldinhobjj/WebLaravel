@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
 
 /**
@@ -83,6 +84,28 @@ class LeaveRequest extends Model
     public function scopeAwaiting(Builder $query, User $approver): void
     {
         $query->where('status', 'pending')->where('user_id', '!=', $approver->id);
+    }
+
+    /**
+     * @return HasOne<ReturnToWorkInterview, $this>
+     */
+    public function returnToWorkInterview(): HasOne
+    {
+        return $this->hasOne(ReturnToWorkInterview::class);
+    }
+
+    /**
+     * Approved sick leave that has ended, recently, with no return-to-work
+     * interview yet.
+     *
+     * @param  Builder<LeaveRequest>  $query
+     */
+    public function scopeAwaitingReturnToWork(Builder $query): void
+    {
+        $query->where('type', 'sick')->where('status', 'approved')
+            ->where('ends_on', '<', today()->toDateString())
+            ->where('ends_on', '>=', today()->subDays(ReturnToWorkInterview::DUE_WITHIN_DAYS)->toDateString())
+            ->whereDoesntHave('returnToWorkInterview');
     }
 
     /**

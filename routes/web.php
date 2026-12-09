@@ -9,6 +9,7 @@ use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\AsbestosController;
 use App\Http\Controllers\AssetReportController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\BudgetController;
@@ -72,6 +73,7 @@ use App\Http\Controllers\PolicyController;
 use App\Http\Controllers\PoolVehicleController;
 use App\Http\Controllers\PpeController;
 use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\ReturnToWorkController;
 use App\Http\Controllers\RiskController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\SavedReplyController;
@@ -351,6 +353,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->name('store');
         Route::post('/{leave}/decide', 'decide')->whereNumber('leave')->name('decide');
         Route::post('/{leave}/cancel', 'cancel')->whereNumber('leave')->name('cancel');
+    });
+
+    // Return to work: interviews after sick leave, by whoever approves leave.
+    Route::prefix('return-to-work')->name('return-to-work.')->middleware('can:leave.approve')->controller(ReturnToWorkController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/{leave}', 'store')->whereNumber('leave')->name('store');
     });
 
     Route::prefix('announcements')->name('announcements.')->middleware('can:announcements.view')->controller(AnnouncementController::class)->group(function () {
@@ -793,6 +801,18 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'storeArea')->middleware('can:cleaning.edit')->name('areas.store');
         Route::post('/{area}/cleaned', 'log')->whereNumber('area')->middleware('can:cleaning.log')->name('log');
         Route::delete('/{area}', 'destroyArea')->whereNumber('area')->middleware('can:cleaning.edit')->name('areas.destroy');
+    });
+
+    // Asbestos: the register of asbestos-containing materials and their inspections.
+    Route::prefix('asbestos')->name('asbestos.')->middleware('can:asbestos.view')->controller(AsbestosController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:asbestos.edit')->name('store');
+        Route::prefix('/{item}')->whereNumber('item')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:asbestos.edit')->name('update');
+            Route::post('/remove', 'remove')->middleware('can:asbestos.edit')->name('remove');
+            Route::post('/inspections', 'storeInspection')->middleware('can:asbestos.edit')->name('inspections.store');
+        });
     });
 
     // PAT testing: portable appliances and their electrical safety tests.

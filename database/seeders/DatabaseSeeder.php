@@ -7,6 +7,7 @@ use App\Enums\DashboardWidgetType;
 use App\Enums\WidgetScope;
 use App\Models\AccessCredential;
 use App\Models\Announcement;
+use App\Models\AsbestosItem;
 use App\Models\Budget;
 use App\Models\Building;
 use App\Models\CleaningArea;
@@ -234,6 +235,8 @@ class DatabaseSeeder extends Seeder
         $this->seedDseAssessments($people);
         $this->seedWhereabouts($people);
         $this->seedPoolVehicleBookings($people);
+        $this->seedReturnToWork($people);
+        $this->seedAsbestos($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1934,6 +1937,45 @@ class DatabaseSeeder extends Seeder
                 'vehicle_id' => $leaf->id, 'user_id' => $people[$who]->id, 'purpose' => $purpose,
                 'starts_at' => today()->addDays($fromDay)->setTime($fromHour, 0), 'ends_at' => today()->addDays($toDay)->setTime($toHour, 0),
             ]);
+        }
+    }
+
+    /**
+     * A spell of sick leave with its return-to-work interview held. Priya's
+     * sick leave from the leave seed is still waiting for one.
+     */
+    private function seedReturnToWork($people): void
+    {
+        $leave = LeaveRequest::create([
+            'user_id' => $people['Derek Lamar']->id, 'type' => 'sick', 'starts_on' => today()->subDays(24), 'ends_on' => today()->subDays(22),
+            'days' => 3, 'reason' => 'Flu', 'status' => 'approved', 'decided_by_id' => $people['Alex Morgan']->id, 'decided_at' => now()->subDays(24),
+        ]);
+        $leave->returnToWorkInterview()->create([
+            'interviewer_id' => $people['Alex Morgan']->id, 'held_on' => today()->subDays(21), 'fit_for_work' => true,
+            'notes' => 'Feeling much better. No adjustments needed.',
+        ]);
+    }
+
+    /**
+     * The asbestos register: a few presumed and sampled materials, one of
+     * them found damaged at its last inspection.
+     */
+    private function seedAsbestos($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [ref, material, building, where, identified, risk, every, months on register, inspections: [months ago, condition, note]]
+        $items = [
+            ['ACM-001', 'Vinyl floor tiles', 'Building C', 'Ground floor canteen', 'presumed', 'low', 12, 30, [[11, 'good', null]]],
+            ['ACM-002', 'Pipe lagging', 'Power house', 'Plant room, north wall', 'confirmed', 'high', 6, 30, [[12, 'fair', null], [6, 'fair', null], [0, 'damaged', 'Lagging torn by the valve; area taped off, contractor booked.']]],
+            ['ACM-003', 'Textured ceiling coating', 'Gatehouse', 'Office ceiling', 'presumed', 'low', 12, 26, [[12, 'good', null]]],
+            ['ACM-004', 'Cement roof sheets', 'Workshop', 'Roof and gutters', 'confirmed', 'medium', 12, 40, [[25, 'good', null], [13, 'fair', 'Some weathering on the south side.']]],
+        ];
+        foreach ($items as [$reference, $material, $in, $where, $identified, $risk, $every, $monthsOn, $inspections]) {
+            $item = AsbestosItem::create(['reference' => $reference, 'material' => $material, 'building_id' => $building($in), 'location' => $where, 'identified' => $identified, 'condition' => $inspections[0][1], 'risk' => $risk, 'reinspect_months' => $every, 'action' => $risk === 'low' ? 'Manage in place, labelled' : 'Manage in place, labelled; no work without a permit']);
+            $item->forceFill(['created_at' => now()->subMonths($monthsOn)])->save();
+            foreach ($inspections as [$monthsAgo, $condition, $note]) {
+                $item->inspections()->create(['inspected_on' => today()->subMonths($monthsAgo)->subDays(3), 'condition' => $condition, 'inspected_by' => 'Northgate Surveys', 'note' => $note, 'user_id' => $people['Alex Morgan']->id]);
+            }
         }
     }
 

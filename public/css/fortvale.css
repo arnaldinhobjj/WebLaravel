@@ -2493,3 +2493,9 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .whos-in-counts { list-style: none; margin: 0 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; font-size: 0.9375rem; }
 .whos-in-names { margin: 0 0 8px; line-height: 1.5; }
 .whos-in-link { margin: 0; font-size: 0.875rem; }
+.action-done-form.rtw-form { display: grid; grid-template-columns: 1fr; gap: 8px; min-width: 320px; align-items: start; justify-items: stretch; }
+.rtw-form .field { margin: 0; }
+.rtw-form .plain-fieldset { margin: 0; }
+.rtw-form .plain-fieldset label { display: inline-flex; gap: 6px; align-items: center; margin-right: 16px; width: auto; }
+.rtw-form .plain-fieldset legend { margin-bottom: 4px; }
+.rtw-form button { justify-self: start; }
