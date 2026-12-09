@@ -69,6 +69,7 @@ use App\Http\Controllers\PersonController;
 use App\Http\Controllers\PestControlController;
 use App\Http\Controllers\PettyCashController;
 use App\Http\Controllers\PolicyController;
+use App\Http\Controllers\PoolVehicleController;
 use App\Http\Controllers\PpeController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\RiskController;
@@ -450,6 +451,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/export', 'export')->name('export');
         Route::post('/', 'store')->middleware('can:waste.create')->name('store');
         Route::delete('/{collection}', 'destroy')->whereNumber('collection')->middleware('can:waste.delete')->name('destroy');
+    });
+
+    // Pool vehicles: booking the fleet vehicles nobody drives regularly.
+    Route::prefix('pool-vehicles')->name('pool-vehicles.')->middleware('can:fleet.book')->controller(PoolVehicleController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::delete('/{booking}', 'destroy')->whereNumber('booking')->name('destroy');
     });
 
     // Fleet: company vehicles, MOT and service dates, mileage.

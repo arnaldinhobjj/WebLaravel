@@ -80,6 +80,22 @@ class Vehicle extends Model
     }
 
     /**
+     * @return HasMany<VehicleBooking, $this>
+     */
+    public function bookings(): HasMany
+    {
+        return $this->hasMany(VehicleBooking::class)->orderBy('starts_at');
+    }
+
+    /**
+     * @param  Builder<Vehicle>  $query
+     */
+    public function scopePool(Builder $query): void
+    {
+        $query->whereNull('user_id')->where('status', 'active');
+    }
+
+    /**
      * Walkaround checks, newest first.
      *
      * @return HasMany<VehicleCheck, $this>

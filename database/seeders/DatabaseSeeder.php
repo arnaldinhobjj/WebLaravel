@@ -82,6 +82,7 @@ use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\VehicleBooking;
 use App\Models\Visitor;
 use App\Models\Warehouse;
 use App\Models\WasteCollection;
@@ -232,6 +233,7 @@ class DatabaseSeeder extends Seeder
         $this->seedPat($people);
         $this->seedDseAssessments($people);
         $this->seedWhereabouts($people);
+        $this->seedPoolVehicleBookings($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1915,6 +1917,23 @@ class DatabaseSeeder extends Seeder
         ];
         foreach ($entries as [$who, $inDays, $status, $note]) {
             Whereabouts::create(['user_id' => $people[$who]->id, 'on_date' => today()->addDays($inDays), 'status' => $status, 'note' => $note]);
+        }
+    }
+
+    /**
+     * Bookings of the pool Nissan Leaf over the next few days.
+     */
+    private function seedPoolVehicleBookings($people): void
+    {
+        $leaf = Vehicle::pool()->where('registration', 'HN19DEX')->first();
+        if (! $leaf) {
+            return;
+        }
+        foreach ([['Priya Natarajan', 0, 9, 0, 13, 'Supplier visit at Bracken Timber'], ['Helena Brandt', 0, 14, 0, 17, 'Bank and post office'], ['Alex Morgan', 2, 8, 3, 12, 'Site survey, overnight in Leeds']] as [$who, $fromDay, $fromHour, $toDay, $toHour, $purpose]) {
+            VehicleBooking::create([
+                'vehicle_id' => $leaf->id, 'user_id' => $people[$who]->id, 'purpose' => $purpose,
+                'starts_at' => today()->addDays($fromDay)->setTime($fromHour, 0), 'ends_at' => today()->addDays($toDay)->setTime($toHour, 0),
+            ]);
         }
     }
 
