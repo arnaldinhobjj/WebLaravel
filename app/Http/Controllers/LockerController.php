@@ -107,8 +107,11 @@ class LockerController extends Controller
 
     public function destroyBank(LockerBank $bank): RedirectResponse
     {
-        abort_if($bank->lockers()->whereNotNull('user_id')->exists(), 422, 'Release every locker in the bank first.');
-        $bank->delete();
+        DB::connection($bank->getConnectionName())->transaction(function () use ($bank): void {
+            $lockers = Locker::where('locker_bank_id', $bank->id)->lockForUpdate()->get(['id', 'user_id']);
+            abort_if($lockers->whereNotNull('user_id')->isNotEmpty(), 422, 'Release every locker in the bank first.');
+            $bank->delete();
+        });
 
         return redirect()->route('lockers.index')->with('status', "Removed {$bank->name}.");
     }

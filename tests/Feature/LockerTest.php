@@ -42,6 +42,10 @@ class LockerTest extends TestCase
         $this->post(route('lockers.assign', $second), ['user_id' => $tom->id])->assertSessionHasNoErrors();
         $this->post(route('lockers.repair', $third))->assertSessionHas('status', 'Locker B-3 is working again.');
         $this->assertTrue($third->fresh()->isFree());
+
+        $this->post(route('lockers.release', $second));
+        $this->delete(route('lockers.banks.destroy', $bank))->assertSessionHas('status', 'Removed Changing room B.');
+        $this->assertSame(0, Locker::count());
     }
 
     public function test_only_locker_managers_can_give_lockers_out(): void
