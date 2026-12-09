@@ -40,6 +40,7 @@ use App\Models\LoneWorkSession;
 use App\Models\LostItem;
 use App\Models\MaintenanceTask;
 use App\Models\Material;
+use App\Models\Meeting;
 use App\Models\Meter;
 use App\Models\OnboardingChecklist;
 use App\Models\OnboardingTask;
@@ -73,6 +74,7 @@ use App\Models\Tag;
 use App\Models\Team;
 use App\Models\Thanks;
 use App\Models\Ticket;
+use App\Models\ToolboxTalk;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
 use App\Models\User;
@@ -220,6 +222,8 @@ class DatabaseSeeder extends Seeder
         $this->seedFuel($people);
         $this->seedSupplyRequests($people);
         $this->seedPestControl($people);
+        $this->seedMeetings($people);
+        $this->seedToolboxTalks($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1758,6 +1762,58 @@ class DatabaseSeeder extends Seeder
             ->forceFill(['created_at' => now()->subDays(2)])->save();
         PestSighting::create(['location' => 'Gatehouse roof', 'pest' => 'birds', 'note' => 'Pigeons nesting above the barrier', 'reported_by_id' => $people['Derek Lamar']->id])
             ->forceFill(['created_at' => now()->subHours(5)])->save();
+    }
+
+    /**
+     * Two weekly safety meetings and a supplier review, with their actions.
+     */
+    private function seedMeetings($people): void
+    {
+        // [title, days ago, author, attendees, notes, actions: [description, owner, due in days, done]]
+        $meetings = [
+            ['Weekly safety meeting', 9, 'Alex Morgan', ['Alex Morgan', 'Priya Natarajan', 'Tom Achebe', 'Derek Lamar'], "Near miss in aisle 4 reviewed: racking upright damaged by a forklift.\nFire drill went well; the gatehouse roll call took too long.", [
+                ['Re-anchor the damaged racking upright in aisle 4', 'Tom Achebe', -2, true],
+                ['Print a new roll-call list for the gatehouse', 'Derek Lamar', -3, false],
+            ]],
+            ['Supplier review: Nordic Fixings', 6, 'Priya Natarajan', ['Priya Natarajan', 'Sam Okafor'], 'Two late deliveries in November. Prices held for next year.', [
+                ['Ask Nordic Fixings for a delivery plan for January', 'Priya Natarajan', 5, false],
+            ]],
+            ['Weekly safety meeting', 2, 'Alex Morgan', ['Alex Morgan', 'Priya Natarajan', 'Helena Brandt'], 'Pigeons nesting above the gatehouse barrier. Winter gritting starts this week.', [
+                ['Get a quote for bird netting at the gatehouse', 'Alex Morgan', 7, false],
+                ['Check the grit bins are full', 'Sam Okafor', 1, true],
+            ]],
+        ];
+        foreach ($meetings as [$title, $daysAgo, $author, $attendees, $notes, $actions]) {
+            $meeting = Meeting::create(['title' => $title, 'held_on' => today()->subDays($daysAgo), 'notes' => $notes, 'user_id' => $people[$author]->id]);
+            $meeting->attendees()->sync(collect($attendees)->map(fn (string $name): int => $people[$name]->id)->all());
+            foreach ($actions as [$description, $owner, $dueIn, $done]) {
+                $meeting->actions()->create([
+                    'description' => $description, 'owner_id' => $people[$owner]->id, 'due_on' => today()->addDays($dueIn),
+                    'done_at' => $done ? now()->subDay() : null, 'done_by_id' => $done ? $people[$owner]->id : null,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * A few months of toolbox talks on the warehouse floor.
+     */
+    private function seedToolboxTalks($people): void
+    {
+        // [topic, days ago, given by, where, attendees, key points]
+        $talks = [
+            ['Manual handling: team lifts', 70, 'Alex Morgan', 'Warehouse B', ['Tom Achebe', 'Sam Okafor', 'Derek Lamar'], 'Plan the lift, get help for anything over 25 kg, keep it close.'],
+            ['Forklift pedestrian zones', 42, 'Priya Natarajan', 'Goods in', ['Tom Achebe', 'Sam Okafor'], 'Stay in the walkways; make eye contact with drivers before crossing.'],
+            ['Working at height on the mezzanine', 21, 'Alex Morgan', 'Mezzanine', ['Tom Achebe', 'Sam Okafor', 'Helena Brandt'], null],
+            ['Winter: slips, trips and gritting', 3, 'Alex Morgan', 'Gatehouse', ['Derek Lamar', 'Sam Okafor', 'Tom Achebe', 'Priya Natarajan'], 'Grit bins by each door. Report ice on the yard straight away.'],
+        ];
+        foreach ($talks as [$topic, $daysAgo, $givenBy, $where, $attendees, $notes]) {
+            $talk = ToolboxTalk::create([
+                'topic' => $topic, 'given_on' => today()->subDays($daysAgo), 'given_by_id' => $people[$givenBy]->id,
+                'location' => $where, 'notes' => $notes, 'user_id' => $people[$givenBy]->id,
+            ]);
+            $talk->attendees()->sync(collect($attendees)->map(fn (string $name): int => $people[$name]->id)->all());
+        }
     }
 
     /**

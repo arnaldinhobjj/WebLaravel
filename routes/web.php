@@ -55,6 +55,7 @@ use App\Http\Controllers\MailroomController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
+use App\Http\Controllers\MeetingController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OnCallController;
@@ -89,6 +90,7 @@ use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketDuplicateController;
 use App\Http\Controllers\TicketFollowController;
 use App\Http\Controllers\TicketTimeEntryController;
+use App\Http\Controllers\ToolboxTalkController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\TrainingGapsController;
 use App\Http\Controllers\UtilityController;
@@ -734,6 +736,22 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{issue}', 'destroy')->whereNumber('issue')->middleware('can:ppe.edit')->name('destroy');
     });
 
+    // Meetings: minutes and the actions agreed.
+    Route::prefix('meetings')->name('meetings.')->middleware('can:meetings.view')->controller(MeetingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:meetings.create')->name('create');
+        Route::post('/', 'store')->middleware('can:meetings.create')->name('store');
+        Route::prefix('/{meeting}')->whereNumber('meeting')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->name('edit');
+            Route::put('/', 'update')->name('update');
+            Route::delete('/', 'destroy')->name('destroy');
+            Route::post('/actions', 'storeAction')->name('actions.store');
+            Route::post('/actions/{action}/toggle', 'toggleAction')->whereNumber('action')->name('actions.toggle');
+            Route::delete('/actions/{action}', 'destroyAction')->whereNumber('action')->name('actions.destroy');
+        });
+    });
+
     // Policies: people read and confirm them; a new version asks again.
     Route::prefix('policies')->name('policies.')->middleware('can:policies.view')->controller(PolicyController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -905,6 +923,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/totals/export', 'exportTotals')->middleware('can:overtime.approve')->name('totals.export');
         Route::post('/{claim}/cancel', 'cancel')->whereNumber('claim')->name('cancel');
         Route::post('/{claim}/decide', 'decide')->whereNumber('claim')->middleware('can:overtime.approve')->name('decide');
+    });
+
+    // Toolbox talks: short safety talks and who heard them.
+    Route::prefix('toolbox-talks')->name('toolbox-talks.')->middleware('can:toolbox_talks.view')->controller(ToolboxTalkController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:toolbox_talks.create')->name('create');
+        Route::post('/', 'store')->middleware('can:toolbox_talks.create')->name('store');
+        Route::get('/{talk}', 'show')->whereNumber('talk')->name('show');
+        Route::delete('/{talk}', 'destroy')->whereNumber('talk')->name('destroy');
     });
 
     // Training: courses, who completed them and which certificates run out.
