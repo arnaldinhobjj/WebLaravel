@@ -52,6 +52,18 @@ class Attachables
         };
     }
 
+    /**
+     * Locks the record a file is attached to until the current transaction
+     * ends, for pages whose own actions depend on their attachments. An
+     * expense claim is locked so removing a receipt can't race its approval.
+     */
+    public static function lockOwner(string $type, string $id): void
+    {
+        if ($type === 'expense' && ctype_digit($id)) {
+            ExpenseClaim::whereKey((int) $id)->lockForUpdate()->first();
+        }
+    }
+
     public static function canView(User $person, string $type, string $id): bool
     {
         $record = self::find($type, $id);

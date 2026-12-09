@@ -108,16 +108,23 @@ class ExpenseController extends Controller
             'decision_note' => ['nullable', 'required_if:decision,reject', 'string', 'max:200'],
         ], ['decision_note.required_if' => 'Say why it was rejected.']);
 
-        if ($data['decision'] === 'approve' && $claim->isMissingReceipt()) {
-            throw ValidationException::withMessages(['decision' => 'Claims of '.PurchaseOrder::money(ExpenseClaim::RECEIPT_NEEDED_FROM_CENTS).' or more need a receipt before they can be approved.']);
-        }
+        $decided = DB::connection($claim->getConnectionName())->transaction(function () use ($claim, $data, $me): bool {
+            $locked = ExpenseClaim::whereKey($claim->id)->lockForUpdate()->first();
+            if ($locked?->status !== 'pending') {
+                return false;
+            }
+            if ($data['decision'] === 'approve' && $locked->isMissingReceipt()) {
+                throw ValidationException::withMessages(['decision' => 'Claims of '.PurchaseOrder::money(ExpenseClaim::RECEIPT_NEEDED_FROM_CENTS).' or more need a receipt before they can be approved.']);
+            }
 
-        $decided = ExpenseClaim::whereKey($claim->id)->where('status', 'pending')->update([
-            'status' => $data['decision'] === 'approve' ? 'approved' : 'rejected',
-            'decided_by_id' => $me->id, 'decided_at' => now(), 'decision_note' => $data['decision_note'] ?? null,
-            'updated_at' => now(),
-        ]);
-        if ($decided === 0) {
+            $locked->update([
+                'status' => $data['decision'] === 'approve' ? 'approved' : 'rejected',
+                'decided_by_id' => $me->id, 'decided_at' => now(), 'decision_note' => $data['decision_note'] ?? null,
+            ]);
+
+            return true;
+        });
+        if (! $decided) {
             return back()->withErrors(['decision' => 'Someone else has already decided this claim.']);
         }
         $claim->refresh();
