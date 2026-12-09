@@ -4,7 +4,9 @@ namespace App\Models;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 /**
  * One anonymous answer to the weekly pulse: how the week went, 1 to 5, and
@@ -13,6 +15,8 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['week_start', 'score', 'comment'])]
 class PulseAnswer extends Model
 {
+    use HasUuids;
+
     public $timestamps = false;
 
     /**
@@ -39,6 +43,15 @@ class PulseAnswer extends Model
     protected function casts(): array
     {
         return ['week_start' => 'date', 'score' => 'integer'];
+    }
+
+    /**
+     * A random (v4) id: Laravel's default is time-ordered, which would
+     * give away the order people answered in.
+     */
+    public function newUniqueId(): string
+    {
+        return (string) Str::uuid();
     }
 
     /**

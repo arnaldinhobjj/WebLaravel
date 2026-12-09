@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\AfterHoursRequest;
 use App\Models\Building;
+use App\Models\User;
 use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -90,6 +92,17 @@ class AfterHoursController extends Controller
 
         if ($created === null) {
             throw ValidationException::withMessages(['starts_at' => 'You already have a request covering some of that time.'])->errorBag('request');
+        }
+
+        // Tonight's requests can't wait for the morning reminder.
+        if ($created->starts_at->lt(AfterHoursRequest::tonight()[1])) {
+            $approvers = User::with(['tags', 'department.tags'])->whereKeyNot($me->id)->get()
+                ->filter(fn (User $user): bool => $user->hasPermission('after_hours.approve'));
+            Notification::send($approvers, new DueDateReminder(
+                "Out of hours tonight: {$me->name}",
+                "{$created->when()} · {$created->reason}",
+                route('after-hours.index', ['tab' => 'pending'], false).'#request-'.$created->id,
+            ));
         }
 
         return redirect()->route('after-hours.index', ['tab' => 'mine'])->with('status', 'Request sent to security.');

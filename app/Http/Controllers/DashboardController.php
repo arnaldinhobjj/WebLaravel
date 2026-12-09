@@ -133,7 +133,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * What the person may add: My day, Who’s in with the in/out board, the ticket widgets with access to
+     * What the person may add: My day, Who’s in with the in/out board, Checks due with a safety register, the ticket widgets with access to
      * tickets, and a table widget for each table they may see.
      *
      * @param  array<string, TableSource>  $tables
@@ -144,6 +144,9 @@ class DashboardController extends Controller
         $items = [['type' => DashboardWidgetType::MyDay->value, 'source' => null, 'label' => DashboardWidgetType::MyDay->label(), 'description' => DashboardWidgetType::MyDay->description(), 'icon' => 'calendar']];
         if ($me->can('whereabouts.view')) {
             $items[] = ['type' => DashboardWidgetType::WhosIn->value, 'source' => null, 'label' => DashboardWidgetType::WhosIn->label(), 'description' => DashboardWidgetType::WhosIn->description(), 'icon' => 'users'];
+        }
+        if (collect(DashboardWidgetType::CHECKS_DUE_PERMISSIONS)->contains(fn (string $permission): bool => $me->can($permission))) {
+            $items[] = ['type' => DashboardWidgetType::ChecksDue->value, 'source' => null, 'label' => DashboardWidgetType::ChecksDue->label(), 'description' => DashboardWidgetType::ChecksDue->description(), 'icon' => 'list-checks'];
         }
         foreach ($tables as $key => $table) {
             $items[] = ['type' => DashboardWidgetType::Table->value, 'source' => $key, 'label' => "{$table->label()} table", 'description' => $table->description(), 'icon' => 'table'];

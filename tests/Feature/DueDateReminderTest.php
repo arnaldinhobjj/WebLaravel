@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\AfterHoursRequest;
+use App\Models\AsbestosItem;
 use App\Models\CleaningArea;
 use App\Models\CleaningLog;
 use App\Models\Contract;
@@ -13,6 +15,9 @@ use App\Models\EquipmentCalibration;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireExtinguisher;
+use App\Models\Fridge;
+use App\Models\LeaveRequest;
+use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
 use App\Models\LoneWorkSession;
 use App\Models\Meeting;
@@ -283,5 +288,51 @@ class DueDateReminderTest extends TestCase
         $this->assertSame('2 overdue. First: PAT-0002, PAT-0001.', $tester->notifications->sole()->data['detail']);
         $this->assertSame('2 dock bookings tomorrow', $goodsIn->notifications->sole()->data['title']);
         $this->assertSame('First: Northline, Dock 2 at 08:00.', $goodsIn->notifications->sole()->data['detail']);
+    }
+
+    public function test_return_to_work_asbestos_lifting_fridges_and_out_of_hours_are_reminded(): void
+    {
+        $this->travelTo('2026-12-09 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $manager = User::factory()->withPermissions('leave.view', 'leave.approve')->create();
+        $surveyor = User::factory()->withPermissions('asbestos.view', 'asbestos.edit')->create();
+        $engineer = User::factory()->withPermissions('lifting.view', 'lifting.edit')->create();
+        $kitchen = User::factory()->withPermissions('fridges.view', 'fridges.log')->create();
+        $security = User::factory()->withPermissions('after_hours.view', 'after_hours.approve')->create();
+        $derek = User::factory()->create(['name' => 'Derek Lamar']);
+
+        LeaveRequest::create(['user_id' => $derek->id, 'type' => 'sick', 'starts_on' => '2026-12-01', 'ends_on' => '2026-12-04', 'days' => 4, 'status' => 'approved']);
+        LeaveRequest::create(['user_id' => $derek->id, 'type' => 'annual', 'starts_on' => '2026-11-20', 'ends_on' => '2026-11-21', 'days' => 2, 'status' => 'approved']);
+
+        $board = AsbestosItem::create(['reference' => 'ACM-02', 'material' => 'Board', 'location' => 'Plant room', 'reinspect_months' => 12, 'condition' => 'good']);
+        $board->inspections()->create(['inspected_on' => '2025-12-15', 'condition' => 'good', 'inspected_by' => 'Surveyor']);
+        $tiles = AsbestosItem::create(['reference' => 'ACM-01', 'material' => 'Tiles', 'location' => 'Canteen', 'reinspect_months' => 12, 'condition' => 'good']);
+        $tiles->inspections()->create(['inspected_on' => '2026-11-01', 'condition' => 'good', 'inspected_by' => 'Surveyor']);
+
+        LiftingEquipment::create(['reference' => 'LE-09', 'name' => 'New sling', 'kind' => 'accessory', 'swl_kg' => 1000, 'exam_months' => 6]);
+        $forklift = LiftingEquipment::create(['reference' => 'LE-01', 'name' => 'Forklift', 'kind' => 'forklift', 'swl_kg' => 2500, 'exam_months' => 12]);
+        $forklift->examinations()->create(['examined_on' => '2026-10-01', 'examiner' => 'Allied', 'result' => 'pass']);
+
+        $fridge = Fridge::create(['name' => 'Canteen fridge', 'kind' => 'fridge', 'min_c' => 0, 'max_c' => 5]);
+        $fridge->readings()->create(['taken_at' => '2026-12-08 09:00', 'temperature_c' => 3, 'in_range' => true]);
+        $read = Fridge::create(['name' => 'Vaccine fridge', 'kind' => 'medical', 'min_c' => 2, 'max_c' => 8]);
+
+        AfterHoursRequest::create(['user_id' => $derek->id, 'starts_at' => '2026-12-09 20:00', 'ends_at' => '2026-12-09 23:00', 'reason' => 'Stock count', 'status' => 'pending']);
+        AfterHoursRequest::create(['user_id' => $derek->id, 'starts_at' => '2026-12-12 09:00', 'ends_at' => '2026-12-12 12:00', 'reason' => 'Saturday', 'status' => 'pending']);
+
+        // Return to work, ACM-02 (due 15 Dec), LE-09 (never examined) and tonight's request; fridges wait for their own run.
+        $this->artisan('reminders:send')->expectsOutput('Sent 4 reminders.')->assertSuccessful();
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+        $this->assertSame(['1 return-to-work interview to hold', 'Back from sick leave: Derek Lamar.'], [$manager->notifications->sole()->data['title'], $manager->notifications->sole()->data['detail']]);
+        $this->assertSame(['1 asbestos item to inspect', 'First: ACM-02.'], [$surveyor->notifications->sole()->data['title'], $surveyor->notifications->sole()->data['detail']]);
+        $this->assertSame(['1 lifting item to examine or repair', '1 not to be used. First: LE-09.'], [$engineer->notifications->sole()->data['title'], $engineer->notifications->sole()->data['detail']]);
+        $this->assertSame(['1 out-of-hours request for tonight waiting', 'Derek Lamar from 20:00.'], [$security->notifications->sole()->data['title'], $security->notifications->sole()->data['detail']]);
+        $this->assertCount(0, $kitchen->notifications);
+
+        $this->travelTo('2026-12-09 11:00:00');
+        $read->readings()->create(['taken_at' => now()->subHour(), 'temperature_c' => 5, 'in_range' => true]);
+        $this->artisan('reminders:send --fridges')->expectsOutput('Sent 1 reminder.');
+        $this->artisan('reminders:send --fridges')->expectsOutput('Sent 0 reminders.');
+        $this->assertSame(['1 fridge not read today', 'Canteen fridge.'], [$kitchen->fresh()->notifications->sole()->data['title'], $kitchen->fresh()->notifications->sole()->data['detail']]);
     }
 }

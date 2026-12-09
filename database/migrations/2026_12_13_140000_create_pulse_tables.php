@@ -15,14 +15,15 @@ return new class extends Migration
     }
 
     /**
-     * A weekly 1–5 pulse. Answers carry no name and no time, so they can't
-     * be traced back; a separate list of who has answered which week stops
+     * A weekly 1–5 pulse. Answers carry no name and no time, and a random
+     * id rather than a running number, so their order can't be matched to
+     * who answered; a separate list of who has answered which week stops
      * anyone answering twice.
      */
     public function up(): void
     {
         Schema::connection($this->getConnection())->create('pulse_answers', function (Blueprint $table) {
-            $table->id();
+            $table->uuid('id')->primary();
             $table->date('week_start');
             $table->unsignedTinyInteger('score');
             $table->string('comment', 500)->nullable();

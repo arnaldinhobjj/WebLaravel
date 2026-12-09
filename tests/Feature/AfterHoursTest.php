@@ -29,10 +29,12 @@ class AfterHoursTest extends TestCase
             ->assertSessionHasErrors(['ends_at' => 'One request can cover up to 16 hours.'], errorBag: 'request');
 
         $this->post(route('after-hours.store'), $ask())->assertSessionHas('status', 'Request sent to security.');
+        $this->assertSame('Out of hours tonight: Tom Achebe', $guard->notifications()->sole()->data['title']);
         $this->post(route('after-hours.store'), $ask(['starts_at' => '2026-12-09T21:00', 'ends_at' => '2026-12-09T23:00']))
             ->assertSessionHasErrors(['starts_at' => 'You already have a request covering some of that time.'], errorBag: 'request');
         // Saturday daytime counts as out of hours.
         $this->post(route('after-hours.store'), $ask(['starts_at' => '2026-12-12T10:00', 'ends_at' => '2026-12-12T13:00', 'reason' => 'Stocktake']))->assertSessionHasNoErrors();
+        $this->assertCount(1, $guard->notifications()->get(), 'Saturday’s request waits for the morning reminder.');
 
         $tonight = AfterHoursRequest::where('reason', 'Switch upgrade')->sole();
         $this->get(route('after-hours.index', ['tab' => 'tonight']))->assertOk()->assertDontSee('Coming up')->assertSeeInOrder(['Switch upgrade', 'Waiting']);

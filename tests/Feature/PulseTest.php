@@ -29,6 +29,7 @@ class PulseTest extends TestCase
             ->assertSessionHas('status', 'You’ve already answered this week. Thanks!');
 
         $this->assertSame(1, PulseAnswer::count());
+        $this->assertSame(4, (int) PulseAnswer::sole()->id[14], 'Answer ids are random, not time-ordered.');
         $this->assertSame(['id', 'week_start', 'score', 'comment'], Schema::connection((new PulseAnswer)->getConnectionName())->getColumnListing('pulse_answers'));
         $this->assertSame('2026-12-07', PulseSubmission::sole()->week_start->toDateString());
         $this->get(route('pulse.index'))->assertSee('You’ve answered this week.')->assertSee('Monday 14 Dec')->assertDontSee('How was your week?');
