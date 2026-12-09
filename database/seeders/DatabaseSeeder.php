@@ -15,6 +15,8 @@ use App\Models\Contract;
 use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
 use App\Models\Department;
+use App\Models\Desk;
+use App\Models\DeskBooking;
 use App\Models\EmergencyContact;
 use App\Models\Equipment;
 use App\Models\EquipmentCalibration;
@@ -25,6 +27,7 @@ use App\Models\FireDrill;
 use App\Models\FireExtinguisher;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidTreatment;
+use App\Models\FuelFillUp;
 use App\Models\HandoverNote;
 use App\Models\Incident;
 use App\Models\Inspection;
@@ -210,6 +213,8 @@ class DatabaseSeeder extends Seeder
         $this->seedOnCall($people);
         $this->seedThanks($people);
         $this->seedEmergencyContacts($people);
+        $this->seedDesks($people);
+        $this->seedFuel($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1657,6 +1662,47 @@ class DatabaseSeeder extends Seeder
         foreach ($contacts as $person => $list) {
             foreach ($list as $index => [$name, $relationship, $phone]) {
                 EmergencyContact::create(['user_id' => $people[$person]->id, 'position' => $index + 1, 'name' => $name, 'relationship' => $relationship, 'phone' => $phone]);
+            }
+        }
+    }
+
+    /**
+     * Hot desks on the first floor of Building C, with a few booked this week.
+     */
+    private function seedDesks($people): void
+    {
+        $buildingC = Building::where('name', 'Building C')->value('id');
+        $desks = collect([
+            ['C1-01', 'First floor, by the windows', 'Two monitors'],
+            ['C1-02', 'First floor, by the windows', 'Two monitors'],
+            ['C1-03', 'First floor, middle', 'Standing desk'],
+            ['C1-04', 'First floor, middle', null],
+            ['C1-05', 'First floor, by the kitchen', null],
+            ['C1-06', 'First floor, by the kitchen', 'Docking station'],
+        ])->mapWithKeys(fn (array $desk): array => [$desk[0] => Desk::create(['code' => $desk[0], 'building_id' => $buildingC, 'area' => $desk[1], 'features' => $desk[2]])]);
+        $desks['C1-06']->update(['out_of_use' => true]);
+
+        $nextWeekday = fn (int $after): Carbon => collect(range($after, $after + 6))->map(fn (int $days): Carbon => today()->addDays($days))->first(fn (Carbon $day): bool => $day->isWeekday());
+        foreach ([['C1-01', 'Priya Natarajan', 0], ['C1-03', 'Helena Brandt', 0], ['C1-02', 'Alex Morgan', 1], ['C1-01', 'Priya Natarajan', 3]] as [$code, $person, $after]) {
+            DeskBooking::create(['desk_id' => $desks[$code]->id, 'user_id' => $people[$person]->id, 'booked_on' => $nextWeekday($after)]);
+        }
+    }
+
+    /**
+     * Six months of fill-ups for the two diesel vans, about every ten days.
+     */
+    private function seedFuel($people): void
+    {
+        foreach ([['LK70PRN', 'Tom Achebe', 53110, 31.5], ['YD68TRG', 'Sam Okafor', 96015, 38.0]] as [$registration, $driver, $odometer, $mpg]) {
+            $vehicle = Vehicle::where('registration', $registration)->sole();
+            foreach (range(0, 17) as $step) {
+                $daysAgo = 3 + $step * 10;
+                $miles = 380 + ($step * 37) % 90;
+                $litres = round($miles / $mpg * FuelFillUp::LITRES_PER_GALLON, 2);
+                $vehicle->fillUps()->create([
+                    'user_id' => $people[$driver]->id, 'filled_on' => today()->subDays($daysAgo), 'litres' => $litres,
+                    'cost_cents' => (int) round($litres * (142 + $step % 5)), 'odometer' => $odometer - $step * 410, 'full_tank' => $step % 6 !== 4,
+                ]);
             }
         }
     }

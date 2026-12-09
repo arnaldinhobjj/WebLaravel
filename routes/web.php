@@ -24,6 +24,7 @@ use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
 use App\Http\Controllers\DefaultDashboardController;
 use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\DeskController;
 use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailSettingsController;
@@ -38,6 +39,7 @@ use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\FindController;
 use App\Http\Controllers\FireSafetyController;
 use App\Http\Controllers\FirstAidController;
+use App\Http\Controllers\FuelFillUpController;
 use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
@@ -455,6 +457,8 @@ Route::middleware('auth')->group(function () {
             Route::post('/readings', 'storeReading')->middleware('can:fleet.edit')->name('readings.store');
             Route::get('/check', [VehicleCheckController::class, 'create'])->middleware('can:fleet.check')->name('checks.create');
             Route::post('/checks', [VehicleCheckController::class, 'store'])->middleware('can:fleet.check')->name('checks.store');
+            Route::post('/fuel', [FuelFillUpController::class, 'store'])->middleware('can:fleet.check')->name('fuel.store');
+            Route::delete('/fuel/{fillUp}', [FuelFillUpController::class, 'destroy'])->whereNumber('fillUp')->name('fuel.destroy');
         });
     });
 
@@ -808,6 +812,15 @@ Route::middleware('auth')->group(function () {
         Route::post('/{tin}/spend', 'spend')->whereNumber('tin')->middleware('can:petty_cash.edit')->name('spend');
         Route::post('/{tin}/top-up', 'topUp')->whereNumber('tin')->middleware('can:petty_cash.edit')->name('top-up');
         Route::post('/{tin}/count', 'count')->whereNumber('tin')->middleware('can:petty_cash.edit')->name('count');
+    });
+
+    // Desks: hot desks booked by the day.
+    Route::prefix('desks')->name('desks.')->middleware('can:desks.view')->controller(DeskController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:desks.edit')->name('store');
+        Route::post('/{desk}/book', 'book')->whereNumber('desk')->middleware('can:desks.book')->name('book');
+        Route::post('/{desk}/toggle', 'toggle')->whereNumber('desk')->middleware('can:desks.edit')->name('toggle');
+        Route::delete('/bookings/{booking}', 'cancel')->whereNumber('booking')->name('cancel');
     });
 
     // Lockers: banks of lockers and who has each one.

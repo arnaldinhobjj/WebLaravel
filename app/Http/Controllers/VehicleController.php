@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\FuelFillUp;
 use App\Models\ParkingPermit;
 use App\Models\User;
 use App\Models\Vehicle;
@@ -64,6 +65,7 @@ class VehicleController extends Controller
             'readings' => $readings->take(20),
             'milesThisYear' => $this->distanceSince($readings, today()->startOfYear()),
             'checks' => $vehicle->checks()->with('user')->limit(10)->get(),
+            ...$this->fuel($vehicle),
         ]);
     }
 
@@ -109,6 +111,30 @@ class VehicleController extends Controller
         $vehicle->readings()->create($data + ['user_id' => CurrentUser::get()->id]);
 
         return redirect()->route('fleet.show', $vehicle)->with('status', 'Reading saved: '.number_format($data['odometer']).'.');
+    }
+
+    /**
+     * The last year of fill-ups with miles per gallon, and the fuel spend for
+     * each of the last six months.
+     *
+     * @return array{fillUps: Collection<int, FuelFillUp>, mpg: array<int, float>, averageMpg: ?float, fuelByMonth: array<string, int>}
+     */
+    private function fuel(Vehicle $vehicle): array
+    {
+        $fillUps = $vehicle->fillUps()->with('user')->whereDate('filled_on', '>=', today()->subYear())->get();
+        $mpg = FuelFillUp::milesPerGallon($fillUps);
+        $fuelByMonth = [];
+        foreach (range(5, 0) as $monthsAgo) {
+            $month = today()->startOfMonth()->subMonths($monthsAgo);
+            $fuelByMonth[$month->format('M Y')] = (int) $fillUps->filter(fn (FuelFillUp $fillUp): bool => $fillUp->filled_on->isSameMonth($month))->sum('cost_cents');
+        }
+
+        return [
+            'fillUps' => $fillUps->take(15),
+            'mpg' => $mpg,
+            'averageMpg' => $mpg === [] ? null : round(array_sum($mpg) / count($mpg), 1),
+            'fuelByMonth' => $fuelByMonth,
+        ];
     }
 
     /**
