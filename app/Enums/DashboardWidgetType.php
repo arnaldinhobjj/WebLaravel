@@ -15,6 +15,10 @@ enum DashboardWidgetType: string
     case MyDay = 'my_day';
     case WhosIn = 'whos_in';
     case ChecksDue = 'checks_due';
+    case Anniversaries = 'anniversaries';
+
+    /** How far ahead the Work anniversaries widget looks, in days. */
+    public const ANNIVERSARY_DAYS = 30;
 
     /** Any one of these lets someone add the Checks due widget. */
     public const CHECKS_DUE_PERMISSIONS = ['pat.view', 'fire_safety.view', 'asbestos.view', 'lifting.view', 'fridges.view', 'ladders.view', 'defibrillators.view', 'safety_stations.view', 'building_certificates.view', 'racking.view', 'forklifts.view', 'lev.view', 'peeps.view_all', 'safety_roles.view'];
@@ -33,6 +37,7 @@ enum DashboardWidgetType: string
             self::MyDay => 'My day',
             self::WhosIn => 'Who’s in',
             self::ChecksDue => 'Checks due',
+            self::Anniversaries => 'Work anniversaries',
         };
     }
 
@@ -50,6 +55,7 @@ enum DashboardWidgetType: string
             self::MyDay => 'Your shift and room bookings today, actions due, keys you hold and policies to confirm.',
             self::WhosIn => 'Today’s in/out board: how many people are in the office, on site, at home or away, and who is in.',
             self::ChecksDue => 'Safety checks overdue or due soon: PAT retests, extinguisher services, emergency lighting tests, fire door inspections, asbestos re-inspections, lifting equipment examinations, ladders, defibrillators, eyewash stations and spill kits, fire risk assessments, building certificates, racking, forklifts, extraction (LEV), evacuation plans, safety role cover, and fridges not read today.',
+            self::Anniversaries => 'Who reaches a work anniversary in the next '.self::ANNIVERSARY_DAYS.' days, and how many years.',
         };
     }
 
@@ -62,6 +68,6 @@ enum DashboardWidgetType: string
     /** Whether the widget shows tickets, and so needs the tickets.view permission and has a scope. */
     public function isAboutTickets(): bool
     {
-        return ! in_array($this, [self::Table, self::MyDay, self::WhosIn, self::ChecksDue], true);
+        return ! in_array($this, [self::Table, self::MyDay, self::WhosIn, self::ChecksDue, self::Anniversaries], true);
     }
 }

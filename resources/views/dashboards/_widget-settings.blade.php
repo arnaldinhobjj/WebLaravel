@@ -62,6 +62,8 @@
                 <p class="muted">Everyone who opens the dashboard sees their own day here.</p>
             @elseif ($widget->type === \App\Enums\DashboardWidgetType::WhosIn)
                 <p class="muted">Shows today’s in/out board to everyone who can see it.</p>
+            @elseif ($widget->type === \App\Enums\DashboardWidgetType::Anniversaries)
+                <p class="muted">Shows everyone who can see the directory the work anniversaries coming up.</p>
             @elseif ($widget->type === \App\Enums\DashboardWidgetType::ChecksDue)
                 <p class="muted">Each viewer sees the registers they have access to.</p>
             @elseif ($tables === [])

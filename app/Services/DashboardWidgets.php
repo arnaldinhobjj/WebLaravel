@@ -74,6 +74,10 @@ class DashboardWidgets
             return $this->viewer->can('whereabouts.view') ? $this->whosIn() : ['denied' => 'You don’t have access to the in/out board.'];
         }
 
+        if ($widget->type === DashboardWidgetType::Anniversaries) {
+            return $this->viewer->can('directory.view') ? ['people' => $this->anniversaries()] : ['denied' => 'You don’t have access to the people directory.'];
+        }
+
         if ($widget->type === DashboardWidgetType::ChecksDue) {
             $rows = $this->checksDue();
 
@@ -92,7 +96,7 @@ class DashboardWidgets
             DashboardWidgetType::TicketsByCategory => $this->byCategory($widget->scope),
             DashboardWidgetType::ResolvedTrend => $this->resolvedTrend($widget->scope),
             DashboardWidgetType::RecentActivity => $this->recentActivity($widget->scope),
-            DashboardWidgetType::Table, DashboardWidgetType::MyDay, DashboardWidgetType::WhosIn, DashboardWidgetType::ChecksDue => [],
+            DashboardWidgetType::Table, DashboardWidgetType::MyDay, DashboardWidgetType::WhosIn, DashboardWidgetType::ChecksDue, DashboardWidgetType::Anniversaries => [],
         };
     }
 
@@ -303,6 +307,36 @@ class DashboardWidgets
             'inOffice' => $board->where('status', 'office')->pluck('user')->values(),
             'total' => $board->count(),
         ];
+    }
+
+    /**
+     * People whose work anniversary falls in the next ANNIVERSARY_DAYS days
+     * (today included), soonest first. Someone who started on 29 February
+     * celebrates on 28 February in other years.
+     *
+     * @return list<array{user: User, on: CarbonImmutable, years: int}>
+     */
+    private function anniversaries(): array
+    {
+        $today = CarbonImmutable::today();
+        $until = $today->addDays(DashboardWidgetType::ANNIVERSARY_DAYS);
+
+        return User::whereNotNull('started_on')->where('started_on', '<', $today->subYear()->addDays(DashboardWidgetType::ANNIVERSARY_DAYS + 1)->toDateString())
+            ->orderBy('name')->get(['id', 'name', 'username', 'started_on'])
+            ->map(function (User $person) use ($today): array {
+                $started = CarbonImmutable::parse($person->started_on);
+                $years = max(1, $today->year - $started->year);
+                $on = $started->addYearsNoOverflow($years);
+                if ($on->lt($today)) {
+                    $years++;
+                    $on = $started->addYearsNoOverflow($years);
+                }
+
+                return ['user' => $person, 'on' => $on, 'years' => $years];
+            })
+            ->filter(fn (array $row): bool => $row['on']->lte($until))
+            ->sortBy(fn (array $row): string => $row['on']->format('Ymd').$row['user']->name)
+            ->values()->all();
     }
 
     /**
