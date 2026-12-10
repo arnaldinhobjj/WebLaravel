@@ -126,6 +126,7 @@ use App\Http\Controllers\PulseController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\RackingController;
+use App\Http\Controllers\RegisterExportController;
 use App\Http\Controllers\ReorderController;
 use App\Http\Controllers\RetentionController;
 use App\Http\Controllers\ReturnToWorkController;
@@ -1258,6 +1259,7 @@ Route::middleware('auth')->group(function () {
 
     // Exports: every CSV export I may download.
     Route::get('/reports/exports', [ExportController::class, 'index'])->middleware('can:exports-page')->name('reports.exports');
+    Route::get('/reports/exports/{register}', [RegisterExportController::class, 'show'])->name('reports.exports.register');
 
     // Reports: compliance figures across training, maintenance, incidents, patrols, meters and access.
     Route::prefix('reports')->name('reports.')->middleware('can:reports.compliance')->controller(ComplianceReportController::class)->group(function () {
