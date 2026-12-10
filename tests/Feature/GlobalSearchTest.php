@@ -397,7 +397,7 @@ class GlobalSearchTest extends TestCase
         PurchaseRequest::create(['requested_by_id' => $finance->id, 'item' => 'Gloves', 'quantity' => 5, 'reason' => 'For the Kestrel job', 'status' => 'ordered']);
         $card = CompanyCard::create(['holder_id' => $other->id, 'name' => 'Visa', 'last_four' => '4421']);
         $line = CardTransaction::create(['company_card_id' => $card->id, 'spent_on' => '2026-12-08', 'merchant' => 'Kestrel Tools', 'amount_cents' => 4500, 'category' => 'equipment', 'status' => 'unexplained']);
-        SoftwareSubscription::create(['name' => 'Kestrel CAD', 'vendor' => 'Kestrel Software', 'category' => 'design', 'billing' => 'yearly', 'cost_cents' => 120000, 'renews_on' => '2027-03-01', 'notice_days' => 30, 'status' => 'active']);
+        SoftwareSubscription::create(['name' => 'Kestrel CAD', 'vendor' => 'Kestrel Software', 'category' => 'design', 'billing' => 'annual', 'cost_cents' => 120000, 'renews_on' => '2027-03-01', 'notice_days' => 30, 'status' => 'active']);
         $policy = InsurancePolicy::create(['kind' => 'motor', 'insurer' => 'Roadwise', 'policy_number' => 'RW-1', 'starts_on' => '2026-06-01', 'ends_on' => '2027-05-31', 'premium_cents' => 90000]);
         $policy->claims()->create(['incident_on' => '2026-11-01', 'description' => 'Van hit a bollard at Kestrel Road', 'status' => 'open']);
         $gift = Gift::create(['user_id' => $other->id, 'direction' => 'received', 'kind' => 'gift', 'counterparty' => 'Kestrel Fixings', 'description' => 'Hamper', 'value_cents' => 4000, 'occurred_on' => '2026-12-01', 'status' => 'noted']);
@@ -408,6 +408,7 @@ class GlobalSearchTest extends TestCase
         $this->assertSame(['REQ-0002 · Gloves', 'REQ-0001 · Kestrel ladder'], $byLabel['Purchase requests']);
         $this->assertSame(['Kestrel Tools · £45.00'], $byLabel['Card payments']);
         $this->assertSame(['Kestrel CAD · Kestrel Software'], $byLabel['Subscriptions']);
+        $this->assertSame('Renews 1 Mar 2027', collect($groups)->firstWhere('label', 'Subscriptions')['items'][0]['detail']);
         $this->assertSame([$policy->label()], $byLabel['Insurance']);
         $this->assertSame(['Gift from Kestrel Fixings'], $byLabel['Gifts and hospitality']);
         $this->assertSame(['Kestrel Holdings · Family or close friend there'], $byLabel['Declarations of interest']);

@@ -733,7 +733,7 @@ class GlobalSearch
                 ->orderBy('name')->limit($perGroup)->get()
                 ->map(fn (SoftwareSubscription $subscription): array => [
                     'title' => $subscription->name.($subscription->vendor ? " · {$subscription->vendor}" : ''),
-                    'detail' => $subscription->status === 'active' ? 'Renews '.$subscription->nextRenewal()->format('j M Y') : 'Cancelled',
+                    'detail' => $subscription->status === 'active' ? 'Renews '.$subscription->renews_on->format('j M Y') : 'Cancelled',
                     'url' => $me->hasPermission('subscriptions.edit') ? route('subscriptions.edit', $subscription) : route('subscriptions.index', ['tab' => $subscription->status]),
                 ])];
         }

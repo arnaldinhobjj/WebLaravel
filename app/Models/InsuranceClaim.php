@@ -50,6 +50,14 @@ class InsuranceClaim extends Model
         return $this->belongsTo(InsurancePolicy::class, 'insurance_policy_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function recordedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recorded_by_id');
+    }
+
     public function isOpen(): bool
     {
         return in_array($this->status, self::OPEN_STATUSES, true);

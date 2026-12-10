@@ -7,9 +7,11 @@ use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
+use App\Models\CardTransaction;
 use App\Models\CctvRequest;
 use App\Models\CleaningArea;
 use App\Models\CleaningLog;
+use App\Models\CompanyCard;
 use App\Models\CompanyEvent;
 use App\Models\Contract;
 use App\Models\ContractorVisit;
@@ -32,7 +34,11 @@ use App\Models\FireRiskAssessment;
 use App\Models\Forklift;
 use App\Models\ForkliftOperator;
 use App\Models\Fridge;
+use App\Models\Gift;
 use App\Models\HealthSurveillanceEnrolment;
+use App\Models\InsurancePolicy;
+use App\Models\InterestConfirmation;
+use App\Models\InterestDeclaration;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
@@ -52,6 +58,7 @@ use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PpeIssue;
 use App\Models\Probation;
+use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
 use App\Models\RightToWorkCheck;
 use App\Models\SafetyRole;
@@ -60,6 +67,7 @@ use App\Models\Shift;
 use App\Models\ShiftSwap;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
+use App\Models\SoftwareSubscription;
 use App\Models\StockBatch;
 use App\Models\StockItem;
 use App\Models\Substance;
@@ -690,5 +698,82 @@ class DueDateReminderTest extends TestCase
         ], $bells($storeman));
 
         $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+    }
+
+    public function test_finance_registers_remind_whoever_looks_after_them(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $buyer = User::factory()->withPermissions('purchase_requests.manage')->create();
+        $it = User::factory()->withPermissions('subscriptions.edit')->create();
+        $insurer = User::factory()->withPermissions('insurance.edit')->create();
+        $giftManager = User::factory()->withPermissions('gifts.manage')->create();
+        $hr = User::factory()->withPermissions('interests.manage')->create();
+        $owner = User::factory()->create();
+        $sam = User::factory()->create(['name' => 'Sam Okafor']);
+        $holder = User::factory()->create();
+
+        PurchaseRequest::create(['requested_by_id' => $sam->id, 'item' => 'Ladder', 'quantity' => 1, 'reason' => 'Loft', 'status' => 'pending'])->forceFill(['created_at' => '2026-12-01 09:00'])->save();
+        PurchaseRequest::create(['requested_by_id' => $sam->id, 'item' => 'Gloves', 'quantity' => 2, 'reason' => 'Yard', 'status' => 'pending'])->forceFill(['created_at' => '2026-12-09 09:00'])->save();
+
+        $card = CompanyCard::create(['holder_id' => $holder->id, 'name' => 'Visa', 'last_four' => '4421']);
+        $line = ['company_card_id' => $card->id, 'amount_cents' => 1800, 'category' => 'travel'];
+        CardTransaction::create([...$line, 'merchant' => 'Trainline', 'spent_on' => '2026-11-30', 'status' => 'unexplained'])->forceFill(['created_at' => '2026-12-01 09:00'])->save();
+        CardTransaction::create([...$line, 'merchant' => 'Hotel', 'spent_on' => '2026-11-18', 'status' => 'queried'])->forceFill(['created_at' => '2026-11-20 09:00'])->save();
+        CardTransaction::create([...$line, 'merchant' => 'Taxi', 'spent_on' => '2026-12-07', 'status' => 'unexplained'])->forceFill(['created_at' => '2026-12-08 09:00'])->save();
+
+        $subscription = ['category' => 'productivity', 'billing' => 'monthly', 'cost_cents' => 10000, 'auto_renews' => true, 'notice_days' => 30, 'status' => 'active', 'owner_id' => $owner->id];
+        SoftwareSubscription::create([...$subscription, 'name' => 'Chat tool', 'renews_on' => '2027-01-15', 'seats_total' => 10, 'seats_used' => 5]);
+        SoftwareSubscription::create([...$subscription, 'name' => 'Old CRM', 'renews_on' => '2026-12-01']);
+        SoftwareSubscription::create([...$subscription, 'name' => 'Design suite', 'renews_on' => '2027-06-01']);
+        SoftwareSubscription::create([...$subscription, 'name' => 'Gone', 'renews_on' => '2026-11-01', 'status' => 'cancelled', 'cancelled_on' => '2026-10-01']);
+
+        $policy = ['premium_cents' => 1840000, 'starts_on' => '2026-01-01', 'owner_id' => $owner->id];
+        $property = InsurancePolicy::create([...$policy, 'kind' => 'property', 'insurer' => 'Harbour Mutual', 'policy_number' => 'HM-1', 'ends_on' => '2027-01-20']);
+        InsurancePolicy::create([...$policy, 'kind' => 'motor', 'insurer' => 'Roadwise', 'policy_number' => 'RW-1', 'ends_on' => '2026-12-20']);
+        InsurancePolicy::create([...$policy, 'kind' => 'cyber', 'insurer' => 'Cyber Co', 'policy_number' => 'CC-1', 'ends_on' => '2026-12-01']);
+        InsurancePolicy::create([...$policy, 'kind' => 'goods', 'insurer' => 'Old Co', 'policy_number' => 'OC-1', 'ends_on' => '2026-09-01']);
+        $property->claims()->create(['incident_on' => '2026-10-01', 'description' => 'Burst pipe in the store.', 'status' => 'open', 'recorded_by_id' => $sam->id]);
+        $property->claims()->create(['incident_on' => '2026-11-01', 'description' => 'Roof leak.', 'status' => 'submitted', 'submitted_on' => '2026-11-20']);
+
+        $gift = ['user_id' => $sam->id, 'direction' => 'received', 'kind' => 'gift', 'description' => 'Whisky', 'value_cents' => 8000, 'occurred_on' => '2026-11-20'];
+        Gift::create([...$gift, 'counterparty' => 'Brightline IT', 'status' => 'pending'])->forceFill(['created_at' => '2026-12-01 09:00'])->save();
+        Gift::create([...$gift, 'counterparty' => 'Nordic Fixings', 'status' => 'declined', 'decided_at' => '2026-11-25 10:00', 'decision_note' => 'No']);
+        Gift::create([...$gift, 'counterparty' => 'CleanCo', 'status' => 'declined', 'decided_at' => '2026-12-08 10:00', 'decision_note' => 'No']);
+
+        InterestDeclaration::create(['user_id' => $sam->id, 'kind' => 'family', 'party' => 'Kestrel', 'details' => 'Brother'])->forceFill(['created_at' => '2026-12-01 09:00'])->save();
+        InterestConfirmation::create(['user_id' => $holder->id, 'confirmed_on' => '2025-11-01']);
+        InterestConfirmation::create(['user_id' => $it->id, 'confirmed_on' => '2026-06-01']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertSame(['REQ-0001 is still waiting — 1 × Ladder for Sam Okafor, asked for on 1 Dec.'], $bells($buyer));
+        $this->assertEqualsCanonicalizing([
+            'Explain your card payment to Trainline — £18.00 on 30 Nov.',
+            'Explain your card payment to Hotel — £18.00 on 18 Nov, queried by finance.',
+            'Confirm your declarations of interest — You last confirmed on 1 Nov 2025; it’s needed once a year.',
+        ], $bells($holder));
+        $subscriptions = [
+            'Keep Chat tool? — It renews itself on 15 Jan; give notice by 16 Dec to stop it. £1,200.00 a year, and only 5 of 10 licences are used.',
+            'Did Old CRM renew? — It was due to renew on 1 Dec. Mark it renewed or cancelled.',
+        ];
+        $this->assertEqualsCanonicalizing($subscriptions, $bells($it));
+        $insurance = [
+            'Buildings and contents · Harbour Mutual renews on 20 Jan — Policy HM-1, £18,400.00 last year. Get the renewal terms in.',
+            'Motor fleet · Roadwise renews on 20 Dec — Policy RW-1, £18,400.00 last year. Get the renewal terms in.',
+            'Cyber · Cyber Co has ended — Policy CC-1 ended on 1 Dec. Record the renewal, or the cover that replaced it.',
+            'Submit the claim to Harbour Mutual — Burst pipe in the store. Happened on 1 Oct.',
+        ];
+        $this->assertEqualsCanonicalizing($insurance, $bells($insurer));
+        $this->assertEqualsCanonicalizing([...$subscriptions, ...$insurance], $bells($owner));
+        $this->assertSame(['Decide on Sam Okafor’s gift — Gift from Brightline IT, £80.00, declared on 1 Dec.'], $bells($giftManager));
+        $this->assertSame(['Review Sam Okafor’s declaration of interest — Family or close friend there: Kestrel, declared on 1 Dec.'], $bells($hr));
+        $this->assertEqualsCanonicalizing([
+            'Submit the claim to Harbour Mutual — Burst pipe in the store. Happened on 1 Oct.',
+            'Give back the gift from Nordic Fixings — It was declined on 25 Nov. Mark the day you gave it back.',
+            'Confirm your declarations of interest — Please confirm that what you’ve declared is up to date.',
+        ], $bells($sam));
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.')->assertSuccessful();
     }
 }

@@ -9,6 +9,7 @@ use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
+use App\Models\CardTransaction;
 use App\Models\CctvRequest;
 use App\Models\CleaningArea;
 use App\Models\CompanyEvent;
@@ -31,8 +32,13 @@ use App\Models\FireRiskAssessment;
 use App\Models\Forklift;
 use App\Models\ForkliftOperator;
 use App\Models\Fridge;
+use App\Models\Gift;
 use App\Models\HealthSurveillanceCheck;
 use App\Models\HealthSurveillanceEnrolment;
+use App\Models\InsuranceClaim;
+use App\Models\InsurancePolicy;
+use App\Models\InterestConfirmation;
+use App\Models\InterestDeclaration;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
@@ -52,10 +58,12 @@ use App\Models\PestVisit;
 use App\Models\PpeIssue;
 use App\Models\Probation;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
 use App\Models\SafetyStation;
 use App\Models\ShiftSwap;
 use App\Models\SiteInduction;
+use App\Models\SoftwareSubscription;
 use App\Models\StockBatch;
 use App\Models\Substance;
 use App\Models\SupplierCertificate;
@@ -75,6 +83,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -185,7 +194,7 @@ class SendDueDateReminders extends Command
             + $this->remindAboutReturnToWork() + $this->remindAboutAsbestos() + $this->remindAboutLiftingEquipment() + $this->remindAboutOutOfHours()
             + $this->remindAboutSafetyChecks() + $this->remindAboutSafetyRegisters() + $this->remindAboutLeavers()
             + $this->remindAboutPeopleRegisters() + $this->remindManagers() + $this->remindAboutTimesheetsSwapsAndEvents()
-            + $this->remindAboutSecurityRegisters() + $this->remindAboutLogisticsRegisters();
+            + $this->remindAboutSecurityRegisters() + $this->remindAboutLogisticsRegisters() + $this->remindAboutFinanceRegisters();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -1457,6 +1466,134 @@ class SendDueDateReminders extends Command
                 route('after-hours.index', ['tab' => 'pending'], false),
             ),
         );
+    }
+
+    /**
+     * Purchase requests and gifts waiting too long for a decision, card
+     * payments not explained, subscriptions to decide on before their notice
+     * date or that seem to have lapsed, insurance renewing or ended and
+     * claims to chase, declined gifts not given back, declarations of
+     * interest to review, and yearly confirmations that have run out.
+     */
+    private function remindAboutFinanceRegisters(): int
+    {
+        $sent = 0;
+        $money = fn (int $cents): string => PurchaseOrder::money($cents);
+
+        $buyers = null;
+        foreach (PurchaseRequest::with('requestedBy')->where('status', 'pending')->get()->filter->isWaitingTooLong() as $purchase) {
+            $sent += $this->sendOnce(
+                "purchase-request-waiting:{$purchase->id}",
+                $buyers ??= $this->peopleWhoCan('purchase_requests.manage'),
+                new DueDateReminder("{$purchase->number()} is still waiting", "{$purchase->quantity} × {$purchase->item} for ".($purchase->requestedBy?->name ?? 'someone').', asked for on '.$purchase->created_at->format('j M').'.', route('purchase-requests.show', $purchase, false)),
+            );
+        }
+
+        foreach (CardTransaction::with('card.holder')->whereIn('status', ['unexplained', 'queried'])->get()->filter->isOverdue() as $line) {
+            $holder = $line->card?->holder;
+            if ($holder !== null) {
+                $sent += $this->sendOnce(
+                    "card-explain:{$line->id}:{$line->status}",
+                    collect([$holder]),
+                    new DueDateReminder("Explain your card payment to {$line->merchant}", $line->amount().' on '.$line->spent_on->format('j M').($line->status === 'queried' ? ', queried by finance.' : '.'), route('company-cards.lines.show', $line, false)),
+                );
+            }
+        }
+
+        $subscriptionKeepers = null;
+        foreach (SoftwareSubscription::with('owner')->where('status', 'active')->get() as $subscription) {
+            $decideBy = $subscription->auto_renews ? $subscription->noticeBy() : $subscription->renews_on;
+            [$key, $title, $detail] = match (true) {
+                $subscription->isLapsed() => [
+                    "subscription-lapsed:{$subscription->id}:{$subscription->renews_on->toDateString()}", "Did {$subscription->name} renew?",
+                    'It was due to renew on '.$subscription->renews_on->format('j M').'. Mark it renewed or cancelled.',
+                ],
+                $decideBy->betweenIncluded(today(), today()->addDays(14)) => [
+                    "subscription-decide:{$subscription->id}:{$subscription->renews_on->toDateString()}", "Keep {$subscription->name}?",
+                    ($subscription->auto_renews ? 'It renews itself on '.$subscription->renews_on->format('j M').'; give notice by '.$decideBy->format('j M').' to stop it.' : 'It runs out on '.$subscription->renews_on->format('j M').'.')
+                        .' '.$money($subscription->annualCents()).' a year'.($subscription->isUnderused() ? ", and only {$subscription->seats_used} of {$subscription->seats_total} licences are used." : '.'),
+                ],
+                default => [null, null, null],
+            };
+            if ($key !== null) {
+                $subscriptionKeepers ??= $this->peopleWhoCan('subscriptions.edit');
+                $sent += $this->sendOnce($key, $subscriptionKeepers->concat([$subscription->owner])->filter()->unique('id')->values(), new DueDateReminder($title, $detail, route('subscriptions.edit', $subscription, false)));
+            }
+        }
+
+        $insurers = null;
+        foreach (InsurancePolicy::with('owner')->whereDate('ends_on', '>=', today()->subDays(30))->whereDate('ends_on', '<=', today()->addDays(InsurancePolicy::RENEWING_DAYS))->get() as $policy) {
+            $point = $policy->isExpired() ? null : $this->milestone($policy->ends_on, [InsurancePolicy::RENEWING_DAYS, 14]);
+            [$key, $title, $detail] = match (true) {
+                $policy->isExpired() => ["insurance-ended:{$policy->id}:{$policy->ends_on->toDateString()}", "{$policy->label()} has ended", 'Policy '.$policy->policy_number.' ended on '.$policy->ends_on->format('j M').'. Record the renewal, or the cover that replaced it.'],
+                $point !== null => ["insurance-renewal:{$policy->id}:{$policy->ends_on->toDateString()}:{$point}", "{$policy->label()} renews on ".$policy->ends_on->format('j M'), 'Policy '.$policy->policy_number.', '.$money($policy->premium_cents).' last year. Get the renewal terms in.'],
+                default => [null, null, null],
+            };
+            if ($key !== null) {
+                $insurers ??= $this->peopleWhoCan('insurance.edit');
+                $sent += $this->sendOnce($key, $insurers->concat([$policy->owner])->filter()->unique('id')->values(), new DueDateReminder($title, $detail, route('insurance.show', $policy, false)));
+            }
+        }
+
+        foreach (InsuranceClaim::with(['policy.owner', 'recordedBy'])->whereIn('status', InsuranceClaim::OPEN_STATUSES)->get()->filter->needsChasing() as $claim) {
+            $insurers ??= $this->peopleWhoCan('insurance.edit');
+            $sent += $this->sendOnce(
+                "insurance-claim-chase:{$claim->id}:{$claim->status}",
+                $insurers->concat([$claim->policy?->owner, $claim->recordedBy])->filter()->unique('id')->values(),
+                new DueDateReminder(
+                    $claim->status === 'open' ? 'Submit the claim to '.($claim->policy?->insurer ?? 'the insurer') : 'Chase '.($claim->policy?->insurer ?? 'the insurer').' about claim '.($claim->claim_reference ?? '#'.$claim->id),
+                    Str::limit($claim->description, 80).($claim->status === 'open' ? ' Happened on '.$claim->incident_on->format('j M').'.' : ' Submitted on '.$claim->submitted_on->format('j M').'.'),
+                    route('insurance.show', $claim->insurance_policy_id, false),
+                ),
+            );
+        }
+
+        $giftDeciders = null;
+        foreach (Gift::with('user')->whereIn('status', ['pending', 'declined'])->get() as $gift) {
+            if ($gift->isPending() && $gift->created_at->lt(today()->subWeekdays(3))) {
+                $giftDeciders ??= $this->peopleWhoCan('gifts.manage');
+                $sent += $this->sendOnce(
+                    "gift-waiting:{$gift->id}",
+                    $giftDeciders->reject(fn (User $user): bool => $user->id === $gift->user_id)->values(),
+                    new DueDateReminder("Decide on {$gift->user?->name}’s ".mb_strtolower($gift->kindLabel()), $gift->title().', '.$money($gift->value_cents).', declared on '.$gift->created_at->format('j M').'.', route('gifts.show', $gift, false)),
+                );
+            } elseif ($gift->isGiveBackOverdue() && $gift->user !== null) {
+                $sent += $this->sendOnce(
+                    "gift-give-back:{$gift->id}",
+                    collect([$gift->user]),
+                    new DueDateReminder('Give back the '.mb_strtolower($gift->kindLabel())." from {$gift->counterparty}", 'It was declined on '.$gift->decided_at->format('j M').'. Mark the day you gave it back.', route('gifts.show', $gift, false)),
+                );
+            }
+        }
+
+        $reviewers = null;
+        foreach (InterestDeclaration::with('user')->whereNull('reviewed_at')->current()->where('created_at', '<', today()->subWeekdays(5))->get() as $declaration) {
+            $reviewers ??= $this->peopleWhoCan('interests.manage');
+            $sent += $this->sendOnce(
+                "interest-review:{$declaration->id}",
+                $reviewers->reject(fn (User $user): bool => $user->id === $declaration->user_id)->values(),
+                new DueDateReminder("Review {$declaration->user?->name}’s declaration of interest", "{$declaration->kindLabel()}: {$declaration->party}, declared on ".$declaration->created_at->format('j M').'.', route('interests.index', ['tab' => 'review'], false)),
+            );
+        }
+
+        // A yearly nudge for people whose confirmation has run out, and for
+        // anyone with a current declaration who has never confirmed.
+        $last = InterestConfirmation::query()->selectRaw('user_id, max(confirmed_on) as last_on')->groupBy('user_id')->pluck('last_on', 'user_id');
+        $declared = InterestDeclaration::current()->distinct()->pluck('user_id')->filter();
+        $since = today()->subDays(InterestDeclaration::CONFIRM_EVERY_DAYS)->toDateString();
+        foreach (User::whereIn('id', $last->keys()->merge($declared)->unique()->values())->get() as $person) {
+            $lastOn = $last->get($person->id) === null ? null : substr((string) $last->get($person->id), 0, 10);
+            if ($lastOn !== null && $lastOn > $since) {
+                continue;
+            }
+            $sent += $this->sendOnce(
+                "interest-confirm:{$person->id}:".($lastOn ?? 'never'),
+                collect([$person]),
+                new DueDateReminder('Confirm your declarations of interest', $lastOn === null ? 'Please confirm that what you’ve declared is up to date.' : 'You last confirmed on '.Carbon::parse($lastOn)->format('j M Y').'; it’s needed once a year.', route('interests.index', ['tab' => 'mine'], false)),
+            );
+        }
+
+        return $sent;
     }
 
     /**
