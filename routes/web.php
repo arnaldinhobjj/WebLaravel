@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccessController;
+use App\Http\Controllers\AccessReviewController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\ActionRunController;
 use App\Http\Controllers\ActivityController;
@@ -1070,6 +1071,18 @@ Route::middleware('auth')->group(function () {
             });
             Route::post('/close', 'close')->name('close');
             Route::post('/cancel', 'cancel')->name('cancel');
+        });
+    });
+
+    // Access reviews: reviewers keep, remove or change each account; IT makes the changes.
+    Route::prefix('access-reviews')->name('access-reviews.')->controller(AccessReviewController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:access_reviews.create')->name('store');
+        Route::prefix('{accessReview}')->whereNumber('accessReview')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/decide', 'decide')->name('decide');
+            Route::post('/complete', 'complete')->name('complete');
+            Route::post('/entries/{entry}/action', 'action')->whereNumber('entry')->middleware('can:access_reviews.edit')->name('action');
         });
     });
 

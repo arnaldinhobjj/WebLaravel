@@ -6,6 +6,7 @@ use App\Enums\DashboardVisibility;
 use App\Enums\DashboardWidgetType;
 use App\Enums\WidgetScope;
 use App\Models\AccessCredential;
+use App\Models\AccessReview;
 use App\Models\AfterHoursRequest;
 use App\Models\AlarmActivation;
 use App\Models\Announcement;
@@ -373,6 +374,7 @@ class DatabaseSeeder extends Seeder
         $this->seedLegalRegister($people);
         $this->seedContinuity($people);
         $this->seedChanges($people);
+        $this->seedAccessReviews($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -493,7 +495,7 @@ class DatabaseSeeder extends Seeder
             'description' => 'Every permission.',
             'permissions' => array_keys(PagePermissions::all()),
         ]);
-        $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign', 'complaints.view', 'complaints.create', 'changes.view', 'changes.create', 'changes.manage']]);
+        $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign', 'complaints.view', 'complaints.create', 'changes.view', 'changes.create', 'changes.manage', 'access_reviews.view', 'access_reviews.create', 'access_reviews.edit']]);
         $reception = Tag::create(['name' => 'Reception', 'description' => 'Signs visitors in and out.', 'permissions' => ['visitors.view', 'visitors.create', 'visitors.edit']]);
         $editors = Tag::create(['name' => 'Action editors', 'description' => 'Maintains the shared actions.', 'permissions' => ['shared_actions.view', 'shared_actions.edit']]);
 
@@ -3669,6 +3671,33 @@ class DatabaseSeeder extends Seeder
                 'decided_by_id' => in_array($status, ['pending'], true) || $kind === 'standard' ? null : $alex, 'decided_at' => $status === 'pending' ? null : $starts->copy()->subDays(3),
                 'closed_at' => in_array($status, ['done', 'rolled_back'], true) ? $starts->copy()->addHours($hours) : null, 'outcome_note' => $note,
                 'created_at' => $starts->copy()->subDays(5), 'updated_at' => $starts->copy()->subDays(3)]);
+        }
+    }
+
+    private function seedAccessReviews($people): void
+    {
+        $sam = $people['Sam Okafor']->id;
+        $accounts = [
+            ['alex.morgan@fortvale.test', 'Approver', 'keep'],
+            ['derek.lamar@fortvale.test', 'Read only', 'keep'],
+            ['priya.natarajan@fortvale.test', 'Admin', 'change', 'Only needs to raise orders, not approve them.'],
+            ['j.whitfield@fortvale.test', 'Read only', 'remove', 'Contractor; finished in October.'],
+            ['svc-bank-feed', 'API', 'keep'],
+        ];
+
+        $done = AccessReview::forceCreate(['system' => 'Finance system', 'reviewer_id' => $people['Alex Morgan']->id, 'due_on' => today()->subMonths(6)->addDays(5), 'repeat_every_months' => 6, 'status' => 'done', 'completed_on' => today()->subMonths(6), 'summary' => 'One contractor account removed, one admin reduced.', 'created_by_id' => $sam, 'created_at' => today()->subMonths(6)->subWeeks(2), 'updated_at' => today()->subMonths(6)]);
+        foreach ($accounts as $account) {
+            $done->entries()->create(['account' => $account[0], 'access' => $account[1], 'user_id' => User::where('email', $account[0])->value('id'), 'decision' => $account[2], 'note' => $account[3] ?? null, 'decided_at' => today()->subMonths(6)->subDays(3), 'actioned_at' => $account[2] === 'keep' ? null : today()->subMonths(6)->subDay(), 'actioned_by_id' => $account[2] === 'keep' ? null : $sam]);
+        }
+
+        $open = AccessReview::forceCreate(['system' => 'Finance system', 'reviewer_id' => $people['Alex Morgan']->id, 'due_on' => today()->addDays(5), 'repeat_every_months' => 6, 'status' => 'open', 'created_by_id' => $sam, 'created_at' => today()->subMonths(6), 'updated_at' => today()->subMonths(6)]);
+        foreach ([['alex.morgan@fortvale.test', 'Approver', 'keep'], ['derek.lamar@fortvale.test', 'Read only', null], ['priya.natarajan@fortvale.test', 'Raise orders', null], ['svc-bank-feed', 'API', null]] as [$account, $access, $decision]) {
+            $open->entries()->create(['account' => $account, 'access' => $access, 'user_id' => User::where('email', $account)->value('id'), 'decision' => $decision, 'decided_at' => $decision ? today()->subDay() : null]);
+        }
+
+        $drive = AccessReview::forceCreate(['system' => 'Shared drive: HR', 'reviewer_id' => $people['Helena Brandt']->id, 'due_on' => today()->subDays(3), 'status' => 'open', 'created_by_id' => $sam, 'created_at' => today()->subWeeks(3), 'updated_at' => today()->subWeeks(3)]);
+        foreach ([['helena.brandt@fortvale.test', 'Full control'], ['tom.achebe@fortvale.test', 'Read only'], ['Everyone', 'List folders']] as [$account, $access]) {
+            $drive->entries()->create(['account' => $account, 'access' => $access, 'user_id' => User::where('email', $account)->value('id')]);
         }
     }
 }
