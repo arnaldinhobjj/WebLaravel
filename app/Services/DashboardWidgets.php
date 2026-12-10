@@ -11,12 +11,17 @@ use App\Models\AccessReview;
 use App\Models\AsbestosItem;
 use App\Models\BackupJob;
 use App\Models\BuildingCertificate;
+use App\Models\CardTransaction;
+use App\Models\CompanyCard;
 use App\Models\ContinuityPlan;
 use App\Models\CorrectiveAction;
 use App\Models\DashboardWidget;
 use App\Models\Defibrillator;
+use App\Models\DeskBooking;
 use App\Models\EmergencyLight;
 use App\Models\EvacuationPlan;
+use App\Models\EvChargerBooking;
+use App\Models\EventSignup;
 use App\Models\FgasUnit;
 use App\Models\FireDoor;
 use App\Models\FireExtinguisher;
@@ -29,6 +34,7 @@ use App\Models\Ladder;
 use App\Models\LegalRequirement;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
+use App\Models\OnCallWeek;
 use App\Models\Parcel;
 use App\Models\PatAppliance;
 use App\Models\PolicyDocument;
@@ -42,6 +48,7 @@ use App\Models\StockBatch;
 use App\Models\Ticket;
 use App\Models\TicketActivity;
 use App\Models\User;
+use App\Models\VehicleBooking;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -282,10 +289,11 @@ class DashboardWidgets
 
     /**
      * The viewer's own day, whoever made the dashboard: today's shift and room
-     * bookings, corrective actions due within a week, keys they hold and
-     * policies waiting for them. Each part only when they may see it.
+     * bookings, corrective actions due within a week, parcels, keys they
+     * hold, policies waiting for them and the rest from myDayMore(). Each
+     * part only when they may see it.
      *
-     * @return array{shifts: Collection<int, Shift>|null, bookings: Collection<int, RoomBooking>|null, actions: Collection<int, CorrectiveAction>, keys: Collection<int, KeyIssue>, policies: Collection<int, PolicyDocument>|null}
+     * @return array{shifts: Collection<int, Shift>|null, bookings: Collection<int, RoomBooking>|null, actions: Collection<int, CorrectiveAction>, parcels: Collection<int, Parcel>, keys: Collection<int, KeyIssue>, policies: Collection<int, PolicyDocument>|null, more: list<array{icon: string, text: string, url: string, note: string|null, badge: string|null, overdue: bool}>}
      */
     private function myDay(): array
     {
@@ -301,7 +309,59 @@ class DashboardWidgets
             'parcels' => Parcel::where('user_id', $me->id)->waiting()->orderBy('received_at')->get(),
             'keys' => KeyIssue::where('user_id', $me->id)->whereNull('returned_at')->with('siteKey')->orderBy('due_back_on')->get(),
             'policies' => $me->can('policies.view') ? PolicyDocument::toConfirmBy($me)->orderBy('title')->get() : null,
+            'more' => $this->myDayMore(),
         ];
+    }
+
+    /**
+     * The rest of the viewer's day from the newer registers: today's desk,
+     * pool car, charger slot and events, an on-call week, card payments to
+     * explain and access reviews due within a week.
+     *
+     * @return list<array{icon: string, text: string, url: string, note: string|null, badge: string|null, overdue: bool}>
+     */
+    private function myDayMore(): array
+    {
+        $me = $this->viewer;
+        $today = today();
+        $tomorrow = today()->addDay();
+        $item = fn (string $icon, string $text, string $url, ?string $note = null, ?string $badge = null, bool $overdue = false): array => compact('icon', 'text', 'url', 'note', 'badge', 'overdue');
+        $items = [];
+
+        if ($me->can('desks.book')) {
+            foreach (DeskBooking::whereBelongsTo($me)->whereDate('booked_on', $today)->with('desk')->get() as $booking) {
+                $items[] = $item('grid', 'Desk '.($booking->desk?->code ?? ''), route('desks.index'), $booking->desk?->area);
+            }
+        }
+        if ($me->can('fleet.book')) {
+            foreach (VehicleBooking::whereBelongsTo($me)->overlapping($today, $tomorrow)->with('vehicle')->orderBy('starts_at')->get() as $booking) {
+                $items[] = $item('truck', $booking->starts_at->format('H:i').'–'.$booking->ends_at->format('H:i').' '.($booking->vehicle?->label() ?? 'Pool car'), route('pool-vehicles.index'), $booking->purpose);
+            }
+        }
+        if ($me->can('ev_charging.view')) {
+            foreach (EvChargerBooking::whereBelongsTo($me)->overlapping($today, $tomorrow)->with('charger')->orderBy('starts_at')->get() as $booking) {
+                $items[] = $item('zap', $booking->starts_at->format('H:i').'–'.$booking->ends_at->format('H:i').' charging', route('ev-charging.index'), $booking->charger?->name);
+            }
+        }
+        if ($me->can('events.view')) {
+            foreach (EventSignup::whereBelongsTo($me)->where('status', 'going')->whereHas('event', fn ($query) => $query->whereNull('cancelled_at')->where('starts_at', '>=', $today)->where('starts_at', '<', $tomorrow))->with('event')->get() as $signup) {
+                $items[] = $item('calendar', $signup->event->starts_at->format('H:i').' '.$signup->event->title, route('events.show', $signup->event), $signup->event->location);
+            }
+        }
+        if ($me->can('on_call.view') && OnCallWeek::whereBelongsTo($me)->whereBetween('week_starting', [$today->copy()->subDays(6)->toDateString(), $today->toDateString()])->exists()) {
+            $items[] = $item('bell', 'You’re on call this week', route('on-call.index'));
+        }
+        if ($me->can('card_transactions.view')) {
+            $toExplain = CardTransaction::whereIn('status', ['unexplained', 'queried'])->whereIn('company_card_id', CompanyCard::where('holder_id', $me->id)->select('id'))->count();
+            if ($toExplain > 0) {
+                $items[] = $item('receipt', $toExplain.' card '.str('payment')->plural($toExplain).' to explain', route('company-cards.index', ['tab' => 'unexplained']));
+            }
+        }
+        foreach (AccessReview::where('reviewer_id', $me->id)->where('status', 'open')->whereDate('due_on', '<=', $today->copy()->addDays(7))->orderBy('due_on')->get() as $review) {
+            $items[] = $item('shield', 'Access review: '.$review->system, route('access-reviews.show', $review), null, $review->isOverdue() ? 'Overdue' : ($review->due_on->isToday() ? 'Today' : $review->due_on->format('D j M')), $review->isOverdue());
+        }
+
+        return $items;
     }
 
     /**
