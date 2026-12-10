@@ -67,6 +67,7 @@ use App\Models\MileageJourney;
 use App\Models\OnboardingChecklist;
 use App\Models\OnboardingTask;
 use App\Models\OnCallWeek;
+use App\Models\OneToOne;
 use App\Models\OvertimeClaim;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
@@ -286,6 +287,7 @@ class DatabaseSeeder extends Seeder
         $this->seedRightToWork($people);
         $this->seedDrivingLicences($people);
         $this->seedProbations($people);
+        $this->seedOneToOnes($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2838,5 +2840,22 @@ class DatabaseSeeder extends Seeder
             'stage' => 'final', 'held_on' => $probation->closed_on, 'outcome' => 'passed', 'reviewer_id' => $people['Derek Lamar']->id,
             'notes' => 'Reliable, picks up new routes quickly. Confirmed in post.',
         ]);
+    }
+
+    private function seedOneToOnes($people): void
+    {
+        // [person, manager, kind, held days ago, rating, next one-to-one in days, notes]
+        foreach ([
+            ['Helena Brandt', 'Alex Morgan', 'appraisal', 200, 'exceeding', null, 'Led the warehouse move without losing a day of dispatch. Wants to take on the second site next year.'],
+            ['Priya Natarajan', 'Helena Brandt', 'appraisal', 380, 'meeting', null, 'Solid year on purchasing. Agreed to work towards CIPS level 4.'],
+            ['Tom Achebe', 'Derek Lamar', 'appraisal', 300, 'meeting', null, 'Good year. Work on paperwork accuracy at goods-in.'],
+            ['Tom Achebe', 'Derek Lamar', 'one_to_one', 40, null, -12, "Points on his licence: agreed he won't drive pool vans until the next check.\nAsked about the team leader role."],
+            ['Sam Okafor', 'Priya Natarajan', 'one_to_one', 20, null, 8, 'Settling in. Shadowing supplier calls this month.'],
+        ] as [$name, $manager, $kind, $daysAgo, $rating, $nextIn, $notes]) {
+            OneToOne::create([
+                'user_id' => $people[$name]->id, 'manager_id' => $people[$manager]->id, 'kind' => $kind, 'held_on' => today()->subDays($daysAgo),
+                'rating' => $rating, 'manager_notes' => $notes, 'next_on' => $nextIn === null ? null : today()->addDays($nextIn),
+            ]);
+        }
     }
 }

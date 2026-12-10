@@ -9,6 +9,7 @@ use App\Http\Controllers\AiController;
 use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
 use App\Http\Controllers\AnnouncementController;
+use App\Http\Controllers\AppraisalController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AsbestosController;
 use App\Http\Controllers\AssetReportController;
@@ -1090,6 +1091,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{person}', 'show')->whereNumber('person')->name('show');
         Route::post('/{person}', 'store')->whereNumber('person')->middleware('can:driving_licences.edit')->name('store');
+    });
+
+    // One-to-ones and appraisals: managers write them up, the person adds their notes.
+    Route::prefix('one-to-ones')->name('appraisals.')->middleware('can:appraisals.view')->controller(AppraisalController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/people/{person}', 'show')->whereNumber('person')->name('show');
+        Route::post('/people/{person}', 'store')->whereNumber('person')->middleware('can:appraisals.edit')->name('store');
+        Route::patch('/{meeting}/my-notes', 'updateReportNotes')->whereNumber('meeting')->name('notes.update');
     });
 
     // Probation: HR start one per new starter; their manager holds the reviews.

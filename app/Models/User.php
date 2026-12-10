@@ -144,6 +144,26 @@ class User extends Authenticatable
     }
 
     /**
+     * Their most recent appraisal.
+     *
+     * @return HasOne<OneToOne, $this>
+     */
+    public function lastAppraisal(): HasOne
+    {
+        return $this->hasOne(OneToOne::class)->ofMany(['held_on' => 'max', 'id' => 'max'], fn ($query) => $query->where('kind', 'appraisal'));
+    }
+
+    /**
+     * Their most recent one-to-one (appraisals not included).
+     *
+     * @return HasOne<OneToOne, $this>
+     */
+    public function lastOneToOne(): HasOne
+    {
+        return $this->hasOne(OneToOne::class)->ofMany(['held_on' => 'max', 'id' => 'max'], fn ($query) => $query->where('kind', 'one_to_one'));
+    }
+
+    /**
      * Their probation, once HR have started one.
      *
      * @return HasOne<Probation, $this>
