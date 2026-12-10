@@ -4,9 +4,13 @@ namespace App\Services;
 
 use App\Models\AfterHoursRequest;
 use App\Models\AsbestosItem;
+use App\Models\Defibrillator;
 use App\Models\Desk;
 use App\Models\DockBooking;
+use App\Models\EmergencyLight;
+use App\Models\FireDoor;
 use App\Models\Fridge;
+use App\Models\Ladder;
 use App\Models\LiftingEquipment;
 use App\Models\Locker;
 use App\Models\Meeting;
@@ -15,6 +19,7 @@ use App\Models\ParkingPermit;
 use App\Models\PatAppliance;
 use App\Models\PestSighting;
 use App\Models\PolicyDocument;
+use App\Models\SafetyStation;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\Substance;
@@ -305,6 +310,58 @@ class GlobalSearch
                     'title' => "{$item->reference} · {$item->name}",
                     'detail' => $item->retired_on ? 'Retired' : collect([$item->loadLabel(), $item->place()])->filter()->implode(' · '),
                     'url' => route('lifting.show', $item),
+                ])];
+        }
+
+        if ($me->hasPermission('fire_safety.view')) {
+            $groups[] = ['Emergency lights', route('emergency-lighting.index', ['tab' => 'all', 'q' => $term]), EmergencyLight::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'reference'), 'location'))
+                ->with('building')->orderByRaw('retired_on is not null')->orderBy('reference')->limit($perGroup)->get()
+                ->map(fn (EmergencyLight $light): array => [
+                    'title' => "{$light->reference} · ".(EmergencyLight::KINDS[$light->kind] ?? $light->kind),
+                    'detail' => $light->retired_on ? 'Retired' : $light->place(),
+                    'url' => route('emergency-lighting.show', $light),
+                ])];
+            $groups[] = ['Fire doors', route('fire-doors.index', ['tab' => 'all', 'q' => $term]), FireDoor::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'reference'), 'location'))
+                ->with('building')->orderByRaw('retired_on is not null')->orderBy('reference')->limit($perGroup)->get()
+                ->map(fn (FireDoor $door): array => [
+                    'title' => "{$door->reference} · {$door->rating}",
+                    'detail' => $door->retired_on ? 'Retired' : $door->place(),
+                    'url' => route('fire-doors.show', $door),
+                ])];
+        }
+
+        if ($me->hasPermission('ladders.view')) {
+            $groups[] = ['Ladders', route('ladders.index', ['tab' => 'all', 'q' => $term]), Ladder::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'reference'), 'location'))
+                ->with('building')->orderByRaw('retired_on is not null')->orderBy('reference')->limit($perGroup)->get()
+                ->map(fn (Ladder $ladder): array => [
+                    'title' => "{$ladder->reference} · ".(Ladder::KINDS[$ladder->kind] ?? $ladder->kind),
+                    'detail' => $ladder->retired_on ? 'Retired' : $ladder->place(),
+                    'url' => route('ladders.show', $ladder),
+                ])];
+        }
+
+        if ($me->hasPermission('defibrillators.view')) {
+            $groups[] = ['Defibrillators', route('defibrillators.index', ['tab' => 'all', 'q' => $term]), Defibrillator::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'reference'), 'location'))
+                ->with('building')->orderByRaw('retired_on is not null')->orderBy('reference')->limit($perGroup)->get()
+                ->map(fn (Defibrillator $defibrillator): array => [
+                    'title' => $defibrillator->reference,
+                    'detail' => $defibrillator->retired_on ? 'Retired' : $defibrillator->place(),
+                    'url' => route('defibrillators.show', $defibrillator),
+                ])];
+        }
+
+        if ($me->hasPermission('safety_stations.view')) {
+            $groups[] = ['Eyewash and spill kits', route('safety-stations.index', ['tab' => 'all', 'q' => $term]), SafetyStation::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'reference'), 'location'))
+                ->with('building')->orderByRaw('retired_on is not null')->orderBy('reference')->limit($perGroup)->get()
+                ->map(fn (SafetyStation $station): array => [
+                    'title' => "{$station->reference} · ".(SafetyStation::KINDS[$station->kind] ?? $station->kind),
+                    'detail' => $station->retired_on ? 'Retired' : $station->place(),
+                    'url' => route('safety-stations.show', $station),
                 ])];
         }
 

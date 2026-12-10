@@ -4,9 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\AfterHoursRequest;
 use App\Models\AsbestosItem;
+use App\Models\Defibrillator;
 use App\Models\Desk;
 use App\Models\DockBooking;
+use App\Models\EmergencyLight;
+use App\Models\FireDoor;
 use App\Models\Fridge;
+use App\Models\Ladder;
 use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
 use App\Models\Locker;
@@ -17,6 +21,7 @@ use App\Models\ParkingPermit;
 use App\Models\PatAppliance;
 use App\Models\PestSighting;
 use App\Models\PolicyDocument;
+use App\Models\SafetyStation;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\Substance;
@@ -204,5 +209,25 @@ class GlobalSearchTest extends TestCase
         // Without the approve permission, other people's requests stay out.
         $viewer = User::factory()->withPermissions('after_hours.view')->create();
         $this->actingAs($viewer)->getJson(route('find', ['q' => 'plant room']))->assertExactJson(['groups' => []]);
+    }
+
+    public function test_search_finds_fire_safety_ladders_defibrillators_and_safety_stations(): void
+    {
+        Tag::everyone()->update(['permissions' => []]);
+        EmergencyLight::create(['reference' => 'EL-07', 'kind' => 'exit_sign', 'location' => 'Stair 2 exit']);
+        FireDoor::create(['reference' => 'FD-07', 'location' => 'Stair 2, ground floor', 'rating' => 'FD60', 'inspect_months' => 6]);
+        $ladder = Ladder::create(['reference' => 'LAD-07', 'kind' => 'stepladder', 'location' => 'Stair 2 cupboard', 'inspect_months' => 6]);
+        Defibrillator::create(['reference' => 'AED-07', 'location' => 'Stair 2 lobby', 'retired_on' => today()]);
+        SafetyStation::create(['reference' => 'SK-07', 'kind' => 'spill_oil', 'location' => 'Stair 2 loading bay']);
+
+        $everything = User::factory()->withPermissions('fire_safety.view', 'ladders.view', 'defibrillators.view', 'safety_stations.view')->create();
+        $groups = $this->actingAs($everything)->getJson(route('find', ['q' => 'stair 2']))->assertOk()->json('groups');
+        $this->assertSame(['Emergency lights', 'Fire doors', 'Ladders', 'Defibrillators', 'Eyewash and spill kits'], array_column($groups, 'label'));
+        $this->assertSame(['EL-07 · Exit sign', 'FD-07 · FD60', 'LAD-07 · Stepladder', 'AED-07', 'SK-07 · Oil spill kit'], array_map(fn (array $group): string => $group['items'][0]['title'], $groups));
+        $this->assertSame(['Retired', route('ladders.show', $ladder)], [$groups[3]['items'][0]['detail'], $groups[2]['items'][0]['url']]);
+
+        $ladders = User::factory()->withPermissions('ladders.view')->create();
+        $this->assertSame(['Ladders'], array_column($this->actingAs($ladders)->getJson(route('find', ['q' => 'lad-07']))->json('groups'), 'label'));
+        $this->actingAs($ladders)->getJson(route('find', ['q' => 'stair 2']))->assertJsonCount(1, 'groups');
     }
 }
