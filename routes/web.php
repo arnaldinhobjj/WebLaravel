@@ -17,6 +17,7 @@ use App\Http\Controllers\AsbestosController;
 use App\Http\Controllers\AssetReportController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\AuditController;
+use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BudgetReportController;
 use App\Http\Controllers\BuildingCertificateController;
@@ -1096,6 +1097,20 @@ Route::middleware('auth')->group(function () {
             Route::middleware('can:renewals.edit')->group(function () {
                 Route::put('/', 'update')->name('update');
                 Route::post('/renew', 'renew')->name('renew');
+                Route::post('/retire', 'retire')->name('retire');
+            });
+        });
+    });
+
+    // Backups: checks that they ran and test restores.
+    Route::prefix('backups')->name('backups.')->middleware('can:backups.view')->controller(BackupController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:backups.create')->name('store');
+        Route::prefix('{backupJob}')->whereNumber('backupJob')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/checks', 'check')->name('check');
+            Route::middleware('can:backups.edit')->group(function () {
+                Route::put('/', 'update')->name('update');
                 Route::post('/retire', 'retire')->name('retire');
             });
         });

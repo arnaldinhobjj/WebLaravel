@@ -13,6 +13,7 @@ use App\Models\Announcement;
 use App\Models\AsbestosItem;
 use App\Models\Audit;
 use App\Models\AuditFinding;
+use App\Models\BackupJob;
 use App\Models\Budget;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
@@ -377,6 +378,7 @@ class DatabaseSeeder extends Seeder
         $this->seedChanges($people);
         $this->seedAccessReviews($people);
         $this->seedRenewals($people);
+        $this->seedBackups($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -497,7 +499,7 @@ class DatabaseSeeder extends Seeder
             'description' => 'Every permission.',
             'permissions' => array_keys(PagePermissions::all()),
         ]);
-        $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign', 'complaints.view', 'complaints.create', 'changes.view', 'changes.create', 'changes.manage', 'access_reviews.view', 'access_reviews.create', 'access_reviews.edit', 'renewals.view', 'renewals.create', 'renewals.edit']]);
+        $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign', 'complaints.view', 'complaints.create', 'changes.view', 'changes.create', 'changes.manage', 'access_reviews.view', 'access_reviews.create', 'access_reviews.edit', 'renewals.view', 'renewals.create', 'renewals.edit', 'backups.view', 'backups.create', 'backups.edit']]);
         $reception = Tag::create(['name' => 'Reception', 'description' => 'Signs visitors in and out.', 'permissions' => ['visitors.view', 'visitors.create', 'visitors.edit']]);
         $editors = Tag::create(['name' => 'Action editors', 'description' => 'Maintains the shared actions.', 'permissions' => ['shared_actions.view', 'shared_actions.edit']]);
 
@@ -3722,5 +3724,24 @@ class DatabaseSeeder extends Seeder
             }
         }
         ItRenewal::forceCreate(['kind' => 'domain', 'name' => 'fortvale-events.co.uk', 'provider' => 'Gandi', 'expires_on' => today()->subMonths(2), 'owner_id' => $sam, 'status' => 'retired', 'retired_on' => today()->subMonths(3), 'retired_reason' => 'The events site was folded into the main website.']);
+    }
+
+    private function seedBackups($people): void
+    {
+        $sam = $people['Sam Okafor']->id;
+        // [name, covers, destination, frequency, off site, restore every months, [[days ago, kind, result, minutes, notes]]]
+        $jobs = [
+            ['WMS database', 'Stock, orders, locations and pick history', 'Cloud storage (London region)', 'daily', true, 3, [[2, 'backup', 'ok', null, null], [9, 'backup', 'ok', null, null], [40, 'restore', 'ok', 42, 'Restored to the test server; spot-checked 20 orders.']]],
+            ['File server', 'Shared drives and home folders', 'NAS in the server room', 'daily', false, 6, [[3, 'backup', 'failed', null, 'Two nights missed: the NAS was full. Old snapshots pruned; watching it.'], [10, 'backup', 'ok', null, null], [200, 'restore', 'ok', 15, 'Restored a deleted folder for Finance.']]],
+            ['Email archive', 'Mailboxes and the journal', 'Vendor archive service', 'weekly', true, 12, [[20, 'backup', 'ok', null, null]]],
+            ['Finance system', 'Ledgers, invoices and bank feeds', 'Cloud storage (London region)', 'daily', true, 3, [[5, 'backup', 'ok', null, null], [95, 'restore', 'ok', 60, 'Year-end restore test with the finance team.']]],
+        ];
+
+        foreach ($jobs as [$name, $covers, $destination, $frequency, $offsite, $months, $checks]) {
+            $job = BackupJob::forceCreate(['name' => $name, 'covers' => $covers, 'destination' => $destination, 'frequency' => $frequency, 'offsite' => $offsite, 'restore_test_every_months' => $months, 'owner_id' => $sam, 'status' => 'active', 'created_at' => today()->subYear(), 'updated_at' => today()->subYear()]);
+            foreach ($checks as [$daysAgo, $kind, $result, $minutes, $notes]) {
+                $job->checks()->create(['checked_on' => today()->subDays($daysAgo), 'kind' => $kind, 'result' => $result, 'restore_minutes' => $minutes, 'notes' => $notes, 'checked_by_id' => $sam]);
+            }
+        }
     }
 }
