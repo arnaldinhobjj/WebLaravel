@@ -62,6 +62,24 @@ class ContractorVisitTest extends TestCase
         $this->get(route('contractors.index', ['tab' => 'today']))->assertSeeInOrder(['Servicing the boilers', '08:00', '17:00']);
     }
 
+    public function test_a_contractor_signed_out_meanwhile_keeps_the_time_they_left(): void
+    {
+        $this->travelTo('2026-12-10 17:00:00');
+        $visit = ContractorVisit::create(['company' => 'Acme', 'contact_name' => 'Pat', 'work' => 'Roof', 'signed_in_at' => '2026-12-10 08:00:00', 'rams_checked' => true, 'inducted' => true]);
+        $this->actingAs(User::factory()->withPermissions('contractors.view', 'contractors.create')->create());
+        $once = false;
+        ContractorVisit::retrieved(function (ContractorVisit $retrieved) use (&$once): void {
+            if (! $once) {
+                $once = true;
+                $retrieved->newQuery()->toBase()->where('id', $retrieved->id)->update(['signed_out_at' => '2026-12-10 16:55:00']);
+            }
+        });
+
+        $this->post(route('contractors.sign-out', $visit))->assertStatus(409);
+
+        $this->assertSame('2026-12-10 16:55:00', $visit->fresh()->signed_out_at->format('Y-m-d H:i:s'));
+    }
+
     public function test_only_reception_signs_in_and_only_editors_correct_records(): void
     {
         Tag::everyone()->update(['permissions' => []]);

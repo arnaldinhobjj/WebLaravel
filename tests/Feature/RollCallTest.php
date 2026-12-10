@@ -106,6 +106,27 @@ class RollCallTest extends TestCase
         $this->actingAs(User::factory()->create())->get(route('roll-call.print', $rollCall))->assertForbidden();
     }
 
+    public function test_a_roll_call_finished_meanwhile_keeps_its_count_and_notes(): void
+    {
+        $warden = User::factory()->withPermissions('roll_call.view', 'roll_call.create')->create();
+        $rollCall = RollCall::create(['kind' => 'drill', 'started_by_id' => $warden->id, 'started_at' => now()->subMinutes(10)]);
+        $entry = $rollCall->entries()->create(['kind' => 'other', 'name' => 'Ruth Gale']);
+        // The other warden finishes it just after each request loads it.
+        RollCall::retrieved(function (RollCall $loaded): void {
+            RollCall::whereKey($loaded->id)->whereNull('finished_at')->toBase()->update(['finished_at' => now(), 'notes' => 'Ruth Gale not found.']);
+        });
+
+        $this->actingAs($warden)->post(route('roll-call.mark', [$rollCall, $entry]), ['status' => 'safe'])->assertStatus(409);
+        RollCall::whereKey($rollCall->id)->toBase()->update(['finished_at' => null]);
+        $this->post(route('roll-call.finish', $rollCall), ['notes' => 'All fine.'])->assertStatus(409);
+        RollCall::whereKey($rollCall->id)->toBase()->update(['finished_at' => null]);
+        $this->post(route('roll-call.add', $rollCall), ['name' => 'Dan the driver'])->assertStatus(409);
+
+        $this->assertSame(1, $rollCall->entries()->count());
+        $this->assertNull($entry->fresh()->status);
+        $this->assertSame('Ruth Gale not found.', $rollCall->fresh()->notes);
+    }
+
     public function test_two_wardens_starting_at_once_share_one_roll_call(): void
     {
         $warden = User::factory()->withPermissions('roll_call.view', 'roll_call.create')->create();

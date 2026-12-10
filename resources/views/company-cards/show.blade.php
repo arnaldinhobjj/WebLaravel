@@ -57,6 +57,7 @@
                 @if ($decides)
                     <form method="POST" action="{{ route('company-cards.lines.decide', $line) }}" class="card">
                         @csrf
+                        <input type="hidden" name="explained_at" value="{{ $line->explained_at?->format('Y-m-d H:i:s') }}">
                         <h3 class="sub-title">Decide</h3>
                         <label class="field">
                             <span>Question for {{ $line->card->holder?->name }} <small class="muted">(to query it)</small></span>

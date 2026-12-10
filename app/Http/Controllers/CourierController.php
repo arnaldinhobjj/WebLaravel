@@ -9,6 +9,7 @@ use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -171,8 +172,10 @@ class CourierController extends Controller
     }
 
     /**
-     * Moves the booking on only if it is still where this request found
-     * it, so two people acting at once don't overwrite each other.
+     * Moves the booking on only if it is still as this request found it:
+     * the same status, and the same carrier, tracking and collection day,
+     * so a rebooking made at the same moment isn't overwritten or marked
+     * collected or delivered by mistake.
      *
      * @param  list<string>  $from
      * @param  array<string, mixed>  $changes
@@ -180,8 +183,13 @@ class CourierController extends Controller
     private function moveOn(CourierBooking $booking, array $from, array $changes): void
     {
         abort_unless(in_array($booking->status, $from, true), 409, 'This booking has moved on; reload the page.');
-        $changed = CourierBooking::whereKey($booking->id)->where('status', $booking->status)->update([...$changes, 'updated_at' => now()]);
-        abort_unless($changed === 1, 409, 'This booking has moved on; reload the page.');
+        DB::connection($booking->getConnectionName())->transaction(function () use ($booking, $changes): void {
+            $current = CourierBooking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            foreach (['status', 'carrier', 'service', 'tracking_number', 'collection_on'] as $key) {
+                abort_unless($current->getRawOriginal($key) == $booking->getRawOriginal($key), 409, 'This booking has moved on; reload the page.');
+            }
+            CourierBooking::whereKey($booking->id)->update([...$changes, 'updated_at' => now()]);
+        });
         $booking->forceFill($changes)->syncOriginal();
     }
 

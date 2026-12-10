@@ -179,9 +179,11 @@ class CompanyCardController extends Controller
             'query_note' => ['nullable', 'required_if:decision,query', 'string', 'max:300'],
         ], ['query_note.required_if' => 'Say what you need to know.']);
 
-        DB::connection($transaction->getConnectionName())->transaction(function () use ($transaction, $data, $me): void {
+        DB::connection($transaction->getConnectionName())->transaction(function () use ($request, $transaction, $data, $me): void {
             $locked = CardTransaction::whereKey($transaction->id)->lockForUpdate()->first();
             abort_unless($locked?->status === 'explained', 409, 'This line isn’t waiting for approval; reload the page.');
+            // The form sends when the explanation it showed was given, so one rewritten since isn't approved unread.
+            abort_unless($locked->explained_at?->format('Y-m-d H:i:s') === $request->input('explained_at'), 409, 'This line has been explained again since you opened it; reload the page.');
             if ($data['decision'] === 'approve' && $this->isMissingReceipt($locked)) {
                 throw ValidationException::withMessages(['decision' => 'Payments of '.PurchaseOrder::money(ExpenseClaim::RECEIPT_NEEDED_FROM_CENTS).' or more need a receipt before they can be approved.'])->errorBag('decide');
             }

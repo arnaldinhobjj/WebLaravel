@@ -49,6 +49,25 @@ class DataRequestTest extends TestCase
         $this->get(route('data-requests.index', ['tab' => 'closed']))->assertSeeInOrder([$request->reference(), '11 May 2026', 'Answered']);
     }
 
+    public function test_a_request_waiting_for_proof_of_id_is_not_extended(): void
+    {
+        $this->travelTo('2026-02-02 10:00:00');
+        $officer = User::factory()->withPermissions('data_requests.view', 'data_requests.edit')->create();
+        $request = DataRequest::create(['kind' => 'access', 'requester_name' => 'Jordan Ellis', 'received_on' => '2026-01-31', 'details' => 'Emails about me.', 'status' => 'open']);
+        // A colleague asks them for ID just after this request loads it, which stops the clock.
+        $asked = false;
+        DataRequest::retrieved(function (DataRequest $loaded) use (&$asked): void {
+            if (! $asked) {
+                $asked = true;
+                DataRequest::whereKey($loaded->id)->toBase()->update(['identity_requested_on' => '2026-02-02']);
+            }
+        });
+
+        $this->actingAs($officer)->post(route('data-requests.extend', $request), ['extension_reason' => 'Lots of email to search.'])->assertStatus(409);
+        $this->assertTrue($asked);
+        $this->assertNull($request->fresh()->extended_on);
+    }
+
     public function test_only_people_who_handle_data_requests_see_them(): void
     {
         Tag::everyone()->update(['permissions' => []]);

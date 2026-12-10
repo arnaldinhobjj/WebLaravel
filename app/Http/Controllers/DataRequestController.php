@@ -8,6 +8,7 @@ use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -100,9 +101,13 @@ class DataRequestController extends Controller
         $data = $request->validateWithBag('extend', [
             'extension_reason' => ['required', 'string', 'max:500'],
         ], ['extension_reason.required' => 'Say why it needs longer; you have to tell them.']);
-        abort_unless($dataRequest->canBeExtended(), 409, 'Only an open request still in its first month can be extended, and only once.');
-
-        $this->updateWhileOpen($dataRequest, ['extended_on' => today()->toDateString(), 'extension_reason' => trim($data['extension_reason'])], fn ($query) => $query->whereNull('extended_on'));
+        // Checked on the request as it is now, locked, so proof of ID recorded
+        // at the same moment is taken into account.
+        DB::connection($dataRequest->getConnectionName())->transaction(function () use ($dataRequest, $data): void {
+            $current = DataRequest::whereKey($dataRequest->id)->lockForUpdate()->firstOrFail();
+            abort_unless($current->canBeExtended(), 409, 'Only an open request still in its first month can be extended, and only once.');
+            $this->updateWhileOpen($current, ['extended_on' => today()->toDateString(), 'extension_reason' => trim($data['extension_reason'])], fn ($query) => $query->whereNull('extended_on'));
+        });
 
         return redirect()->route('data-requests.show', $dataRequest)->with('status', "Extended. It’s now due by {$dataRequest->fresh()->dueOn()->format('j M Y')}. Tell them why within the first month.");
     }

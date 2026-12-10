@@ -76,9 +76,10 @@ class EventController extends Controller
         $data = $this->validated($request, $event);
 
         $moved = DB::connection($event->getConnectionName())->transaction(function () use ($event, $data): int {
-            $event->update($data);
+            $current = $this->lockWhileOn($event);
+            $current->update($data);
 
-            return $this->fillPlaces($event);
+            return $this->fillPlaces($current);
         });
 
         return redirect()->route('events.show', $event)->with('status', 'Saved.'.($moved > 0 ? " {$moved} ".str('person')->plural($moved).' moved up from the waiting list.' : ''));
@@ -92,7 +93,7 @@ class EventController extends Controller
         $me = CurrentUser::get();
         abort_unless($event->isManagedBy($me) && $event->cancelled_at === null, 403);
 
-        $event->update(['cancelled_at' => now()]);
+        DB::connection($event->getConnectionName())->transaction(fn () => $this->lockWhileOn($event)->update(['cancelled_at' => now()]));
         foreach ($event->signups()->with('user')->get() as $signup) {
             if ($signup->user && $signup->user_id !== $me->id) {
                 $signup->user->notify(new DueDateReminder("Cancelled: {$event->title}", "The {$event->starts_at->format('j M')} event has been called off.", route('events.show', $event, false)));
@@ -165,6 +166,18 @@ class EventController extends Controller
             'Content-Type' => 'text/calendar; charset=utf-8',
             'Content-Disposition' => 'attachment; filename="event-'.$event->id.'.ics"',
         ]);
+    }
+
+    /**
+     * The event as it is now, locked, as long as nobody has cancelled it
+     * since this request loaded it.
+     */
+    private function lockWhileOn(CompanyEvent $event): CompanyEvent
+    {
+        $current = CompanyEvent::whereKey($event->id)->lockForUpdate()->firstOrFail();
+        abort_unless($current->cancelled_at === null, 409, 'This event has just been cancelled; reload the page.');
+
+        return $current;
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -112,14 +113,19 @@ class ComplaintController extends Controller
             'remedy.regex' => 'Give an amount in pounds, e.g. 25 or 49.99.',
         ]);
 
-        $this->updateWhile($complaint, ['open', 'escalated'], [
-            'status' => 'resolved',
-            'outcome' => $data['outcome'],
-            'response' => trim($data['response']),
-            'remedy_cents' => filled($data['remedy'] ?? null) ? PurchaseOrder::parseCents($data['remedy']) : null,
-            'resolved_on' => today()->toDateString(),
-            'acknowledged_on' => $complaint->acknowledged_on?->toDateString() ?? today()->toDateString(),
-        ]);
+        // Answering counts as acknowledging it, but only when nobody has
+        // recorded an acknowledgement, even one saved at the same moment.
+        DB::connection($complaint->getConnectionName())->transaction(function () use ($complaint, $data): void {
+            Complaint::whereKey($complaint->id)->whereIn('status', ['open', 'escalated'])->whereNull('acknowledged_on')
+                ->update(['acknowledged_on' => today()->toDateString(), 'updated_at' => now()]);
+            $this->updateWhile($complaint, ['open', 'escalated'], [
+                'status' => 'resolved',
+                'outcome' => $data['outcome'],
+                'response' => trim($data['response']),
+                'remedy_cents' => filled($data['remedy'] ?? null) ? PurchaseOrder::parseCents($data['remedy']) : null,
+                'resolved_on' => today()->toDateString(),
+            ]);
+        });
 
         return redirect()->route('complaints.show', $complaint)->with('status', 'Resolved as '.mb_strtolower(Complaint::OUTCOMES[$data['outcome']]).'.');
     }

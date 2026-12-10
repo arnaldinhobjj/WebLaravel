@@ -122,7 +122,10 @@ class RollCallController extends Controller
         $data = $request->validate(['status' => ['nullable', Rule::in(array_keys(RollCallEntry::STATUSES))]]);
         $status = $data['status'] ?? null;
 
-        $entry->update(['status' => $status, 'marked_at' => $status ? now() : null, 'marked_by_id' => $status ? CurrentUser::get()->id : null]);
+        DB::connection($rollCall->getConnectionName())->transaction(function () use ($rollCall, $entry, $status): void {
+            $this->lockWhileOpen($rollCall, 'This roll call has finished.');
+            $entry->update(['status' => $status, 'marked_at' => $status ? now() : null, 'marked_by_id' => $status ? CurrentUser::get()->id : null]);
+        });
 
         return redirect()->route('roll-call.show', $rollCall)->with('status', match ($status) {
             'safe' => "{$entry->name} is safe.",
@@ -139,7 +142,12 @@ class RollCallController extends Controller
         abort_unless($rollCall->isOpen(), 409, 'This roll call has finished.');
         $data = $request->validateWithBag('add', ['name' => ['required', 'string', 'max:150'], 'detail' => ['nullable', 'string', 'max:200']]);
 
-        $rollCall->entries()->create(['kind' => 'other', 'name' => trim($data['name']), 'detail' => filled($data['detail'] ?? null) ? trim($data['detail']) : null, 'status' => 'safe', 'marked_at' => now(), 'marked_by_id' => CurrentUser::get()->id]);
+        DB::connection($rollCall->getConnectionName())->transaction(function () use ($rollCall, $data): void {
+            $this->lockWhileOpen($rollCall, 'This roll call has finished.')->entries()->create([
+                'kind' => 'other', 'name' => trim($data['name']), 'detail' => filled($data['detail'] ?? null) ? trim($data['detail']) : null,
+                'status' => 'safe', 'marked_at' => now(), 'marked_by_id' => CurrentUser::get()->id,
+            ]);
+        });
 
         return redirect()->route('roll-call.show', $rollCall)->with('status', 'Added '.trim($data['name']).' as safe.');
     }
@@ -148,11 +156,30 @@ class RollCallController extends Controller
     {
         abort_unless($rollCall->isOpen(), 409, 'This roll call has already finished.');
         $data = $request->validateWithBag('finish', ['notes' => ['nullable', 'string', 'max:1000']]);
-        $missing = $rollCall->entries()->whereNull('status')->count();
 
-        $rollCall->update(['finished_at' => now(), 'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null]);
+        // Locked, so a second warden finishing at the same moment, or someone
+        // ticked off just now, can't change what was counted.
+        $missing = DB::connection($rollCall->getConnectionName())->transaction(function () use ($rollCall, $data): int {
+            $current = $this->lockWhileOpen($rollCall, 'This roll call has already finished.');
+            $current->update(['finished_at' => now(), 'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null]);
+
+            return $current->entries()->whereNull('status')->count();
+        });
+        $rollCall->refresh();
 
         return redirect()->route('roll-call.show', $rollCall)->with('status', "Finished after {$rollCall->minutes()} min".($missing > 0 ? " with {$missing} not accounted for." : '. Everyone was accounted for.'));
+    }
+
+    /**
+     * The roll call, locked, as long as nobody has finished it since this
+     * request loaded it.
+     */
+    private function lockWhileOpen(RollCall $rollCall, string $finished): RollCall
+    {
+        $current = RollCall::whereKey($rollCall->id)->lockForUpdate()->firstOrFail();
+        abort_unless($current->isOpen(), 409, $finished);
+
+        return $current;
     }
 
     /**

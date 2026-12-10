@@ -50,6 +50,25 @@ class ComplaintTest extends TestCase
         $this->post(route('complaints.escalate', $complaint), ['escalation_note' => 'Again'])->assertStatus(409);
     }
 
+    public function test_answering_keeps_an_acknowledgement_recorded_meanwhile(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $officer = User::factory()->withPermissions('complaints.view', 'complaints.edit')->create();
+        $complaint = Complaint::create(['complainant' => 'Harbour Café', 'received_on' => '2026-12-07', 'channel' => 'email', 'category' => 'delivery', 'summary' => 'Late pallet', 'details' => 'Two days late.', 'status' => 'open']);
+        // A colleague records that it was acknowledged on Tuesday just after this request loads it.
+        $acknowledged = false;
+        Complaint::retrieved(function (Complaint $loaded) use (&$acknowledged): void {
+            if (! $acknowledged) {
+                $acknowledged = true;
+                Complaint::whereKey($loaded->id)->toBase()->update(['acknowledged_on' => '2026-12-08']);
+            }
+        });
+
+        $this->actingAs($officer)->post(route('complaints.resolve', $complaint), ['outcome' => 'upheld', 'response' => 'Apologised.'])->assertSessionHas('status');
+        $this->assertTrue($acknowledged);
+        $this->assertSame(['resolved', '2026-12-08'], [$complaint->fresh()->status, $complaint->fresh()->acknowledged_on->toDateString()]);
+    }
+
     public function test_complaints_need_their_permissions(): void
     {
         Tag::everyone()->update(['permissions' => []]);

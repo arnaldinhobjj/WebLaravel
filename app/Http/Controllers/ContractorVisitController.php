@@ -82,7 +82,9 @@ class ContractorVisitController extends Controller
     public function signOut(ContractorVisit $contractorVisit): RedirectResponse
     {
         abort_if($contractorVisit->signed_out_at !== null, 409, 'Already signed out.');
-        $contractorVisit->update(['signed_out_at' => now()]);
+        // Only the first of two sign-outs at once is kept, so the time they left isn't moved on.
+        $signedOut = ContractorVisit::whereKey($contractorVisit->id)->whereNull('signed_out_at')->update(['signed_out_at' => now(), 'updated_at' => now()]);
+        abort_unless($signedOut === 1, 409, 'Already signed out.');
 
         return back()->with('status', "Signed out {$contractorVisit->contact_name} from {$contractorVisit->company}.");
     }

@@ -86,6 +86,22 @@ class DataBreachTest extends TestCase
         $this->assertSame(['open', 'high'], [$breach->fresh()->status, $breach->fresh()->risk]);
     }
 
+    public function test_a_breach_reassessed_as_unlikely_meanwhile_is_not_recorded_as_reported_or_told(): void
+    {
+        $this->travelTo('2026-12-07 09:00:00');
+        $handler = User::factory()->withPermissions('breaches.view', 'breaches.manage')->create();
+        $breach = DataBreach::create(['title' => 'Laptop left on a train', 'discovered_at' => now()->subHour(), 'description' => 'Staff laptop.', 'status' => 'open', 'risk' => 'high']);
+        // Another handler finds it was encrypted and reassesses it just after each request loads it.
+        DataBreach::retrieved(function (DataBreach $loaded): void {
+            DataBreach::whereKey($loaded->id)->toBase()->update(['risk' => 'unlikely', 'risk_reason' => 'Disk was encrypted.']);
+        });
+
+        $this->actingAs($handler)->post(route('data-breaches.report', $breach), ['reported_at' => '2026-12-07T09:00', 'regulator_reference' => 'IC-1'])->assertStatus(409);
+        DataBreach::whereKey($breach->id)->toBase()->update(['risk' => 'high']);
+        $this->post(route('data-breaches.tell', $breach), ['people_told_on' => '2026-12-07'])->assertStatus(409);
+        $this->assertSame([null, null], [$breach->fresh()->reported_at, $breach->fresh()->people_told_on]);
+    }
+
     public function test_reporting_breaches_needs_the_permission(): void
     {
         Tag::everyone()->update(['permissions' => []]);

@@ -6,6 +6,7 @@ use App\Models\DataBreach;
 use App\Models\User;
 use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -138,7 +139,7 @@ class DataBreachController extends Controller
             'reported_at' => $reportedAt,
             'regulator_reference' => trim($data['regulator_reference']),
             'late_reason' => $reportedAt->gt($dataBreach->reportBy()) ? trim($data['late_reason']) : null,
-        ]);
+        ], fn (Builder $query) => $query->whereIn('risk', ['risk', 'high']));
 
         return redirect()->route('data-breaches.show', $dataBreach)->with('status', 'Recorded as reported.');
     }
@@ -150,7 +151,7 @@ class DataBreachController extends Controller
             'people_told_on' => ['required', 'date', 'before_or_equal:today', 'after_or_equal:'.$dataBreach->discovered_at->toDateString()],
         ], ['people_told_on.before_or_equal' => 'That date hasn’t come yet.']);
 
-        $this->updateWhileOpen($dataBreach, ['people_told_on' => $data['people_told_on']]);
+        $this->updateWhileOpen($dataBreach, ['people_told_on' => $data['people_told_on']], fn (Builder $query) => $query->where('risk', 'high'));
 
         return redirect()->route('data-breaches.show', $dataBreach)->with('status', 'Recorded that the people affected were told.');
     }
@@ -177,16 +178,18 @@ class DataBreachController extends Controller
     }
 
     /**
-     * Saves only while the breach is still open, so someone closing it at
-     * the same moment isn't overwritten.
+     * Saves only while the breach is still open, and still meets $also (for
+     * example still assessed as needing a report), so someone closing or
+     * reassessing it at the same moment isn't overwritten.
      *
      * @param  array<string, mixed>  $changes
+     * @param  (callable(Builder<DataBreach>): mixed)|null  $also
      */
-    private function updateWhileOpen(DataBreach $dataBreach, array $changes): void
+    private function updateWhileOpen(DataBreach $dataBreach, array $changes, ?callable $also = null): void
     {
         $attributes = $dataBreach->newInstance()->forceFill($changes)->getAttributes();
-        $changed = DataBreach::whereKey($dataBreach->id)->where('status', 'open')->update([...$attributes, 'updated_at' => now()]);
-        abort_unless($changed === 1, 409, 'This breach has been closed; reload the page.');
+        $changed = DataBreach::whereKey($dataBreach->id)->where('status', 'open')->when($also, $also)->update([...$attributes, 'updated_at' => now()]);
+        abort_unless($changed === 1, 409, 'This breach has been closed or reassessed; reload the page.');
 
         $dataBreach->forceFill($changes)->syncOriginal();
     }

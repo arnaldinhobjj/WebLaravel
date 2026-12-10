@@ -54,6 +54,26 @@ class CourierTest extends TestCase
         $this->assertSame('delivered', $booking->refresh()->status);
     }
 
+    public function test_a_booking_changed_meanwhile_is_not_marked_collected_on_the_old_day(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $mailroom = User::factory()->withPermissions('couriers.view', 'couriers.edit')->create();
+        $booking = CourierBooking::create(['requested_by_id' => $mailroom->id, 'recipient' => 'Harbour Lane Solicitors', 'address' => 'Bristol', 'postcode' => 'BS1 4QA', 'contents' => 'Lease', 'parcels' => 1,
+            'service' => 'timed', 'status' => 'booked', 'carrier' => 'dpd', 'collection_on' => '2026-12-10']);
+        // A colleague rebooks it for Monday with another carrier just after this request loads it.
+        $rebooked = false;
+        CourierBooking::retrieved(function (CourierBooking $loaded) use (&$rebooked): void {
+            if (! $rebooked) {
+                $rebooked = true;
+                CourierBooking::whereKey($loaded->id)->toBase()->update(['carrier' => 'royal_mail', 'collection_on' => '2026-12-14']);
+            }
+        });
+
+        $this->actingAs($mailroom)->post(route('couriers.progress', $booking), ['to' => 'collected'])->assertStatus(409);
+        $this->assertTrue($rebooked);
+        $this->assertSame(['booked', '2026-12-14'], [$booking->fresh()->status, $booking->fresh()->collection_on->toDateString()]);
+    }
+
     public function test_people_see_and_cancel_only_their_own(): void
     {
         Tag::everyone()->update(['permissions' => []]);

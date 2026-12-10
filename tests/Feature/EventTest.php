@@ -87,6 +87,33 @@ class EventTest extends TestCase
         $this->get(route('events.show', $event))->assertOk()->assertSee('Sign-ups are closed.');
     }
 
+    public function test_an_event_cancelled_while_someone_changes_or_cancels_it_stays_as_it_was(): void
+    {
+        Notification::fake();
+        $this->travelTo('2026-12-10 09:00:00');
+        $organiser = User::factory()->withPermissions('events.view', 'events.create')->create();
+        $tom = User::factory()->create();
+        $event = CompanyEvent::create(['title' => 'Quiz night', 'starts_at' => '2026-12-20 19:00', 'capacity' => 1, 'organiser_id' => $organiser->id]);
+        $event->signups()->create(['user_id' => User::factory()->create()->id, 'status' => 'going']);
+        $event->signups()->create(['user_id' => $tom->id, 'status' => 'waitlist']);
+        // Someone else cancels it just after the next request loads it.
+        $cancelNext = true;
+        CompanyEvent::retrieved(function (CompanyEvent $loaded) use (&$cancelNext): void {
+            if ($cancelNext) {
+                $cancelNext = false;
+                CompanyEvent::whereKey($loaded->id)->toBase()->update(['cancelled_at' => now()]);
+            }
+        });
+
+        $this->actingAs($organiser)->put(route('events.update', $event), ['title' => 'Quiz night', 'starts_at' => '2026-12-20T19:00', 'capacity' => 2])->assertStatus(409);
+        $this->assertSame(['waitlist', 1], [$this->statusOf($event, $tom), $event->fresh()->capacity]);
+
+        CompanyEvent::whereKey($event->id)->toBase()->update(['cancelled_at' => null]);
+        $cancelNext = true;
+        $this->post(route('events.cancel', $event))->assertStatus(409);
+        Notification::assertNothingSentTo($tom);
+    }
+
     private function statusOf(CompanyEvent $event, User $person): ?string
     {
         return $event->signups()->where('user_id', $person->id)->value('status');
