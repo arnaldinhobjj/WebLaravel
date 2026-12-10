@@ -54,6 +54,7 @@ use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Meeting;
 use App\Models\Meter;
+use App\Models\MileageJourney;
 use App\Models\OnboardingChecklist;
 use App\Models\OnboardingTask;
 use App\Models\OnCallWeek;
@@ -1346,6 +1347,29 @@ class DatabaseSeeder extends Seeder
                 'merchant' => $merchant, 'description' => $description, 'status' => $status,
                 'decided_by_id' => $status === 'pending' ? null : $alex->id, 'decided_at' => $status === 'pending' ? null : today()->subDays($daysAgo - 2)->setTime(10, 0),
                 'decision_note' => $status === 'rejected' ? 'Order it through a purchase order instead.' : null,
+            ]);
+        }
+
+        // Mileage: [person, days ago, from, to, return, purpose, one-way miles, passengers, status]
+        $journeys = [
+            ['Tom Achebe', 40, 'Building C', 'Leeds depot', true, 'Depot audit', 42, 1, 'approved'],
+            ['Sam Okafor', 26, 'Warehouse B', 'Hull docks', true, 'Customs inspection', 38.5, 0, 'approved'],
+            ['Derek Lamar', 12, 'Workshop', 'Electrical wholesaler', false, 'Collect switchgear', 14, 0, 'approved'],
+            ['Tom Achebe', 4, 'Building C', 'Sheffield supplier', true, 'Quarterly supplier review', 36, 2, 'pending'],
+        ];
+        foreach ($journeys as [$person, $daysAgo, $from, $to, $return, $purpose, $oneWay, $passengers, $status]) {
+            $miles = $oneWay * ($return ? 2 : 1);
+            $on = today()->subDays($daysAgo);
+            $price = MileageJourney::price('car', $miles, $passengers, MileageJourney::carMilesInTaxYear($people[$person]->id, $on));
+            $claim = ExpenseClaim::create([
+                'user_id' => $people[$person]->id, 'spent_on' => $on, 'category' => 'mileage', 'amount_cents' => $price['pence'],
+                'description' => "{$from} to {$to}".($return ? ' and back' : '').": {$purpose}", 'status' => $status,
+                'decided_by_id' => $status === 'pending' ? null : $alex->id, 'decided_at' => $status === 'pending' ? null : today()->subDays($daysAgo - 2)->setTime(10, 0),
+            ]);
+            MileageJourney::create([
+                'user_id' => $people[$person]->id, 'expense_claim_id' => $claim->id, 'travelled_on' => $on, 'from_place' => $from, 'to_place' => $to,
+                'is_return' => $return, 'purpose' => $purpose, 'vehicle' => 'car', 'miles' => $miles, 'passengers' => $passengers,
+                'full_rate_miles' => $price['full'], 'reduced_rate_miles' => $price['reduced'],
             ]);
         }
     }

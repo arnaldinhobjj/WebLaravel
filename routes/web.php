@@ -67,6 +67,7 @@ use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialFileController;
 use App\Http\Controllers\MeetingController;
+use App\Http\Controllers\MileageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OnCallController;
@@ -1078,6 +1079,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->middleware('can:mailroom.create')->name('store');
         Route::post('/{parcel}/collect', 'collect')->whereNumber('parcel')->middleware('can:mailroom.edit')->name('collect');
         Route::delete('/{parcel}', 'destroy')->whereNumber('parcel')->middleware('can:mailroom.edit')->name('destroy');
+    });
+
+    // Mileage: business journeys claimed as expenses at the HMRC rates.
+    Route::prefix('mileage')->name('mileage.')->middleware('can:expenses.view')->controller(MileageController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:expenses.create')->name('store');
     });
 
     // Expenses: claims with receipts, decisions in the Approvals inbox, and monthly totals.

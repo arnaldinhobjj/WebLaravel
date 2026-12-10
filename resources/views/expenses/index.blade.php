@@ -74,11 +74,13 @@
                     </div>
                     <label class="field">
                         <span>Category</span>
-                        <select name="category" required>
-                            @foreach (\App\Models\ExpenseClaim::CATEGORIES as $value => $label)
+                        <select name="category" required @error('category') aria-invalid="true" @enderror>
+                            @foreach (\Illuminate\Support\Arr::except(\App\Models\ExpenseClaim::CATEGORIES, 'mileage') as $value => $label)
                                 <option value="{{ $value }}" @selected(old('category', 'travel') === $value)>{{ $label }}</option>
                             @endforeach
                         </select>
+                        @error('category') <p class="field-error">{{ $message }}</p> @enderror
+                        <small class="muted">Driving your own car? <a href="{{ route('mileage.index') }}">Claim mileage</a> instead: it works out the HMRC rate.</small>
                     </label>
                     <label class="field">
                         <span>What for</span>

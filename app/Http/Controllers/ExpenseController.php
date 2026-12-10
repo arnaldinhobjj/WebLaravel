@@ -44,7 +44,7 @@ class ExpenseController extends Controller
         $me = CurrentUser::get();
         $data = $request->validate([
             'spent_on' => ['required', 'date', 'before_or_equal:today', 'after_or_equal:'.today()->subDays(ExpenseClaim::CLAIM_WITHIN_DAYS)->toDateString()],
-            'category' => ['required', Rule::in(array_keys(ExpenseClaim::CATEGORIES))],
+            'category' => ['required', Rule::in(array_keys(ExpenseClaim::CATEGORIES)), Rule::notIn(['mileage'])],
             'amount' => ['required', 'decimal:0,2', 'min:0.01', 'max:'.(ExpenseClaim::MAX_CENTS / 100)],
             'merchant' => ['nullable', 'string', 'max:120'],
             'description' => ['required', 'string', 'max:200'],
@@ -52,6 +52,7 @@ class ExpenseController extends Controller
         ], [
             'spent_on.before_or_equal' => 'Claim expenses once you have spent the money.',
             'spent_on.after_or_equal' => 'Expenses have to be claimed within '.ExpenseClaim::CLAIM_WITHIN_DAYS.' days.',
+            'category.not_in' => 'Claim mileage on the Mileage page, which works out the rate from the miles.',
             'amount.decimal' => 'Enter the amount in pounds and pence, such as 12.50.',
             'description.required' => 'Say what it was for.',
             'receipt.uploaded' => 'The receipt couldn’t be uploaded; it may be larger than the server allows.',
@@ -85,7 +86,7 @@ class ExpenseController extends Controller
     {
         abort_unless($claim->isVisibleTo(CurrentUser::get()), 404);
 
-        return view('expenses.show', ['claim' => $claim->load(['user', 'decidedBy']), 'receipts' => Attachables::filesFor('expense', $claim->id)]);
+        return view('expenses.show', ['claim' => $claim->load(['user', 'decidedBy', 'mileageJourney']), 'receipts' => Attachables::filesFor('expense', $claim->id)]);
     }
 
     public function cancel(ExpenseClaim $claim): RedirectResponse

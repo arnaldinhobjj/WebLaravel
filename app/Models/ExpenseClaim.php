@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Money someone spent for work and wants back, approved by someone else.
@@ -66,6 +67,17 @@ class ExpenseClaim extends Model
     }
 
     /**
+     * The journey a mileage claim pays for, when it was logged on the
+     * Mileage page.
+     *
+     * @return HasOne<MileageJourney, $this>
+     */
+    public function mileageJourney(): HasOne
+    {
+        return $this->hasOne(MileageJourney::class);
+    }
+
+    /**
      * How many receipts each claim has, by claim id. Attachment ids are
      * strings, so this matches them as strings rather than joining.
      *
@@ -109,9 +121,12 @@ class ExpenseClaim extends Model
         return PurchaseOrder::money($this->amount_cents);
     }
 
+    /**
+     * Mileage has no receipt: the journey is the record.
+     */
     public function needsReceipt(): bool
     {
-        return $this->amount_cents >= self::RECEIPT_NEEDED_FROM_CENTS;
+        return $this->category !== 'mileage' && $this->amount_cents >= self::RECEIPT_NEEDED_FROM_CENTS;
     }
 
     /**
