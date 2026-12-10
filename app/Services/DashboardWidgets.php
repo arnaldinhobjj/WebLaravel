@@ -7,13 +7,17 @@ use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Enums\WidgetScope;
 use App\Http\Controllers\WhereaboutsController;
+use App\Models\AccessReview;
 use App\Models\AsbestosItem;
+use App\Models\BackupJob;
 use App\Models\BuildingCertificate;
+use App\Models\ContinuityPlan;
 use App\Models\CorrectiveAction;
 use App\Models\DashboardWidget;
 use App\Models\Defibrillator;
 use App\Models\EmergencyLight;
 use App\Models\EvacuationPlan;
+use App\Models\FgasUnit;
 use App\Models\FireDoor;
 use App\Models\FireExtinguisher;
 use App\Models\FireRiskAssessment;
@@ -22,15 +26,19 @@ use App\Models\ForkliftOperator;
 use App\Models\Fridge;
 use App\Models\KeyIssue;
 use App\Models\Ladder;
+use App\Models\LegalRequirement;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\Parcel;
 use App\Models\PatAppliance;
 use App\Models\PolicyDocument;
+use App\Models\PressureSystem;
 use App\Models\RackingRun;
+use App\Models\RetentionRule;
 use App\Models\RoomBooking;
 use App\Models\SafetyStation;
 use App\Models\Shift;
+use App\Models\StockBatch;
 use App\Models\Ticket;
 use App\Models\TicketActivity;
 use App\Models\User;
@@ -53,6 +61,9 @@ class DashboardWidgets
     private const LIST_LIMIT = 8;
 
     private const TREND_DAYS = 14;
+
+    /** How far ahead "due soon" reaches on Checks due for registers without their own window. */
+    private const SOON_DAYS = 30;
 
     public function __construct(private User $viewer) {}
 
@@ -430,6 +441,60 @@ class DashboardWidgets
         if ($this->viewer->can('fridges.view')) {
             $states = Fridge::inUse()->with('lastReading')->get()->countBy(fn (Fridge $fridge): string => $fridge->status());
             $rows[] = ['label' => 'Fridges', 'url' => route('fridges.index'), 'late' => $states['out'] ?? 0, 'lateLabel' => 'out of range', 'soon' => $states['missing'] ?? 0, 'soonLabel' => 'not read today'];
+        }
+
+        return [...$rows, ...$this->plantAndGovernanceChecksDue()];
+    }
+
+    /**
+     * The plant, IT and governance registers on a cycle: pressure systems,
+     * F-gas, backups, access reviews, continuity tests, the legal register,
+     * records retention and stock nearing its expiry date.
+     *
+     * @return list<array{label: string, url: string, late: int, lateLabel: string, soon: int, soonLabel: string}>
+     */
+    private function plantAndGovernanceChecksDue(): array
+    {
+        $rows = [];
+
+        if ($this->viewer->can('pressure.view')) {
+            $states = PressureSystem::inUse()->with('lastExamination')->get()->countBy(fn (PressureSystem $system): string => $system->status());
+            $rows[] = ['label' => 'Pressure systems', 'url' => route('pressure.index'), 'late' => ($states['unsafe'] ?? 0) + ($states['repairs'] ?? 0) + ($states['no_scheme'] ?? 0) + ($states['never'] ?? 0) + ($states['overdue'] ?? 0), 'lateLabel' => 'unsafe, no scheme or overdue', 'soon' => $states['due'] ?? 0, 'soonLabel' => 'due in '.PressureSystem::DUE_SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('fgas.view')) {
+            $states = FgasUnit::inUse()->with('lastCheck')->get()->countBy(fn (FgasUnit $unit): string => $unit->status());
+            $rows[] = ['label' => 'F-gas', 'url' => route('fgas.index'), 'late' => ($states['leak'] ?? 0) + ($states['never'] ?? 0) + ($states['overdue'] ?? 0), 'lateLabel' => 'leaking or check overdue', 'soon' => $states['due'] ?? 0, 'soonLabel' => 'due in '.FgasUnit::DUE_SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('backups.view')) {
+            $jobs = BackupJob::with(['latestCheck', 'latestBackupCheck', 'latestRestoreTest'])->where('status', 'active')->get();
+            $rows[] = ['label' => 'Backups', 'url' => route('backups.index'), 'late' => $jobs->filter(fn (BackupJob $job): bool => $job->isFailing() || $job->isCheckDue())->count(), 'lateLabel' => 'failing or check due', 'soon' => $jobs->filter(fn (BackupJob $job): bool => $job->isRestoreTestDue())->count(), 'soonLabel' => 'restore test due'];
+        }
+
+        if ($this->viewer->can('access_reviews.view')) {
+            $open = AccessReview::where('status', 'open')->get(['id', 'status', 'due_on']);
+            $rows[] = ['label' => 'Access reviews', 'url' => route('access-reviews.index'), 'late' => $open->filter(fn (AccessReview $review): bool => $review->isOverdue())->count(), 'lateLabel' => 'overdue', 'soon' => $open->filter(fn (AccessReview $review): bool => ! $review->isOverdue() && $review->due_on->lte(today()->addDays(self::SOON_DAYS)))->count(), 'soonLabel' => 'due in '.self::SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('continuity.view')) {
+            $plans = ContinuityPlan::with('latestExercise')->get();
+            $rows[] = ['label' => 'Continuity tests', 'url' => route('continuity.index'), 'late' => $plans->filter(fn (ContinuityPlan $plan): bool => $plan->isTestDue())->count(), 'lateLabel' => 'test due', 'soon' => $plans->filter(fn (ContinuityPlan $plan): bool => ! $plan->isTestDue() && $plan->testDueOn()->lte(today()->addDays(self::SOON_DAYS)))->count(), 'soonLabel' => 'due in '.self::SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('legal.view')) {
+            $requirements = LegalRequirement::with('latestEvaluation')->get();
+            $rows[] = ['label' => 'Legal register', 'url' => route('legal.index'), 'late' => $requirements->filter(fn (LegalRequirement $requirement): bool => $requirement->isFallingShort())->count(), 'lateLabel' => 'falling short', 'soon' => $requirements->filter(fn (LegalRequirement $requirement): bool => $requirement->isEvaluationDue())->count(), 'soonLabel' => 'evaluation due'];
+        }
+
+        if ($this->viewer->can('retention.view')) {
+            $rules = RetentionRule::with('lastDisposal')->get();
+            $rows[] = ['label' => 'Records retention', 'url' => route('retention.index'), 'late' => $rules->filter(fn (RetentionRule $rule): bool => $rule->isDisposalDue())->count(), 'lateLabel' => 'disposal due', 'soon' => $rules->filter(fn (RetentionRule $rule): bool => $rule->isReviewDue())->count(), 'soonLabel' => 'review due'];
+        }
+
+        if ($this->viewer->can('stock.view')) {
+            $batches = StockBatch::expiring()->get(['id', 'expires_on', 'quantity']);
+            $rows[] = ['label' => 'Stock expiry', 'url' => route('stock.batches.expiring'), 'late' => $batches->filter(fn (StockBatch $batch): bool => $batch->isExpired())->count(), 'lateLabel' => 'batches past their date', 'soon' => $batches->reject(fn (StockBatch $batch): bool => $batch->isExpired())->count(), 'soonLabel' => 'expire in '.StockBatch::EXPIRING_DAYS.' days'];
         }
 
         return $rows;

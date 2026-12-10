@@ -4,13 +4,17 @@ namespace Tests\Feature;
 
 use App\Enums\DashboardVisibility;
 use App\Enums\DashboardWidgetType;
+use App\Models\AccessReview;
 use App\Models\AsbestosItem;
+use App\Models\BackupJob;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
+use App\Models\ContinuityPlan;
 use App\Models\Dashboard;
 use App\Models\Defibrillator;
 use App\Models\EmergencyLight;
 use App\Models\EvacuationPlan;
+use App\Models\FgasUnit;
 use App\Models\FireDoor;
 use App\Models\FireExtinguisher;
 use App\Models\FireRiskAssessment;
@@ -20,11 +24,15 @@ use App\Models\Ladder;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\PatAppliance;
+use App\Models\PressureSystem;
 use App\Models\RackingRun;
 use App\Models\SafetyRole;
 use App\Models\SafetyStation;
+use App\Models\StockBatch;
+use App\Models\StockItem;
 use App\Models\Tag;
 use App\Models\User;
+use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -129,6 +137,41 @@ class ChecksDueWidgetTest extends TestCase
             'Extraction (LEV)', '1 failed or overdue', '0 due in 30 days',
             'Evacuation plans', '0 review overdue or ended', '1 review due in 30 days',
             'Safety roles', '1 short of cover today', '0 certificates running out',
+        ]);
+    }
+
+    public function test_checks_due_covers_plant_it_and_governance_registers(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        Tag::everyone()->update(['permissions' => ['dashboards.view', 'dashboards.create', 'dashboards.edit']]);
+        $viewer = User::factory()->withPermissions('pressure.view', 'fgas.view', 'backups.view', 'access_reviews.view', 'continuity.view', 'legal.view', 'retention.view', 'stock.view')->create();
+
+        PressureSystem::create(['reference' => 'PS 1', 'name' => 'Compressor', 'kind' => 'compressor', 'safe_limit_bar' => 10, 'exam_months' => 24]);
+        FgasUnit::create(['reference' => 'AC 1', 'name' => 'Office', 'refrigerant' => 'R410A', 'gwp' => 2088, 'charge_kg' => 4])
+            ->checks()->create(['checked_on' => '2026-01-01', 'engineer' => 'CoolAir', 'leak_found' => false]);
+        $this->travelTo('2026-11-20 10:00:00');
+        BackupJob::create(['name' => 'WMS database', 'covers' => 'WMS', 'destination' => 'Cloud storage', 'frequency' => 'daily', 'restore_test_every_months' => 6, 'status' => 'active']);
+        ContinuityPlan::create(['title' => 'Loss of power', 'scenario' => 'Grid down', 'recovery_hours' => 4, 'first_steps' => 'Start the generator', 'test_every_months' => 12]);
+        $this->travelTo('2026-12-10 10:00:00');
+        AccessReview::create(['system' => 'Payroll', 'reviewer_id' => $viewer->id, 'due_on' => '2026-12-01', 'repeat_every_months' => 3, 'status' => 'open']);
+        AccessReview::create(['system' => 'WMS', 'reviewer_id' => $viewer->id, 'due_on' => '2026-12-20', 'repeat_every_months' => 3, 'status' => 'open']);
+        $item = StockItem::factory()->create();
+        $warehouse = Warehouse::factory()->create();
+        StockBatch::create(['stock_item_id' => $item->id, 'warehouse_id' => $warehouse->id, 'lot_number' => 'A1', 'expires_on' => '2026-12-01', 'quantity' => 4, 'received_on' => '2026-06-01']);
+        StockBatch::create(['stock_item_id' => $item->id, 'warehouse_id' => $warehouse->id, 'lot_number' => 'A2', 'expires_on' => '2026-12-31', 'quantity' => 4, 'received_on' => '2026-06-01']);
+        StockBatch::create(['stock_item_id' => $item->id, 'warehouse_id' => $warehouse->id, 'lot_number' => 'A3', 'expires_on' => '2026-12-02', 'quantity' => 0, 'received_on' => '2026-06-01']);
+
+        $dashboard = Dashboard::factory()->create(['user_id' => $viewer->id]);
+        $this->actingAs($viewer)->post(route('dashboards.widgets.store', $dashboard), ['type' => 'checks_due'])->assertSessionHasNoErrors();
+        $this->get(route('dashboards.show', $dashboard))->assertOk()->assertSeeTextInOrder([
+            'Pressure systems', '1 unsafe, no scheme or overdue', '0 due in 30 days',
+            'F-gas', '0 leaking or check overdue', '1 due in 30 days',
+            'Backups', '1 failing or check due', '1 restore test due',
+            'Access reviews', '1 overdue', '1 due in 30 days',
+            'Continuity tests', '1 test due', '0 due in 30 days',
+            'Legal register', '0 falling short', '0 evaluation due',
+            'Records retention', '0 disposal due', '0 review due',
+            'Stock expiry', '1 batches past their date', '1 expire in 30 days',
         ]);
     }
 }
