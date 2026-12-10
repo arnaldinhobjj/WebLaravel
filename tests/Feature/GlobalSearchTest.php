@@ -381,26 +381,26 @@ class GlobalSearchTest extends TestCase
         $return->lines()->create(['description' => 'Kestrel drill', 'quantity' => 1]);
         $customerReturn = CustomerReturn::create(['customer' => 'Kestrel Builders', 'reason' => 'wrong', 'item' => 'Bolts', 'quantity' => 2, 'status' => 'expected']);
         $courier = ['address' => '1 High St', 'postcode' => 'BA1 1AA', 'contents' => 'Papers', 'parcels' => 1, 'service' => 'standard', 'status' => 'requested'];
-        CourierBooking::create([...$courier, 'recipient' => 'Kestrel Legal', 'requested_by_id' => $stores->id]);
-        CourierBooking::create([...$courier, 'recipient' => 'Kestrel Law', 'requested_by_id' => $other->id]);
+        $legal = CourierBooking::create([...$courier, 'recipient' => 'Kestrel Legal', 'requested_by_id' => $stores->id]);
+        $law = CourierBooking::create([...$courier, 'recipient' => 'Kestrel Law', 'requested_by_id' => $other->id]);
         YardTrailer::create(['trailer_number' => 'KT 100', 'haulier' => 'Kestrel Haulage', 'building_id' => Building::factory()->create(['name' => 'Warehouse B'])->id, 'purpose' => 'inbound', 'load' => 'loaded', 'arrived_at' => '2026-12-10 08:00']);
         StockBatch::create(['stock_item_id' => $item->id, 'warehouse_id' => $warehouse->id, 'lot_number' => 'KESTREL-7', 'expires_on' => '2027-01-31', 'quantity' => 4, 'received_on' => '2026-12-01']);
 
         $groups = $this->actingAs($stores)->getJson(route('find', ['q' => 'kestrel']))->assertOk()->json('groups');
         $byLabel = collect($groups)->mapWithKeys(fn (array $group): array => [$group['label'] => array_column($group['items'], 'title')])->all();
         $this->assertSame(['Kestrel bolts'], $byLabel['Delivery discrepancies']);
-        $this->assertSame(['RTN-0001 · Kestrel Fixings'], $byLabel['Supplier returns']);
-        $this->assertSame(['CR-0001 · Kestrel Builders'], $byLabel['Customer returns']);
-        $this->assertSame(['CB-0002 · Kestrel Law', 'CB-0001 · Kestrel Legal'], $byLabel['Couriers']);
+        $this->assertSame(["{$return->number()} · Kestrel Fixings"], $byLabel['Supplier returns']);
+        $this->assertSame(["{$customerReturn->number()} · Kestrel Builders"], $byLabel['Customer returns']);
+        $this->assertSame(["{$law->number()} · Kestrel Law", "{$legal->number()} · Kestrel Legal"], $byLabel['Couriers']);
         $this->assertSame(['KT 100 · Kestrel Haulage'], $byLabel['Yard trailers']);
         $this->assertSame(['Lot KESTREL-7 · Kestrel sealant'], $byLabel['Stock batches']);
         $this->assertSame([route('customer-returns.show', $customerReturn)], array_column(collect($groups)->firstWhere('label', 'Customer returns')['items'], 'url'));
-        $this->assertSame(['RTN-0001 · Kestrel Fixings'], array_column($this->getJson(route('find', ['q' => 'rtn-1']))->json('groups.0.items'), 'title'));
+        $this->assertSame(["{$return->number()} · Kestrel Fixings"], array_column($this->getJson(route('find', ['q' => 'rtn-'.$return->id]))->json('groups.0.items'), 'title'));
 
         $groups = $this->actingAs($other)->getJson(route('find', ['q' => 'kestrel']))->json('groups');
         // Everyone can see stock, and their own courier bookings.
         $this->assertSame(['Couriers', 'Stock batches'], array_column($groups, 'label'));
-        $this->assertSame(['CB-0002 · Kestrel Law'], array_column($groups[0]['items'], 'title'));
+        $this->assertSame(["{$law->number()} · Kestrel Law"], array_column($groups[0]['items'], 'title'));
     }
 
     public function test_search_finds_the_new_finance_registers_only_where_the_searcher_may_look(): void
@@ -409,7 +409,7 @@ class GlobalSearchTest extends TestCase
         $finance = User::factory()->withPermissions('purchase_requests.view', 'purchase_requests.manage', 'card_transactions.view', 'card_transactions.manage', 'subscriptions.view', 'insurance.view', 'gifts.view', 'gifts.manage', 'interests.view', 'interests.manage')->create();
         $other = User::factory()->create(['name' => 'Sam Okafor']);
         $ladder = PurchaseRequest::create(['requested_by_id' => $other->id, 'item' => 'Kestrel ladder', 'quantity' => 1, 'reason' => 'Loft', 'status' => 'pending']);
-        PurchaseRequest::create(['requested_by_id' => $finance->id, 'item' => 'Gloves', 'quantity' => 5, 'reason' => 'For the Kestrel job', 'status' => 'ordered']);
+        $gloves = PurchaseRequest::create(['requested_by_id' => $finance->id, 'item' => 'Gloves', 'quantity' => 5, 'reason' => 'For the Kestrel job', 'status' => 'ordered']);
         $card = CompanyCard::create(['holder_id' => $other->id, 'name' => 'Visa', 'last_four' => '4421']);
         $line = CardTransaction::create(['company_card_id' => $card->id, 'spent_on' => '2026-12-08', 'merchant' => 'Kestrel Tools', 'amount_cents' => 4500, 'category' => 'equipment', 'status' => 'unexplained']);
         SoftwareSubscription::create(['name' => 'Kestrel CAD', 'vendor' => 'Kestrel Software', 'category' => 'design', 'billing' => 'annual', 'cost_cents' => 120000, 'renews_on' => '2027-03-01', 'notice_days' => 30, 'status' => 'active']);
@@ -420,14 +420,14 @@ class GlobalSearchTest extends TestCase
 
         $groups = $this->actingAs($finance)->getJson(route('find', ['q' => 'kestrel']))->assertOk()->json('groups');
         $byLabel = collect($groups)->mapWithKeys(fn (array $group): array => [$group['label'] => array_column($group['items'], 'title')])->all();
-        $this->assertSame(['REQ-0002 · Gloves', 'REQ-0001 · Kestrel ladder'], $byLabel['Purchase requests']);
+        $this->assertSame(["{$gloves->number()} · Gloves", "{$ladder->number()} · Kestrel ladder"], $byLabel['Purchase requests']);
         $this->assertSame(['Kestrel Tools · £45.00'], $byLabel['Card payments']);
         $this->assertSame(['Kestrel CAD · Kestrel Software'], $byLabel['Subscriptions']);
         $this->assertSame('Renews 1 Mar 2027', collect($groups)->firstWhere('label', 'Subscriptions')['items'][0]['detail']);
         $this->assertSame([$policy->label()], $byLabel['Insurance']);
         $this->assertSame(['Gift from Kestrel Fixings'], $byLabel['Gifts and hospitality']);
         $this->assertSame(['Kestrel Holdings · Family or close friend there'], $byLabel['Declarations of interest']);
-        $this->assertSame(['REQ-0001 · Kestrel ladder'], array_column($this->getJson(route('find', ['q' => 'req-1']))->json('groups.0.items'), 'title'));
+        $this->assertSame(["{$ladder->number()} · Kestrel ladder"], array_column($this->getJson(route('find', ['q' => 'req-'.$ladder->id]))->json('groups.0.items'), 'title'));
 
         $groups = $this->actingAs($other)->getJson(route('find', ['q' => 'kestrel']))->json('groups');
         $byLabel = collect($groups)->mapWithKeys(fn (array $group): array => [$group['label'] => array_column($group['items'], 'url')])->all();
@@ -444,29 +444,29 @@ class GlobalSearchTest extends TestCase
         $compliance = User::factory()->withPermissions('data_requests.view', 'breaches.view', 'breaches.manage', 'retention.view', 'whistleblowing.view', 'whistleblowing.manage', 'complaints.view', 'audits.view', 'legal.view', 'continuity.view')->create();
         $staff = User::factory()->withPermissions('breaches.view', 'whistleblowing.view')->create(['name' => 'Robin Hale']);
         $other = User::factory()->create();
-        DataRequest::create(['kind' => 'access', 'requester_name' => 'Kestrel Ward', 'received_on' => '2026-12-01', 'details' => 'Copy of my file', 'status' => 'open']);
+        $dataRequest = DataRequest::create(['kind' => 'access', 'requester_name' => 'Kestrel Ward', 'received_on' => '2026-12-01', 'details' => 'Copy of my file', 'status' => 'open']);
         $mine = DataBreach::create(['title' => 'Kestrel list emailed to the wrong person', 'discovered_at' => '2026-12-09 09:00:00', 'description' => 'X', 'status' => 'open', 'reported_by_id' => $staff->id]);
-        DataBreach::create(['title' => 'Kestrel laptop lost', 'discovered_at' => '2026-12-08 09:00:00', 'description' => 'X', 'status' => 'open', 'reported_by_id' => $other->id]);
+        $lost = DataBreach::create(['title' => 'Kestrel laptop lost', 'discovered_at' => '2026-12-08 09:00:00', 'description' => 'X', 'status' => 'open', 'reported_by_id' => $other->id]);
         RetentionRule::create(['record' => 'Kestrel contracts', 'category' => 'finance', 'keep_months' => 72, 'from_event' => 'the end of the contract', 'disposal' => 'shred']);
         $named = WhistleblowingReport::create(['reference' => 'WB-KEST01', 'category' => 'safety', 'summary' => 'Kestrel ladder misuse', 'details' => 'X', 'reporter_id' => $staff->id, 'anonymous' => false, 'status' => 'received']);
         WhistleblowingReport::create(['reference' => 'WB-KEST02', 'category' => 'fraud', 'summary' => 'Kestrel invoices', 'details' => 'X', 'anonymous' => true, 'status' => 'received']);
-        Complaint::create(['complainant' => 'Kestrel Foods', 'received_on' => '2026-12-02', 'channel' => 'email', 'category' => 'delivery', 'summary' => 'Late pallets', 'details' => 'X', 'status' => 'open']);
+        $complaint = Complaint::create(['complainant' => 'Kestrel Foods', 'received_on' => '2026-12-02', 'channel' => 'email', 'category' => 'delivery', 'summary' => 'Late pallets', 'details' => 'X', 'status' => 'open']);
         Audit::create(['title' => 'Kestrel site audit', 'planned_on' => '2027-01-15', 'status' => 'planned']);
         LegalRequirement::create(['title' => 'Kestrel Act', 'area' => 'other', 'applies_how' => 'X', 'evaluate_every_months' => 12]);
         ContinuityPlan::create(['title' => 'Kestrel outage', 'scenario' => 'X', 'recovery_hours' => 4, 'first_steps' => 'X', 'test_every_months' => 12]);
 
         $groups = $this->actingAs($compliance)->getJson(route('find', ['q' => 'kestrel']))->assertOk()->json('groups');
         $byLabel = collect($groups)->mapWithKeys(fn (array $group): array => [$group['label'] => array_column($group['items'], 'title')])->all();
-        $this->assertSame(['DSR-0001 · Kestrel Ward'], $byLabel['Data requests']);
-        $this->assertSame(['BR-0001 · Kestrel list emailed to the wrong person', 'BR-0002 · Kestrel laptop lost'], $byLabel['Data breaches']);
+        $this->assertSame(["{$dataRequest->reference()} · Kestrel Ward"], $byLabel['Data requests']);
+        $this->assertSame(["{$mine->reference()} · Kestrel list emailed to the wrong person", "{$lost->reference()} · Kestrel laptop lost"], $byLabel['Data breaches']);
         $this->assertSame(['Kestrel contracts'], $byLabel['Records retention']);
         $this->assertSame(['WB-KEST02 · Kestrel invoices', 'WB-KEST01 · Kestrel ladder misuse'], $byLabel['Whistleblowing']);
-        $this->assertSame(['CMP-0001 · Late pallets'], $byLabel['Complaints']);
+        $this->assertSame(["{$complaint->reference()} · Late pallets"], $byLabel['Complaints']);
         $this->assertSame(['Kestrel site audit'], $byLabel['Internal audits']);
         $this->assertSame(['Kestrel Act'], $byLabel['Legal register']);
         $this->assertSame(['Kestrel outage'], $byLabel['Continuity plans']);
         $this->assertStringNotContainsString('Robin Hale', json_encode($groups));
-        $this->assertSame(['BR-0002 · Kestrel laptop lost'], array_column($this->getJson(route('find', ['q' => 'br-2']))->json('groups.0.items'), 'title'));
+        $this->assertSame(["{$lost->reference()} · Kestrel laptop lost"], array_column($this->getJson(route('find', ['q' => 'br-'.$lost->id]))->json('groups.0.items'), 'title'));
 
         // Everyone else finds only the breaches and concerns they raised in their own name,
         // and no data requests or complaints.
@@ -484,7 +484,7 @@ class GlobalSearchTest extends TestCase
         $it = User::factory()->withPermissions('changes.view', 'access_reviews.view', 'renewals.view', 'backups.view', 'outages.view', 'fgas.view', 'pressure.view')->create();
         $reviewer = User::factory()->create(['name' => 'Robin Hale']);
         $other = User::factory()->create();
-        ChangeRequest::create(['title' => 'Upgrade the Kestrel firewall', 'system' => 'Firewall', 'kind' => 'normal', 'description' => 'X', 'reason' => 'X', 'risk' => 'medium', 'impact' => 'X', 'starts_at' => '2026-12-12 18:00:00', 'ends_at' => '2026-12-12 20:00:00', 'status' => 'pending']);
+        $firewall = ChangeRequest::create(['title' => 'Upgrade the Kestrel firewall', 'system' => 'Firewall', 'kind' => 'normal', 'description' => 'X', 'reason' => 'X', 'risk' => 'medium', 'impact' => 'X', 'starts_at' => '2026-12-12 18:00:00', 'ends_at' => '2026-12-12 20:00:00', 'status' => 'pending']);
         $review = AccessReview::create(['system' => 'Kestrel finance', 'reviewer_id' => $reviewer->id, 'due_on' => '2026-12-20', 'status' => 'open']);
         ItRenewal::create(['kind' => 'domain', 'name' => 'kestrel.example', 'provider' => 'Registrar', 'expires_on' => '2026-12-01', 'auto_renews' => false, 'status' => 'active']);
         BackupJob::create(['name' => 'Kestrel database', 'covers' => 'X', 'destination' => 'Cloud', 'frequency' => 'daily', 'restore_test_every_months' => 3, 'status' => 'active']);
@@ -494,14 +494,14 @@ class GlobalSearchTest extends TestCase
 
         $groups = $this->actingAs($it)->getJson(route('find', ['q' => 'kestrel']))->assertOk()->json('groups');
         $found = collect($groups)->mapWithKeys(fn (array $group): array => [$group['label'] => array_map(fn (array $item): string => $item['title'].' — '.$item['detail'], $group['items'])])->all();
-        $this->assertSame(['CHG-0001 · Upgrade the Kestrel firewall — Firewall · Waiting for approval'], $found['Change requests']);
+        $this->assertSame(["{$firewall->reference()} · Upgrade the Kestrel firewall — Firewall · Waiting for approval"], $found['Change requests']);
         $this->assertSame(['Kestrel finance access review — Due 20 Dec 2026'], $found['Access reviews']);
         $this->assertSame(['kestrel.example — Domain name · Expired 1 Dec 2026'], $found['Domains and certificates']);
         $this->assertSame(['Kestrel database — Daily · Cloud'], $found['Backups']);
         $this->assertSame(['Kestrel portal · Login fails — Down since 10 Dec 09:00'], $found['Service outages']);
         $this->assertSame(['AC 1 · Kestrel room air conditioning — R410A · 8.77 t CO2e'], $found['F-gas']);
         $this->assertSame(['PS 1 · Kestrel compressor — Air compressor and receiver'], $found['Pressure systems']);
-        $this->assertSame(['CHG-0001 · Upgrade the Kestrel firewall'], array_column($this->getJson(route('find', ['q' => 'chg-1']))->json('groups.0.items'), 'title'));
+        $this->assertSame(["{$firewall->reference()} · Upgrade the Kestrel firewall"], array_column($this->getJson(route('find', ['q' => 'chg-'.$firewall->id]))->json('groups.0.items'), 'title'));
 
         // Reviewers find their own reviews; others don't, nor the IT-only registers.
         $groups = collect($this->actingAs($reviewer)->getJson(route('find', ['q' => 'kestrel']))->json('groups'))->keyBy('label');

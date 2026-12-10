@@ -20,18 +20,18 @@ class ComplaintTest extends TestCase
 
         $this->actingAs($officer)->post(route('complaints.store'), ['complainant' => '', 'received_on' => '2026-12-10', 'channel' => 'email', 'category' => 'delivery', 'summary' => '', 'details' => ''])
             ->assertSessionHasErrors(['complainant' => 'Say who complained.', 'summary' => 'Give it a short title.', 'details' => 'Say what they’re unhappy about.']);
-        $this->post(route('complaints.store'), ['complainant' => 'Harbour Café', 'contact' => 'orders@harbour.example', 'received_on' => '2026-12-10', 'channel' => 'email', 'category' => 'delivery', 'summary' => 'Pallet left in the rain', 'details' => 'Driver left the pallet outside; half the boxes were soaked.', 'owner_id' => $priya->id])
-            ->assertSessionHas('status', 'CMP-0001 logged. Acknowledge it by Mon 14 Dec and answer by Thu 7 Jan.');
+        $response = $this->post(route('complaints.store'), ['complainant' => 'Harbour Café', 'contact' => 'orders@harbour.example', 'received_on' => '2026-12-10', 'channel' => 'email', 'category' => 'delivery', 'summary' => 'Pallet left in the rain', 'details' => 'Driver left the pallet outside; half the boxes were soaked.', 'owner_id' => $priya->id]);
         $complaint = Complaint::sole();
-        $this->assertSame('Complaint CMP-0001 is yours', $priya->notifications->sole()->data['title']);
+        $response->assertSessionHas('status', "{$complaint->reference()} logged. Acknowledge it by Mon 14 Dec and answer by Thu 7 Jan.");
+        $this->assertSame("Complaint {$complaint->reference()} is yours", $priya->notifications->sole()->data['title']);
 
         $this->travelTo('2026-12-15 10:00:00');
-        $this->get(route('complaints.index'))->assertOk()->assertSeeInOrder(['Overdue', '1', 'CMP-0001: Pallet left in the rain', 'Harbour Café', '7 Jan', 'acknowledge by 14 Dec', 'Priya Natarajan', 'Open']);
-        $this->get(route('complaints.index', ['tab' => 'overdue']))->assertSee('CMP-0001');
+        $this->get(route('complaints.index'))->assertOk()->assertSeeInOrder(['Overdue', '1', "{$complaint->reference()}: Pallet left in the rain", 'Harbour Café', '7 Jan', 'acknowledge by 14 Dec', 'Priya Natarajan', 'Open']);
+        $this->get(route('complaints.index', ['tab' => 'overdue']))->assertSee($complaint->reference());
         $this->post(route('complaints.acknowledge', $complaint), ['acknowledged_on' => '2026-12-09'])
             ->assertSessionHasErrors(['acknowledged_on' => 'That’s before it arrived.'], errorBag: 'acknowledge');
         $this->post(route('complaints.acknowledge', $complaint), ['acknowledged_on' => '2026-12-14'])->assertSessionHas('status', 'Acknowledgement recorded.');
-        $this->get(route('complaints.index', ['tab' => 'overdue']))->assertDontSee('CMP-0001');
+        $this->get(route('complaints.index', ['tab' => 'overdue']))->assertDontSee($complaint->reference());
 
         $this->post(route('complaints.resolve', $complaint), ['outcome' => 'upheld', 'response' => '', 'remedy' => 'lots'])
             ->assertSessionHasErrors(['response' => 'Say what you told them and what you’re doing about it.', 'remedy' => 'Give an amount in pounds, e.g. 25 or 49.99.'], errorBag: 'resolve');

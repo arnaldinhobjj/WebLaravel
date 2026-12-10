@@ -30,11 +30,12 @@ class SupplierReturnTest extends TestCase
             ->assertSessionHasErrors(['lines' => 'Add at least one item to send back.']);
         $this->post(route('supplier-returns.store'), ['supplier_id' => $nordic->id, 'reason' => 'faulty', 'lines' => [['description' => 'Drill bits', 'quantity' => '']]])
             ->assertSessionHasErrors(['lines.0.quantity' => 'How many?']);
-        $this->post(route('supplier-returns.store'), [
+        $response = $this->post(route('supplier-returns.store'), [
             'supplier_id' => $nordic->id, 'reason' => 'damaged', 'delivery_discrepancy_id' => $discrepancy->id,
             'lines' => [['description' => 'Drill bits, 10 mm', 'quantity' => 6, 'unit_price' => '2.50'], ['stock_item_id' => $bolts->id, 'quantity' => 5, 'unit_price' => '9.10']],
-        ])->assertSessionHas('status', 'RTN-0001 started. Ask Nordic Fixings for a return authorisation.');
+        ]);
         $return = SupplierReturn::sole();
+        $response->assertSessionHas('status', "{$return->number()} started. Ask Nordic Fixings for a return authorisation.");
         $this->assertSame(['M10 anchor bolt', 6050], [$return->lines[1]->description, $return->valueCents()]);
 
         $this->post(route('supplier-returns.send', $return))->assertStatus(409);
@@ -51,10 +52,10 @@ class SupplierReturnTest extends TestCase
         $this->post(route('supplier-returns.send', $return), ['sent_on' => '2026-12-10', 'warehouse_id' => $store->id, 'carrier' => 'DPD', 'tracking_number' => '1550 7781'])
             ->assertSessionHas('status', 'Sent. It’s waiting for the credit now.');
         $this->assertSame(['sent', 2], [$return->refresh()->status, $bolts->fresh()->onHand()]);
-        $this->assertSame('Returned to supplier (RTN-0001)', $bolts->movements()->latest('id')->value('reason'));
+        $this->assertSame("Returned to supplier ({$return->number()})", $bolts->movements()->latest('id')->value('reason'));
 
         $this->travelTo('2027-01-12 10:00:00');
-        $this->get(route('supplier-returns.index'))->assertOk()->assertSeeInOrder(['Waiting for credit', '1', 'Late', '1', 'RTN-0001', '6 × Drill bits, 10 mm, 5 × M10 anchor bolt', '£60.50', 'sent 10 Dec']);
+        $this->get(route('supplier-returns.index'))->assertOk()->assertSeeInOrder(['Waiting for credit', '1', 'Late', '1', $return->number(), '6 × Drill bits, 10 mm, 5 × M10 anchor bolt', '£60.50', 'sent 10 Dec']);
         $this->post(route('supplier-returns.close', $return), ['outcome' => 'credited'])->assertSessionHasErrors(['credit' => 'Say how much the credit note is for.'], errorBag: 'close');
         $this->post(route('supplier-returns.close', $return), ['outcome' => 'credited', 'credit' => '60.50'])->assertSessionHas('status', 'Credit recorded.');
         $this->assertSame(['credited', 6050, '2027-01-12'], [$return->refresh()->status, $return->credit_cents, $return->closed_on->toDateString()]);

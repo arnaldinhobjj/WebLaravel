@@ -23,28 +23,28 @@ class PurchaseRequestTest extends TestCase
 
         $this->actingAs($amir)->post(route('purchase-requests.store'), ['item' => 'Label printer', 'quantity' => 1, 'estimate' => 'lots', 'reason' => '', 'link' => 'printer.example'])
             ->assertSessionHasErrors(['estimate' => 'Give the rough cost in pounds, e.g. 45 or 1,250.00.', 'reason' => 'Say what it’s for, so purchasing can decide.', 'link' => 'Paste the whole web address, starting https://.']);
-        $this->post(route('purchase-requests.store'), ['item' => 'Label printer', 'quantity' => 2, 'estimate' => '180', 'needed_by' => '2026-12-18', 'reason' => 'Goods in labels by hand.', 'link' => 'https://shop.example/printer', 'supplier_id' => $nordic->id])
-            ->assertSessionHas('status', 'Sent REQ-0001 to purchasing. You’ll hear when it’s ordered.');
+        $response = $this->post(route('purchase-requests.store'), ['item' => 'Label printer', 'quantity' => 2, 'estimate' => '180', 'needed_by' => '2026-12-18', 'reason' => 'Goods in labels by hand.', 'link' => 'https://shop.example/printer', 'supplier_id' => $nordic->id]);
         $purchase = PurchaseRequest::sole();
+        $response->assertSessionHas('status', "Sent {$purchase->number()} to purchasing. You’ll hear when it’s ordered.");
         $this->assertSame([2, 18000, 'pending', $amir->id], [$purchase->quantity, $purchase->estimate_cents, $purchase->status, $purchase->requested_by_id]);
         $this->assertSame(['Purchase request: 2 × Label printer — Amir Shah, about £180.00, needed by Fri 18 Dec.'], $buyer->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all());
 
-        $this->get(route('purchase-requests.index'))->assertOk()->assertDontSee('Raise a draft order')->assertSeeInOrder(['Yours waiting', '1', '£180.00', 'REQ-0001', '2 × Label printer', 'Needed by 18 Dec', 'Amir Shah', 'Waiting']);
+        $this->get(route('purchase-requests.index'))->assertOk()->assertDontSee('Raise a draft order')->assertSeeInOrder(['Yours waiting', '1', '£180.00', $purchase->number(), '2 × Label printer', 'Needed by 18 Dec', 'Amir Shah', 'Waiting']);
         $this->post(route('purchase-requests.order', $purchase), ['supplier_id' => $nordic->id, 'quantity' => 2, 'unit_price' => '90'])->assertForbidden();
 
         $this->actingAs($buyer)->get(route('purchase-requests.show', $purchase))->assertOk()->assertSee('Raise a draft order')->assertSee('value="90.00"', false);
         $this->post(route('purchase-requests.order', $purchase), ['supplier_id' => Supplier::where('name', 'Banned Ltd')->value('id'), 'quantity' => 2, 'unit_price' => '90'])
             ->assertSessionHasErrorsIn('order', ['supplier_id' => 'Banned Ltd is blocked, so nothing can be ordered from them.']);
-        $this->post(route('purchase-requests.order', $purchase), ['supplier_id' => $nordic->id, 'quantity' => 2, 'unit_price' => '89.50'])
-            ->assertRedirect(route('purchase-orders.show', PurchaseOrder::sole()))
-            ->assertSessionHas('status', 'Purchase order #1 saved as a draft from REQ-0001. Check it and submit it.');
-
+        $response = $this->post(route('purchase-requests.order', $purchase), ['supplier_id' => $nordic->id, 'quantity' => 2, 'unit_price' => '89.50']);
         $order = PurchaseOrder::sole();
+        $response->assertRedirect(route('purchase-orders.show', $order))
+            ->assertSessionHas('status', "Purchase order #{$order->id} saved as a draft from {$purchase->number()}. Check it and submit it.");
+
         $this->assertSame(['Label printer', 'draft', $buyer->id, 17900, '2026-12-18'], [$order->title, $order->status, $order->requested_by_id, $order->total_cents, $order->needed_by->toDateString()]);
-        $this->assertStringStartsWith('REQ-0001 from Amir Shah: Goods in labels by hand.', $order->description);
+        $this->assertStringStartsWith("{$purchase->number()} from Amir Shah: Goods in labels by hand.", $order->description);
         $this->assertSame([['Label printer', 2, 8950]], $order->lines->map(fn ($line): array => [$line->description, $line->quantity, $line->unit_price_cents])->all());
         $this->assertSame(['ordered', $order->id, $buyer->id], [$purchase->fresh()->status, $purchase->fresh()->purchase_order_id, $purchase->fresh()->decided_by_id]);
-        $this->assertSame(['Ordering: Label printer — Bea Buyer raised purchase order #1 with Nordic Tools.'], $amir->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all());
+        $this->assertSame(["Ordering: Label printer — Bea Buyer raised purchase order #{$order->id} with Nordic Tools."], $amir->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all());
 
         $this->post(route('purchase-requests.order', $purchase), ['supplier_id' => $nordic->id, 'quantity' => 2, 'unit_price' => '89.50'])->assertStatus(409);
         $this->post(route('purchase-requests.decline', $purchase), ['decision_note' => 'Too late'])->assertStatus(409);
@@ -67,11 +67,11 @@ class PurchaseRequestTest extends TestCase
         $this->actingAs($buyer)->get(route('purchase-requests.index'))->assertOk()->assertSee('Standing desk')->assertSee('Office chair')->assertDontSee('Raise a draft order');
         $this->get(route('purchase-requests.show', $mine))->assertOk()->assertDontSee('Raise a draft order')->assertSee('Decline it');
         $this->post(route('purchase-requests.decline', $mine), ['decision_note' => ''])->assertSessionHasErrorsIn('decline', ['decision_note' => 'Say why, so they know what to do instead.']);
-        $this->post(route('purchase-requests.decline', $mine), ['decision_note' => 'Ask occupational health first.'])->assertSessionHas('status', 'Declined REQ-0001. '.$amir->name.' has been told.');
+        $this->post(route('purchase-requests.decline', $mine), ['decision_note' => 'Ask occupational health first.'])->assertSessionHas('status', "Declined {$mine->number()}. {$amir->name} has been told.");
         $this->assertSame(['declined', 'Ask occupational health first.'], [$mine->fresh()->status, $mine->fresh()->decision_note]);
         $this->assertSame(['Not ordered: Standing desk — Bea Buyer: Ask occupational health first.'], $amir->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all());
 
-        $this->actingAs($sam)->post(route('purchase-requests.withdraw', $theirs))->assertSessionHas('status', 'Withdrew REQ-0002.');
+        $this->actingAs($sam)->post(route('purchase-requests.withdraw', $theirs))->assertSessionHas('status', "Withdrew {$theirs->number()}.");
         $this->post(route('purchase-requests.withdraw', $theirs))->assertStatus(409);
         $this->assertSame('withdrawn', $theirs->fresh()->status);
         $this->get(route('purchase-requests.show', $theirs))->assertOk()->assertSee('Withdrawn')->assertDontSee('I don’t need it any more');

@@ -21,13 +21,14 @@ class CourierTest extends TestCase
         $request = ['recipient' => 'Harbour Lane Solicitors', 'address' => "4 Harbour Lane\nBristol", 'postcode' => 'bs1 4qa', 'contents' => 'Signed lease', 'parcels' => 1, 'service' => 'timed', 'needed_by' => '2026-12-12'];
 
         $this->actingAs($priya)->post(route('couriers.store'), [...$request, 'needed_by' => '2026-12-09'])->assertSessionHasErrors(['needed_by' => 'That day has gone.']);
-        $this->post(route('couriers.store'), $request)->assertSessionHas('status', 'Asked for a courier (CB-0001). The mailroom will book it.');
+        $response = $this->post(route('couriers.store'), $request);
         $booking = CourierBooking::sole();
+        $response->assertSessionHas('status', "Asked for a courier ({$booking->number()}). The mailroom will book it.");
         $this->assertSame(['BS1 4QA', 'requested', $priya->id], [$booking->postcode, $booking->status, $booking->requested_by_id]);
         $this->assertSame(['Courier to book: Harbour Lane Solicitors — Priya Natarajan asked for 1 parcel to go next day, before noon, needed by Sat 12 Dec.'], $mailroom->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all());
         $this->post(route('couriers.book', $booking), ['carrier' => 'dpd'])->assertForbidden();
 
-        $this->actingAs($mailroom)->get(route('couriers.index'))->assertOk()->assertSeeInOrder(['Waiting to be booked', '1', 'CB-0001', 'Harbour Lane Solicitors', 'Priya Natarajan', 'Waiting to be booked']);
+        $this->actingAs($mailroom)->get(route('couriers.index'))->assertOk()->assertSeeInOrder(['Waiting to be booked', '1', $booking->number(), 'Harbour Lane Solicitors', 'Priya Natarajan', 'Waiting to be booked']);
         $booking->forceFill(['created_at' => '2026-12-10 09:00:00'])->save();
         $this->post(route('couriers.book', $booking), ['carrier' => 'dpd', 'service' => 'timed', 'collection_on' => '2026-12-09'])
             ->assertSessionHasErrorsIn('book', ['collection_on' => 'It can’t be collected before it was asked for.']);

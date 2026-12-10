@@ -23,14 +23,14 @@ class CustomerReturnTest extends TestCase
 
         $this->actingAs($stores)->post(route('customer-returns.store'), ['customer' => 'Greenway Builders', 'reason' => 'wrong', 'quantity' => 40])
             ->assertSessionHasErrors(['item' => 'Say what’s coming back, or pick the stock item.']);
-        $this->post(route('customer-returns.store'), ['customer' => 'Greenway Builders', 'order_reference' => 'SO-10442', 'reason' => 'wrong', 'stock_item_id' => $bolts->id, 'quantity' => 40])
-            ->assertSessionHas('status', 'Recorded CR-0001. Mark it received when it arrives.');
+        $response = $this->post(route('customer-returns.store'), ['customer' => 'Greenway Builders', 'order_reference' => 'SO-10442', 'reason' => 'wrong', 'stock_item_id' => $bolts->id, 'quantity' => 40]);
         $return = CustomerReturn::sole();
+        $response->assertSessionHas('status', "Recorded {$return->number()}. Mark it received when it arrives.");
         $this->assertSame(['M12 anchor bolt (BOLT-M12)', 'expected'], [$return->item, $return->status]);
         $this->post(route('customer-returns.settle', $return), ['condition' => 'resaleable', 'outcome' => 'refund', 'refund' => '10'])->assertStatus(409);
 
         $this->travelTo('2026-12-28 10:00:00');
-        $this->get(route('customer-returns.index'))->assertOk()->assertSeeInOrder(['Expected', '1', 'To inspect', '0', 'Late', '1', 'CR-0001', 'Greenway Builders', 'Order SO-10442', '40 × M12 anchor bolt', 'Wrong item sent', 'late']);
+        $this->get(route('customer-returns.index'))->assertOk()->assertSeeInOrder(['Expected', '1', 'To inspect', '0', 'Late', '1', $return->number(), 'Greenway Builders', 'Order SO-10442', '40 × M12 anchor bolt', 'Wrong item sent', 'late']);
         $this->post(route('customer-returns.receive', $return), ['received_on' => '2026-12-29'])->assertSessionHasErrorsIn('receive', ['received_on' => 'That day hasn’t come yet.']);
         $this->post(route('customer-returns.receive', $return), ['received_on' => '2026-12-27'])->assertSessionHas('status', 'Received. Inspect it and settle it with the customer.');
         $this->post(route('customer-returns.receive', $return), ['received_on' => '2026-12-27'])->assertStatus(409);
@@ -43,7 +43,7 @@ class CustomerReturnTest extends TestCase
             ->assertSessionHas('status', 'Settled. 40 put back into stock.');
         $this->assertSame(['closed', 1800, $main->id, $stores->id], [$return->refresh()->status, $return->refund_cents, $return->restocked_warehouse_id, $return->inspected_by_id]);
         $this->assertSame(40, $bolts->levels()->where('warehouse_id', $main->id)->value('quantity'));
-        $this->assertSame('Customer return CR-0001', $bolts->movements()->first()->reason);
+        $this->assertSame("Customer return {$return->number()}", $bolts->movements()->first()->reason);
         $this->get(route('customer-returns.show', $return))->assertSeeInOrder(['As new, can be sold again', 'back in stock at Main store', 'Refunded', '£18.00', 'Tom Achebe']);
         $this->get(route('customer-returns.index', ['tab' => 'closed']))->assertSeeInOrder(['Refunded this month', '£18.00']);
     }

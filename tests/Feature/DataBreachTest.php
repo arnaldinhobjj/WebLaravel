@@ -19,9 +19,9 @@ class DataBreachTest extends TestCase
         $sam = User::factory()->withPermissions('breaches.view', 'breaches.create')->create(['name' => 'Sam Okafor']);
         $other = User::factory()->withPermissions('breaches.view', 'breaches.create')->create();
 
-        $this->actingAs($sam)->post(route('data-breaches.store'), ['title' => 'Payroll file emailed to a supplier', 'discovered_at' => '2026-12-07T08:30', 'description' => 'Sent the November payroll export to Nordic Fixings by mistake.', 'people_affected' => 48])
-            ->assertSessionHas('status', 'Thanks. BR-0001 has gone to the people who handle breaches.');
+        $response = $this->actingAs($sam)->post(route('data-breaches.store'), ['title' => 'Payroll file emailed to a supplier', 'discovered_at' => '2026-12-07T08:30', 'description' => 'Sent the November payroll export to Nordic Fixings by mistake.', 'people_affected' => 48]);
         $breach = DataBreach::sole();
+        $response->assertSessionHas('status', "Thanks. {$breach->reference()} has gone to the people who handle breaches.");
         $this->assertSame('Possible data breach: Payroll file emailed to a supplier', $handler->notifications->sole()->data['title']);
         $this->get(route('data-breaches.show', $breach))->assertOk()->assertSee('assess and, if needed, report by Thu 10 Dec, 08:30')->assertDontSee('Assess the risk');
         $this->post(route('data-breaches.assess', $breach), ['risk' => 'high'])->assertForbidden();
@@ -37,7 +37,7 @@ class DataBreachTest extends TestCase
         $this->post(route('data-breaches.contain', $breach), ['contained_at' => '2026-12-07T08:50'])->assertSessionHas('status', 'Marked as contained.');
 
         $this->travelTo('2026-12-10 10:00:00');
-        $this->get(route('data-breaches.index'))->assertSeeInOrder(['Past 72 hours', '1', 'BR-0001', 'A high risk to people’s rights', 'by 10 Dec, 08:30']);
+        $this->get(route('data-breaches.index'))->assertSeeInOrder(['Past 72 hours', '1', $breach->reference(), 'A high risk to people’s rights', 'by 10 Dec, 08:30']);
         $this->post(route('data-breaches.report', $breach), ['reported_at' => '2026-12-10T09:45', 'regulator_reference' => 'IC-123456'])
             ->assertSessionHasErrors(['late_reason' => 'That’s more than 72 hours after it was discovered: say why it was late.'], errorBag: 'report');
         $this->post(route('data-breaches.report', $breach), ['reported_at' => '2026-12-10T09:45', 'regulator_reference' => 'IC-123456', 'late_reason' => 'The supplier took two days to confirm they had deleted it.'])

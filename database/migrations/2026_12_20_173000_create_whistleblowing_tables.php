@@ -30,7 +30,7 @@ return new class extends Migration
             $table->foreignId('reporter_id')->nullable()->constrained('users')->nullOnDelete();
             $table->boolean('anonymous')->default(false);
             $table->string('access_code_hash')->nullable();
-            $table->string('status', 12);
+            $table->string('status', 20);
             $table->timestamp('acknowledged_at')->nullable();
             $table->foreignId('handler_id')->nullable()->constrained('users')->nullOnDelete();
             $table->text('outcome')->nullable();

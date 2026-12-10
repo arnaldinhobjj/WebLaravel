@@ -656,8 +656,8 @@ class DueDateReminderTest extends TestCase
         DeliveryDiscrepancy::create(['supplier_id' => $nordic->id, 'received_on' => '2026-12-04', 'kind' => 'short', 'item' => 'Gloves', 'status' => 'raised', 'raised_on' => '2026-12-05']);
         DeliveryDiscrepancy::create(['supplier_id' => $nordic->id, 'received_on' => '2026-11-01', 'kind' => 'short', 'item' => 'Tape', 'status' => 'open']);
 
-        SupplierReturn::create(['supplier_id' => $nordic->id, 'reason' => 'damaged', 'status' => 'authorised', 'authorised_on' => '2026-12-01']);
-        SupplierReturn::create(['supplier_id' => $nordic->id, 'reason' => 'damaged', 'status' => 'sent', 'sent_on' => '2026-10-20']);
+        $authorised = SupplierReturn::create(['supplier_id' => $nordic->id, 'reason' => 'damaged', 'status' => 'authorised', 'authorised_on' => '2026-12-01']);
+        $sentBack = SupplierReturn::create(['supplier_id' => $nordic->id, 'reason' => 'damaged', 'status' => 'sent', 'sent_on' => '2026-10-20']);
         SupplierReturn::create(['supplier_id' => $nordic->id, 'reason' => 'damaged', 'status' => 'sent', 'sent_on' => '2026-11-20']);
 
         $pallet = PackagingType::create(['name' => 'CHEP pallet', 'deposit_cents' => 800]);
@@ -665,10 +665,11 @@ class DueDateReminderTest extends TestCase
         PackagingMovement::create(['packaging_type_id' => $pallet->id, 'counterparty' => 'Brook Dairy', 'direction' => 'out', 'quantity' => 4, 'moved_on' => '2026-12-01']);
 
         $parcel = ['requested_by_id' => $requester->id, 'address' => '1 High Street', 'postcode' => 'BA1 1AA', 'contents' => 'Papers', 'parcels' => 1, 'service' => 'standard'];
-        CourierBooking::create([...$parcel, 'recipient' => 'Mill Ltd', 'status' => 'requested', 'needed_by' => '2026-12-11'])->forceFill(['created_at' => '2026-12-09 15:00'])->save();
+        $mill = CourierBooking::create([...$parcel, 'recipient' => 'Mill Ltd', 'status' => 'requested', 'needed_by' => '2026-12-11']);
+        $mill->forceFill(['created_at' => '2026-12-09 15:00'])->save();
         CourierBooking::create([...$parcel, 'recipient' => 'Fresh Ltd', 'status' => 'requested']);
-        CourierBooking::create([...$parcel, 'recipient' => 'Quay Ltd', 'status' => 'booked', 'carrier' => 'dpd', 'collection_on' => '2026-12-09']);
-        CourierBooking::create([...$parcel, 'recipient' => 'Slow Ltd', 'status' => 'collected', 'carrier' => 'ups', 'collection_on' => '2026-12-01']);
+        $quay = CourierBooking::create([...$parcel, 'recipient' => 'Quay Ltd', 'status' => 'booked', 'carrier' => 'dpd', 'collection_on' => '2026-12-09']);
+        $slow = CourierBooking::create([...$parcel, 'recipient' => 'Slow Ltd', 'status' => 'collected', 'carrier' => 'ups', 'collection_on' => '2026-12-01']);
 
         $warehouse = Building::factory()->create(['name' => 'Warehouse']);
         $trailer = ['building_id' => $warehouse->id, 'purpose' => 'inbound', 'load' => 'loaded'];
@@ -684,28 +685,29 @@ class DueDateReminderTest extends TestCase
         StockBatch::create([...$batch, 'lot_number' => 'A2', 'expires_on' => '2026-12-15', 'quantity' => 0]);
         StockBatch::create([...$batch, 'lot_number' => 'A3', 'expires_on' => '2027-03-01', 'quantity' => 6]);
 
-        CustomerReturn::create(['customer' => 'Hillside Clinic', 'reason' => 'faulty', 'item' => 'Filter', 'quantity' => 1, 'status' => 'expected'])->forceFill(['created_at' => '2026-11-20 10:00'])->save();
-        CustomerReturn::create(['customer' => 'Bay Cafe', 'reason' => 'faulty', 'item' => 'Kettle', 'quantity' => 1, 'status' => 'received', 'received_on' => '2026-12-05']);
+        $expected = CustomerReturn::create(['customer' => 'Hillside Clinic', 'reason' => 'faulty', 'item' => 'Filter', 'quantity' => 1, 'status' => 'expected']);
+        $expected->forceFill(['created_at' => '2026-11-20 10:00'])->save();
+        $cameBack = CustomerReturn::create(['customer' => 'Bay Cafe', 'reason' => 'faulty', 'item' => 'Kettle', 'quantity' => 1, 'status' => 'received', 'received_on' => '2026-12-05']);
         CustomerReturn::create(['customer' => 'Hill Farm', 'reason' => 'faulty', 'item' => 'Kettle', 'quantity' => 1, 'status' => 'received', 'received_on' => '2026-12-09']);
 
         $this->artisan('reminders:send')->assertSuccessful();
         $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
         $this->assertEqualsCanonicalizing([
             'Chase Nordic Tools about Drill bits — Raised with them on 1 Dec and not put right yet.',
-            'Send RTN-0001 back to Nordic Tools — They authorised it on 1 Dec.',
-            'No credit yet for RTN-0002 from Nordic Tools — Sent back on 20 Oct.',
+            "Send {$authorised->number()} back to Nordic Tools — They authorised it on 1 Dec.",
+            "No credit yet for {$sentBack->number()} from Nordic Tools — Sent back on 20 Oct.",
             'We still hold 10 CHEP pallet from Acme Foods — Nothing has moved since 1 Sep 2026; £80.00 in deposits.',
-            'CR-0001 from Hillside Clinic hasn’t arrived — Expected since 20 Nov. Chase the customer, or cancel it.',
-            'Inspect CR-0002 from Bay Cafe — It came back on 5 Dec.',
+            "{$expected->number()} from Hillside Clinic hasn’t arrived — Expected since 20 Nov. Chase the customer, or cancel it.",
+            "Inspect {$cameBack->number()} from Bay Cafe — It came back on 5 Dec.",
         ], $bells($buyer));
         $this->assertEqualsCanonicalizing([
-            'Book a courier for CB-0001 to Mill Ltd — Asked for on 9 Dec, needed by 11 Dec.',
-            'CB-0003 to Quay Ltd wasn’t collected — DPD was booked to collect it on 9 Dec.',
-            'Chase UPS about CB-0004 — Collected on 1 Dec and not delivered to Slow Ltd yet.',
+            "Book a courier for {$mill->number()} to Mill Ltd — Asked for on 9 Dec, needed by 11 Dec.",
+            "{$quay->number()} to Quay Ltd wasn’t collected — DPD was booked to collect it on 9 Dec.",
+            "Chase UPS about {$slow->number()} — Collected on 1 Dec and not delivered to Slow Ltd yet.",
         ], $bells($courierDesk));
         $this->assertEqualsCanonicalizing([
-            'CB-0003 to Quay Ltd wasn’t collected — DPD was booked to collect it on 9 Dec.',
-            'Chase UPS about CB-0004 — Collected on 1 Dec and not delivered to Slow Ltd yet.',
+            "{$quay->number()} to Quay Ltd wasn’t collected — DPD was booked to collect it on 9 Dec.",
+            "Chase UPS about {$slow->number()} — Collected on 1 Dec and not delivered to Slow Ltd yet.",
         ], $bells($requester));
         $this->assertSame(['TR 100 has been in the yard since Mon 7 Dec — Haulfast at Warehouse. Send it on, or ask the haulier to collect it.'], $bells($yardLead));
         $this->assertEqualsCanonicalizing([
@@ -729,7 +731,8 @@ class DueDateReminderTest extends TestCase
         $sam = User::factory()->create(['name' => 'Sam Okafor']);
         $holder = User::factory()->create();
 
-        PurchaseRequest::create(['requested_by_id' => $sam->id, 'item' => 'Ladder', 'quantity' => 1, 'reason' => 'Loft', 'status' => 'pending'])->forceFill(['created_at' => '2026-12-01 09:00'])->save();
+        $ladder = PurchaseRequest::create(['requested_by_id' => $sam->id, 'item' => 'Ladder', 'quantity' => 1, 'reason' => 'Loft', 'status' => 'pending']);
+        $ladder->forceFill(['created_at' => '2026-12-01 09:00'])->save();
         PurchaseRequest::create(['requested_by_id' => $sam->id, 'item' => 'Gloves', 'quantity' => 2, 'reason' => 'Yard', 'status' => 'pending'])->forceFill(['created_at' => '2026-12-09 09:00'])->save();
 
         $card = CompanyCard::create(['holder_id' => $holder->id, 'name' => 'Visa', 'last_four' => '4421']);
@@ -763,7 +766,7 @@ class DueDateReminderTest extends TestCase
 
         $this->artisan('reminders:send')->assertSuccessful();
         $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
-        $this->assertSame(['REQ-0001 is still waiting — 1 × Ladder for Sam Okafor, asked for on 1 Dec.'], $bells($buyer));
+        $this->assertSame(["{$ladder->number()} is still waiting — 1 × Ladder for Sam Okafor, asked for on 1 Dec."], $bells($buyer));
         $this->assertEqualsCanonicalizing([
             'Explain your card payment to Trainline — £18.00 on 30 Nov.',
             'Explain your card payment to Hotel — £18.00 on 18 Nov, queried by finance.',
@@ -804,14 +807,14 @@ class DueDateReminderTest extends TestCase
         $complaints = User::factory()->withPermissions('complaints.edit', 'audits.edit', 'legal.edit')->create();
         $owner = User::factory()->create();
 
-        DataRequest::create(['kind' => 'access', 'requester_name' => 'Jordan Ellis', 'received_on' => '2026-11-17', 'details' => 'X', 'status' => 'open', 'assigned_to_id' => $assignee->id]);
-        DataRequest::create(['kind' => 'erasure', 'requester_name' => 'Pat Doyle', 'received_on' => '2026-11-05', 'details' => 'X', 'status' => 'open']);
+        $copyRequest = DataRequest::create(['kind' => 'access', 'requester_name' => 'Jordan Ellis', 'received_on' => '2026-11-17', 'details' => 'X', 'status' => 'open', 'assigned_to_id' => $assignee->id]);
+        $erasure = DataRequest::create(['kind' => 'erasure', 'requester_name' => 'Pat Doyle', 'received_on' => '2026-11-05', 'details' => 'X', 'status' => 'open']);
         DataRequest::create(['kind' => 'access', 'requester_name' => 'Lee Hart', 'received_on' => '2026-10-01', 'identity_requested_on' => '2026-10-02', 'details' => 'X', 'status' => 'open']);
 
         $breach = ['description' => 'X', 'status' => 'open'];
         DataBreach::create([...$breach, 'title' => 'Payroll file emailed out', 'discovered_at' => '2026-12-09 10:00:00']);
-        DataBreach::create([...$breach, 'title' => 'Visitor book left out', 'discovered_at' => '2026-12-07 09:00:00', 'risk' => 'risk', 'handled_by_id' => $assignee->id]);
-        DataBreach::create([...$breach, 'title' => 'Laptop stolen', 'discovered_at' => '2026-12-01 09:00:00']);
+        $visitorBook = DataBreach::create([...$breach, 'title' => 'Visitor book left out', 'discovered_at' => '2026-12-07 09:00:00', 'risk' => 'risk', 'handled_by_id' => $assignee->id]);
+        $laptop = DataBreach::create([...$breach, 'title' => 'Laptop stolen', 'discovered_at' => '2026-12-01 09:00:00']);
         DataBreach::create([...$breach, 'title' => 'Wrong address on a letter', 'discovered_at' => '2026-12-01 09:00:00', 'risk' => 'unlikely']);
 
         RetentionRule::create(['record' => 'Accident book', 'category' => 'health_safety', 'keep_months' => 36, 'from_event' => 'the last entry', 'disposal' => 'shred', 'dispose_every_months' => 12, 'owner_id' => $owner->id, 'last_reviewed_on' => '2025-11-01'])->forceFill(['created_at' => '2025-01-01 09:00'])->save();
@@ -823,8 +826,8 @@ class DueDateReminderTest extends TestCase
         WhistleblowingReport::create([...$concern, 'reference' => 'WB-CCC333', 'summary' => 'Secret three', 'anonymous' => true, 'status' => 'investigating', 'acknowledged_at' => '2026-09-15 10:00', 'handler_id' => $handler->id])->forceFill(['created_at' => '2026-09-14 09:00'])->save();
 
         $complaint = ['received_on' => '2026-12-07', 'channel' => 'phone', 'category' => 'staff', 'details' => 'X', 'status' => 'open'];
-        Complaint::create([...$complaint, 'complainant' => 'Kestrel Foods', 'summary' => 'Rude driver', 'owner_id' => $owner->id]);
-        Complaint::create([...$complaint, 'complainant' => 'Ann Bell', 'summary' => 'Late pallets', 'received_on' => '2026-11-09', 'acknowledged_on' => '2026-11-10']);
+        $rudeDriver = Complaint::create([...$complaint, 'complainant' => 'Kestrel Foods', 'summary' => 'Rude driver', 'owner_id' => $owner->id]);
+        $latePallets = Complaint::create([...$complaint, 'complainant' => 'Ann Bell', 'summary' => 'Late pallets', 'received_on' => '2026-11-09', 'acknowledged_on' => '2026-11-10']);
 
         Audit::create(['title' => 'Fire safety', 'planned_on' => '2026-12-15', 'status' => 'planned', 'lead_auditor_id' => $owner->id]);
         Audit::create(['title' => 'Key register', 'planned_on' => '2026-12-01', 'status' => 'planned']);
@@ -843,11 +846,11 @@ class DueDateReminderTest extends TestCase
         $this->artisan('reminders:send')->assertSuccessful();
 
         $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
-        $this->assertSame(['Answer DSR-0001 by 17 Dec — A copy of their data from Jordan Ellis.', 'Report BR-0002 to the regulator by 10 Dec 09:00 — Visitor book left out. Found 7 Dec 09:00.'], $bells($assignee));
+        $this->assertEqualsCanonicalizing(["Answer {$copyRequest->reference()} by 17 Dec — A copy of their data from Jordan Ellis.", "Report {$visitorBook->reference()} to the regulator by 10 Dec 09:00 — Visitor book left out. Found 7 Dec 09:00."], $bells($assignee));
         $this->assertEqualsCanonicalizing([
-            'DSR-0002 is overdue — Erase their data from Pat Doyle, due on 5 Dec.',
-            'Report BR-0002 to the regulator by 10 Dec 09:00 — Visitor book left out. Found 7 Dec 09:00.',
-            'Assess BR-0003: the 72 hours are up — Laptop stolen. Found 1 Dec 09:00.',
+            "{$erasure->reference()} is overdue — Erase their data from Pat Doyle, due on 5 Dec.",
+            "Report {$visitorBook->reference()} to the regulator by 10 Dec 09:00 — Visitor book left out. Found 7 Dec 09:00.",
+            "Assess {$laptop->reference()}: the 72 hours are up — Laptop stolen. Found 1 Dec 09:00.",
         ], $bells($privacy));
         $this->assertEqualsCanonicalizing([
             'Acknowledge concern WB-AAA111 by 11 Dec — Whoever raised it should hear within 7 days that it has been received.',
@@ -857,14 +860,14 @@ class DueDateReminderTest extends TestCase
         $this->assertSame(['Acknowledge concern WB-AAA111 by 11 Dec — Whoever raised it should hear within 7 days that it has been received.'], $bells($raisedOne));
         $this->assertStringNotContainsString('Secret', implode(' ', [...$bells($handler), ...$bells($raisedOne)]));
         $this->assertEqualsCanonicalizing([
-            'CMP-0002 is past its response date — Late pallets, from Ann Bell.',
+            "{$latePallets->reference()} is past its response date — Late pallets, from Ann Bell.",
             'Record the Key register audit — It was planned for 1 Dec. Record what was found, or cancel it.',
             'Evaluate compliance with Building Safety Act 2022 — It’s due now.',
         ], $bells($complaints));
         $this->assertEqualsCanonicalizing([
             'Review the retention rule for Accident book — Keep '.RetentionRule::periodLabel(36).' from the last entry. Check it still holds and mark it reviewed.',
             'Time to dispose of old Accident book — Anything older than '.RetentionRule::periodLabel(36).' from the last entry: confidential shredding. Record it once done.',
-            'Acknowledge CMP-0001 — Rude driver, from Kestrel Foods. It should have been acknowledged by 9 Dec.',
+            "Acknowledge {$rudeDriver->reference()} — Rude driver, from Kestrel Foods. It should have been acknowledged by 9 Dec.",
             'Fire safety audit on Tue 15 Dec — Get the evidence together and tell the people being audited.',
             'Close the finding from the Waste audit — Skip labels missing. Due on 5 Dec.',
             'Evaluate compliance with Equality Act 2010 — Due by 20 Dec.',
@@ -886,10 +889,10 @@ class DueDateReminderTest extends TestCase
         $owner = User::factory()->create();
 
         $change = ['kind' => 'normal', 'description' => 'X', 'reason' => 'X', 'risk' => 'medium', 'impact' => 'X'];
-        ChangeRequest::create([...$change, 'title' => 'Upgrade firewall', 'system' => 'Firewall', 'starts_at' => '2026-12-10 18:00', 'ends_at' => '2026-12-10 20:00', 'status' => 'pending', 'requested_by_id' => $requester->id]);
-        ChangeRequest::create([...$change, 'title' => 'Patch the WMS', 'system' => 'WMS', 'starts_at' => '2026-12-09 18:00', 'ends_at' => '2026-12-09 20:00', 'status' => 'pending', 'requested_by_id' => $it->id]);
+        $firewall = ChangeRequest::create([...$change, 'title' => 'Upgrade firewall', 'system' => 'Firewall', 'starts_at' => '2026-12-10 18:00', 'ends_at' => '2026-12-10 20:00', 'status' => 'pending', 'requested_by_id' => $requester->id]);
+        $patch = ChangeRequest::create([...$change, 'title' => 'Patch the WMS', 'system' => 'WMS', 'starts_at' => '2026-12-09 18:00', 'ends_at' => '2026-12-09 20:00', 'status' => 'pending', 'requested_by_id' => $it->id]);
         ChangeRequest::create([...$change, 'title' => 'Later', 'system' => 'WMS', 'starts_at' => '2026-12-20 18:00', 'ends_at' => '2026-12-20 20:00', 'status' => 'pending', 'requested_by_id' => $requester->id]);
-        ChangeRequest::create([...$change, 'title' => 'Swap the switch', 'system' => 'Network', 'starts_at' => '2026-12-09 18:00', 'ends_at' => '2026-12-09 20:00', 'status' => 'approved', 'requested_by_id' => $requester->id]);
+        $switch = ChangeRequest::create([...$change, 'title' => 'Swap the switch', 'system' => 'Network', 'starts_at' => '2026-12-09 18:00', 'ends_at' => '2026-12-09 20:00', 'status' => 'approved', 'requested_by_id' => $requester->id]);
 
         AccessReview::create(['system' => 'Finance', 'reviewer_id' => $reviewer->id, 'due_on' => '2026-12-15', 'status' => 'open']);
         AccessReview::create(['system' => 'WMS', 'due_on' => '2026-12-01', 'status' => 'open']);
@@ -921,16 +924,16 @@ class DueDateReminderTest extends TestCase
 
         $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
         $this->assertEqualsCanonicalizing([
-            'CHG-0001 starts 10 Dec 18:00 and isn’t approved yet — Upgrade firewall (Firewall).',
+            "{$firewall->reference()} starts 10 Dec 18:00 and isn’t approved yet — Upgrade firewall (Firewall).",
             'The WMS access review is overdue — Keep, remove or change each account, then complete it.',
             'portal.example.com has expired — TLS certificate. Renew it and record the new expiry date.',
             'Email is still not working — Down since 8 Dec 09:00. Post an update, or resolve it if it’s fixed.',
         ], $bells($it));
         $this->assertEqualsCanonicalizing([
-            'CHG-0001 starts 10 Dec 18:00 and isn’t approved yet — Upgrade firewall (Firewall).',
-            'CHG-0002 should have started and isn’t approved — Patch the WMS (WMS).',
+            "{$firewall->reference()} starts 10 Dec 18:00 and isn’t approved yet — Upgrade firewall (Firewall).",
+            "{$patch->reference()} should have started and isn’t approved — Patch the WMS (WMS).",
         ], $bells($otherIt));
-        $this->assertSame(['Say how CHG-0004 went — Swap the switch finished 9 Dec 20:00. Close it as done or rolled back.'], $bells($requester));
+        $this->assertSame(["Say how {$switch->reference()} went — Swap the switch finished 9 Dec 20:00. Close it as done or rolled back."], $bells($requester));
         $this->assertSame(['Review who has access to Finance by 15 Dec — Keep, remove or change each account, then complete it.'], $bells($reviewer));
         $this->assertEqualsCanonicalizing([
             'example.com expires 30 Dec 2026 — Domain name. Renew it and record the new expiry date.',

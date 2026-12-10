@@ -103,7 +103,7 @@ class GlobalSearch
         }
         $like = '%'.mb_strtolower($term).'%';
         $registration = ParkingPermit::normaliseRegistration($term);
-        $lower = fn (Builder $query, string $column) => $query->orWhereRaw("lower({$column}) like ?", [$like]);
+        $lower = fn (Builder $query, string $column) => $query->orWhereRaw('lower('.$query->getQuery()->getGrammar()->wrap($column).') like ?', [$like]);
 
         $groups = [];
 
@@ -915,7 +915,7 @@ class GlobalSearch
 
         // Access reviews by system: all of them for those who can see them, otherwise the ones I review.
         $groups[] = ['Access reviews', route('access-reviews.index'), AccessReview::query()->visibleTo($me)
-            ->whereRaw('lower(system) like ?', [$like])
+            ->where(fn (Builder $query) => $lower($query, 'system'))
             ->orderByDesc('due_on')->orderByDesc('id')->limit($perGroup)->get()
             ->map(fn (AccessReview $review): array => [
                 'title' => "{$review->system} access review",

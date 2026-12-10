@@ -20,14 +20,14 @@ class DataRequestTest extends TestCase
 
         $this->actingAs($officer)->post(route('data-requests.store'), ['kind' => 'access', 'requester_name' => '', 'received_on' => '2026-01-31', 'details' => ''])
             ->assertSessionHasErrors(['requester_name' => 'Say who made the request.', 'details' => 'Say what they asked for.']);
-        $this->post(route('data-requests.store'), ['kind' => 'access', 'requester_name' => 'Jordan Ellis', 'requester_contact' => 'jordan@example.com', 'received_on' => '2026-01-31', 'details' => 'A copy of all CCTV and emails about me.', 'assigned_to_id' => $helena->id])
-            ->assertSessionHas('status', 'DSR-0001 logged. It’s due by 28 Feb 2026.');
+        $response = $this->post(route('data-requests.store'), ['kind' => 'access', 'requester_name' => 'Jordan Ellis', 'requester_contact' => 'jordan@example.com', 'received_on' => '2026-01-31', 'details' => 'A copy of all CCTV and emails about me.', 'assigned_to_id' => $helena->id]);
         $request = DataRequest::sole();
+        $response->assertSessionHas('status', "{$request->reference()} logged. It’s due by 28 Feb 2026.");
         $this->assertCount(1, $helena->notifications);
 
         $this->post(route('data-requests.identity', $request), ['step' => 'requested', 'on' => '2026-01-31'])->assertSessionHas('status', 'Noted. The clock stops until their ID arrives.');
         $this->assertNull($request->fresh()->dueOn());
-        $this->get(route('data-requests.index'))->assertOk()->assertSeeInOrder(['DSR-0001', 'Jordan Ellis', 'clock stopped', 'Helena Brandt', 'Waiting for ID']);
+        $this->get(route('data-requests.index'))->assertOk()->assertSeeInOrder([$request->reference(), 'Jordan Ellis', 'clock stopped', 'Helena Brandt', 'Waiting for ID']);
 
         $this->travelTo('2026-02-10 10:00:00');
         $this->post(route('data-requests.identity', $request), ['step' => 'verified', 'on' => '2026-02-09'])->assertSessionHas('status', 'ID checked. It’s now due by 9 Mar 2026.');
@@ -39,14 +39,14 @@ class DataRequestTest extends TestCase
         $this->post(route('data-requests.extend', $request), ['extension_reason' => 'Again'])->assertStatus(409);
 
         $this->travelTo('2026-05-11 10:00:00');
-        $this->get(route('data-requests.index', ['tab' => 'overdue']))->assertSee('DSR-0001');
+        $this->get(route('data-requests.index', ['tab' => 'overdue']))->assertSee($request->reference());
 
         $this->post(route('data-requests.close', $request), ['status' => 'done'])
             ->assertSessionHasErrors(['outcome' => 'Say what was sent or done, or why it was refused.'], errorBag: 'close');
         $this->post(route('data-requests.close', $request), ['status' => 'done', 'outcome' => 'Sent redacted footage and 42 emails.'])->assertSessionHas('status', 'Closed as answered.');
         $this->assertSame(['done', '2026-05-11'], [$request->fresh()->status, $request->fresh()->closed_on->toDateString()]);
         $this->post(route('data-requests.assign', $request), ['assigned_to_id' => $officer->id])->assertStatus(409);
-        $this->get(route('data-requests.index', ['tab' => 'closed']))->assertSeeInOrder(['DSR-0001', '11 May 2026', 'Answered']);
+        $this->get(route('data-requests.index', ['tab' => 'closed']))->assertSeeInOrder([$request->reference(), '11 May 2026', 'Answered']);
     }
 
     public function test_only_people_who_handle_data_requests_see_them(): void
