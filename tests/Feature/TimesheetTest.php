@@ -38,15 +38,18 @@ class TimesheetTest extends TestCase
         $this->put(route('timesheets.save', '2026-12-07'), ['action' => 'save', 'hours' => ['2026-12-07' => '1']])
             ->assertSessionHasErrors(['hours' => 'This timesheet has been sent and can’t be changed now.'], errorBag: 'timesheet');
         $this->post(route('timesheets.decide', $timesheet), ['decision' => 'approved'])->assertForbidden();
+        // What the Decide form sends: when the hours it shows were sent.
+        $sent = fn (): array => ['submitted_at' => $timesheet->fresh()->submitted_at->format('Y-m-d H:i:s')];
 
-        $this->actingAs($manager)->get(route('timesheets.index', ['tab' => 'approve']))->assertOk()->assertSeeInOrder(['Sam Okafor', '7 Dec 2026', '17.5']);
-        $this->post(route('timesheets.decide', $timesheet), ['decision' => 'rejected'])
+        $this->actingAs($manager)->get(route('timesheets.show', $timesheet))->assertSee('name="submitted_at" value="2026-12-10 16:00:00"', false);
+        $this->get(route('timesheets.index', ['tab' => 'approve']))->assertOk()->assertSeeInOrder(['Sam Okafor', '7 Dec 2026', '17.5']);
+        $this->post(route('timesheets.decide', $timesheet), ['decision' => 'rejected', ...$sent()])
             ->assertSessionHasErrors(['decision_note' => 'Say what needs changing.'], errorBag: 'decision');
-        $this->post(route('timesheets.decide', $timesheet), ['decision' => 'rejected', 'decision_note' => 'Tuesday was 8.5'])->assertSessionHas('status', 'Sent Sam Okafor’s timesheet back.');
+        $this->post(route('timesheets.decide', $timesheet), ['decision' => 'rejected', 'decision_note' => 'Tuesday was 8.5', ...$sent()])->assertSessionHas('status', 'Sent Sam Okafor’s timesheet back.');
 
         $this->actingAs($sam)->get(route('timesheets.index'))->assertOk()->assertSee('Sent back by Priya Natarajan: Tuesday was 8.5');
         $this->put(route('timesheets.save', '2026-12-07'), ['action' => 'submit', 'hours' => ['2026-12-07' => '8.5', '2026-12-08' => '8.5']])->assertSessionHasNoErrors();
-        $this->actingAs($manager)->post(route('timesheets.decide', $timesheet), ['decision' => 'approved'])->assertSessionHas('status', 'Approved Sam Okafor’s timesheet.');
+        $this->actingAs($manager)->post(route('timesheets.decide', $timesheet), ['decision' => 'approved', ...$sent()])->assertSessionHas('status', 'Approved Sam Okafor’s timesheet.');
         $this->assertSame(['approved', null], [$timesheet->fresh()->status, $timesheet->fresh()->decision_note]);
         $this->assertEqualsCanonicalizing(
             ['Timesheet sent back: week of 7 Dec — Tuesday was 8.5', 'Timesheet approved: week of 7 Dec — Approved by Priya Natarajan.'],
@@ -66,7 +69,7 @@ class TimesheetTest extends TestCase
 
         $payroll = User::factory()->withPermissions('timesheets.view', 'timesheets.approve')->create();
         $this->actingAs($payroll)->get(route('timesheets.index', ['tab' => 'approve']))->assertOk()->assertSee('Sam Okafor');
-        $this->post(route('timesheets.decide', $timesheet), ['decision' => 'approved'])->assertSessionHasNoErrors();
+        $this->post(route('timesheets.decide', $timesheet), ['decision' => 'approved', 'submitted_at' => $timesheet->submitted_at->format('Y-m-d H:i:s')])->assertSessionHasNoErrors();
         $this->assertSame('approved', $timesheet->fresh()->status);
     }
 
@@ -95,5 +98,26 @@ class TimesheetTest extends TestCase
         $changeOnLoad = ['status' => 'rejected', 'decision_note' => 'Wrong week'];
         $this->actingAs($manager)->post(route('timesheets.decide', $timesheet), ['decision' => 'approved'])->assertStatus(409);
         $this->assertSame('rejected', $timesheet->refresh()->status);
+    }
+
+    public function test_hours_sent_again_after_an_approver_opened_the_timesheet_are_not_approved_unseen(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $manager = User::factory()->create();
+        $sam = User::factory()->create(['manager_id' => $manager->id]);
+        $payroll = User::factory()->withPermissions('timesheets.view', 'timesheets.approve')->create();
+        $this->actingAs($sam)->put(route('timesheets.save', '2026-12-07'), ['action' => 'submit', 'hours' => ['2026-12-07' => '7.5']])->assertSessionHasNoErrors();
+        $timesheet = Timesheet::sole();
+        $opened = $timesheet->submitted_at->format('Y-m-d H:i:s');
+
+        // Payroll sends it back and Sam sends different hours while the manager still has the first ones open.
+        $this->actingAs($payroll)->post(route('timesheets.decide', $timesheet), ['decision' => 'rejected', 'decision_note' => 'Check Monday', 'submitted_at' => $opened])->assertSessionHasNoErrors();
+        $this->travel(1)->minutes();
+        $this->actingAs($sam)->put(route('timesheets.save', '2026-12-07'), ['action' => 'submit', 'hours' => ['2026-12-07' => '12']])->assertSessionHasNoErrors();
+        $this->actingAs($manager)->post(route('timesheets.decide', $timesheet), ['decision' => 'approved', 'submitted_at' => $opened])->assertStatus(409);
+        $this->assertSame('submitted', $timesheet->refresh()->status);
+
+        $this->post(route('timesheets.decide', $timesheet), ['decision' => 'approved', 'submitted_at' => $timesheet->submitted_at->format('Y-m-d H:i:s')])->assertSessionHas('status');
+        $this->assertSame('approved', $timesheet->refresh()->status);
     }
 }

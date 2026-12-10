@@ -141,10 +141,13 @@ class TimesheetController extends Controller
             'decision_note' => ['nullable', 'string', 'max:500', 'required_if:decision,rejected'],
         ], ['decision_note.required_if' => 'Say what needs changing.']);
 
-        DB::connection(config('fortvale.connections.people'))->transaction(function () use ($timesheet, $data, $me): void {
-            // Another approver may have decided it since it was loaded.
+        DB::connection(config('fortvale.connections.people'))->transaction(function () use ($request, $timesheet, $data, $me): void {
+            // Another approver may have decided it since it was loaded, and
+            // it may have been sent back, changed and sent again: the form
+            // carries when the hours it showed were sent.
             $locked = Timesheet::whereKey($timesheet->id)->lockForUpdate()->firstOrFail();
             abort_unless($locked->status === 'submitted', 409, 'This timesheet has already been decided.');
+            abort_unless($locked->submitted_at?->format('Y-m-d H:i:s') === $request->input('submitted_at'), 409, 'This timesheet has been sent again since you opened it; reload the page to see the hours.');
             $timesheet->update(['status' => $data['decision'], 'decision_note' => $data['decision_note'] ?? null, 'decided_by_id' => $me->id, 'decided_at' => now()]);
         });
         $week = $timesheet->week_starts_on->format('j M');

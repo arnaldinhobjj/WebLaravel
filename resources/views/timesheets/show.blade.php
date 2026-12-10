@@ -38,6 +38,7 @@
             <aside class="ticket-sidebar">
                 <form method="POST" action="{{ route('timesheets.decide', $timesheet) }}" class="card">
                     @csrf
+                    <input type="hidden" name="submitted_at" value="{{ $timesheet->submitted_at?->format('Y-m-d H:i:s') }}">
                     <h3 class="sub-title">Decide</h3>
                     <fieldset class="field">
                         <legend>Decision</legend>
