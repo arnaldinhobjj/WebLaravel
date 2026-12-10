@@ -78,6 +78,7 @@ class PagePermissions
         'continuity' => ['label' => 'Continuity plans', 'abilities' => ['view', 'create', 'edit']],
         'changes' => ['label' => 'Change requests', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'Approve, reject and close any change']],
         'access_reviews' => ['label' => 'Access reviews', 'abilities' => ['view', 'create', 'edit']],
+        'renewals' => ['label' => 'Domains and certificates', 'abilities' => ['view', 'create', 'edit']],
         'docks' => ['label' => 'Loading docks', 'abilities' => ['view', 'create', 'edit']],
         'supplies' => ['label' => 'Supplies', 'abilities' => ['view', 'create', 'edit']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],

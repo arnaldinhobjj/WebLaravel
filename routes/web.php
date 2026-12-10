@@ -82,6 +82,7 @@ use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\InsuranceController;
 use App\Http\Controllers\InterestController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\ItRenewalController;
 use App\Http\Controllers\KnowledgeBaseController;
 use App\Http\Controllers\LadderController;
 use App\Http\Controllers\LeaveController;
@@ -1083,6 +1084,20 @@ Route::middleware('auth')->group(function () {
             Route::post('/decide', 'decide')->name('decide');
             Route::post('/complete', 'complete')->name('complete');
             Route::post('/entries/{entry}/action', 'action')->whereNumber('entry')->middleware('can:access_reviews.edit')->name('action');
+        });
+    });
+
+    // Domains and certificates: what runs out when, renewed or retired.
+    Route::prefix('renewals')->name('renewals.')->middleware('can:renewals.view')->controller(ItRenewalController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:renewals.create')->name('store');
+        Route::prefix('{itRenewal}')->whereNumber('itRenewal')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:renewals.edit')->group(function () {
+                Route::put('/', 'update')->name('update');
+                Route::post('/renew', 'renew')->name('renew');
+                Route::post('/retire', 'retire')->name('retire');
+            });
         });
     });
 

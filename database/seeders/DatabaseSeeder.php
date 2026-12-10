@@ -73,6 +73,7 @@ use App\Models\InsurancePolicy;
 use App\Models\InterestConfirmation;
 use App\Models\InterestDeclaration;
 use App\Models\Invoice;
+use App\Models\ItRenewal;
 use App\Models\KbArticle;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
@@ -375,6 +376,7 @@ class DatabaseSeeder extends Seeder
         $this->seedContinuity($people);
         $this->seedChanges($people);
         $this->seedAccessReviews($people);
+        $this->seedRenewals($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -495,7 +497,7 @@ class DatabaseSeeder extends Seeder
             'description' => 'Every permission.',
             'permissions' => array_keys(PagePermissions::all()),
         ]);
-        $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign', 'complaints.view', 'complaints.create', 'changes.view', 'changes.create', 'changes.manage', 'access_reviews.view', 'access_reviews.create', 'access_reviews.edit']]);
+        $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign', 'complaints.view', 'complaints.create', 'changes.view', 'changes.create', 'changes.manage', 'access_reviews.view', 'access_reviews.create', 'access_reviews.edit', 'renewals.view', 'renewals.create', 'renewals.edit']]);
         $reception = Tag::create(['name' => 'Reception', 'description' => 'Signs visitors in and out.', 'permissions' => ['visitors.view', 'visitors.create', 'visitors.edit']]);
         $editors = Tag::create(['name' => 'Action editors', 'description' => 'Maintains the shared actions.', 'permissions' => ['shared_actions.view', 'shared_actions.edit']]);
 
@@ -3699,5 +3701,26 @@ class DatabaseSeeder extends Seeder
         foreach ([['helena.brandt@fortvale.test', 'Full control'], ['tom.achebe@fortvale.test', 'Read only'], ['Everyone', 'List folders']] as [$account, $access]) {
             $drive->entries()->create(['account' => $account, 'access' => $access, 'user_id' => User::where('email', $account)->value('id')]);
         }
+    }
+
+    private function seedRenewals($people): void
+    {
+        $sam = $people['Sam Okafor']->id;
+        // [kind, name, provider, days until it runs out, renews by itself, used for, [[days ago renewed, years]]]
+        $renewals = [
+            ['domain', 'fortvale.co.uk', 'Gandi', 210, true, 'Website and email', [[155, 1]]],
+            ['domain', 'fortvale-logistics.com', 'Gandi', 19, false, 'Redirects to the main site', []],
+            ['certificate', '*.fortvale.co.uk', 'Sectigo', 64, false, 'Website, intranet and the WMS', [[301, 1]]],
+            ['certificate', 'vpn.fortvale.co.uk', 'Let’s Encrypt', 6, true, 'Remote access VPN', []],
+            ['code_signing', 'Fortvale Ltd', 'DigiCert', 330, false, 'Signing the scanner app', []],
+        ];
+
+        foreach ($renewals as [$kind, $name, $provider, $days, $auto, $usedFor, $logs]) {
+            $renewal = ItRenewal::forceCreate(['kind' => $kind, 'name' => $name, 'provider' => $provider, 'expires_on' => today()->addDays($days), 'auto_renews' => $auto, 'owner_id' => $sam, 'used_for' => $usedFor, 'status' => 'active', 'created_at' => today()->subYear(), 'updated_at' => today()->subYear()]);
+            foreach ($logs as [$daysAgo, $years]) {
+                $renewal->logs()->create(['renewed_on' => today()->subDays($daysAgo), 'previous_expires_on' => today()->addDays($days)->subYears($years), 'expires_on' => today()->addDays($days), 'renewed_by_id' => $sam]);
+            }
+        }
+        ItRenewal::forceCreate(['kind' => 'domain', 'name' => 'fortvale-events.co.uk', 'provider' => 'Gandi', 'expires_on' => today()->subMonths(2), 'owner_id' => $sam, 'status' => 'retired', 'retired_on' => today()->subMonths(3), 'retired_reason' => 'The events site was folded into the main website.']);
     }
 }
