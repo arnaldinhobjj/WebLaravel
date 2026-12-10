@@ -293,6 +293,7 @@ class DatabaseSeeder extends Seeder
         $this->seedOneToOnes($people);
         $this->seedHealthSurveillance($people);
         $this->seedTrainingRequests($people);
+        $this->seedExitInterviews($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2901,5 +2902,14 @@ class DatabaseSeeder extends Seeder
                 'booked_on' => $status === 'booked' ? today()->addDays($wantedIn) : null, 'booked_by_id' => $status === 'booked' ? $people['Alex Morgan']->id : null,
             ]);
         }
+    }
+
+    private function seedExitInterviews($people): void
+    {
+        $checklist = LeaverChecklist::where('user_id', $people['Derek Lamar']->id)->first();
+        $checklist?->exitInterview()->create([
+            'held_on' => today()->subDay(), 'held_by_id' => $people['Helena Brandt']->id, 'reasons' => ['progression', 'commute'], 'would_return' => 'maybe',
+            'comments' => "Offered a site manager role nearer home.\nWould like to hear about any senior roles at the second site.",
+        ]);
     }
 }

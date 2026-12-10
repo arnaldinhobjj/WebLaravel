@@ -1135,6 +1135,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/tasks/{task}', 'destroyTask')->whereNumber('task')->middleware('can:onboarding.edit')->name('tasks.destroy');
         Route::get('/{checklist}', 'show')->whereNumber('checklist')->name('show');
         Route::post('/{checklist}/items/{item}', 'toggle')->whereNumber(['checklist', 'item'])->middleware('can:onboarding.edit')->name('toggle');
+        Route::put('/{checklist}/exit-interview', 'saveExitInterview')->whereNumber('checklist')->middleware('can:onboarding.edit')->name('exit-interview.save');
         Route::delete('/{checklist}', 'destroy')->whereNumber('checklist')->middleware('can:onboarding.edit')->name('destroy');
     });
 
