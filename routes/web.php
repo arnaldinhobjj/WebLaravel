@@ -70,6 +70,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InductionController;
 use App\Http\Controllers\InspectionController;
+use App\Http\Controllers\InsuranceController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\KnowledgeBaseController;
 use App\Http\Controllers\LadderController;
@@ -929,6 +930,22 @@ Route::middleware('auth')->group(function () {
             Route::post('/renew', 'renew')->middleware('can:subscriptions.edit')->name('renew');
             Route::post('/cancel', 'cancel')->middleware('can:subscriptions.edit')->name('cancel');
             Route::delete('/', 'destroy')->middleware('can:subscriptions.delete')->name('destroy');
+        });
+    });
+
+    // Insurance: policies, renewals and claims.
+    Route::prefix('insurance')->name('insurance.')->middleware('can:insurance.view')->controller(InsuranceController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:insurance.create')->name('create');
+        Route::post('/', 'store')->middleware('can:insurance.create')->name('store');
+        Route::post('/claims/{claim}', 'updateClaim')->whereNumber('claim')->middleware('can:insurance.edit')->name('claims.update');
+        Route::prefix('{policy}')->whereNumber('policy')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:insurance.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:insurance.edit')->name('update');
+            Route::post('/renew', 'renew')->middleware('can:insurance.edit')->name('renew');
+            Route::post('/claims', 'storeClaim')->middleware('can:insurance.edit')->name('claims.store');
+            Route::delete('/', 'destroy')->middleware('can:insurance.delete')->name('destroy');
         });
     });
 

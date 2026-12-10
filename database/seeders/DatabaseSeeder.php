@@ -59,6 +59,7 @@ use App\Models\HealthSurveillanceEnrolment;
 use App\Models\Incident;
 use App\Models\Inspection;
 use App\Models\InspectionTemplate;
+use App\Models\InsurancePolicy;
 use App\Models\Invoice;
 use App\Models\KbArticle;
 use App\Models\Ladder;
@@ -342,6 +343,7 @@ class DatabaseSeeder extends Seeder
         $this->seedPurchaseRequests($people);
         $this->seedCompanyCards($people);
         $this->seedSubscriptions($people);
+        $this->seedInsurance($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -705,7 +707,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit', 'packaging.view', 'packaging.create', 'packaging.edit', 'customer_returns.view', 'customer_returns.create', 'customer_returns.edit', 'purchase_requests.manage', 'card_transactions.manage', 'subscriptions.view', 'subscriptions.create', 'subscriptions.edit']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit', 'packaging.view', 'packaging.create', 'packaging.edit', 'customer_returns.view', 'customer_returns.create', 'customer_returns.edit', 'purchase_requests.manage', 'card_transactions.manage', 'subscriptions.view', 'subscriptions.create', 'subscriptions.edit', 'insurance.view', 'insurance.create', 'insurance.edit']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -3356,5 +3358,17 @@ class DatabaseSeeder extends Seeder
             ]);
         }
         SoftwareSubscription::create(['name' => 'Old helpdesk', 'vendor' => 'Ticketly', 'category' => 'other', 'billing' => 'monthly', 'cost_cents' => 4500, 'renews_on' => today()->subMonths(2), 'auto_renews' => false, 'notice_days' => 30, 'status' => 'cancelled', 'cancelled_on' => today()->subMonths(2), 'notes' => 'Replaced by Fort Vale tickets.']);
+    }
+
+    private function seedInsurance($people): void
+    {
+        $owner = $people['Priya Natarajan']->id;
+        $renews = today()->addDays(40);
+        $property = InsurancePolicy::create(['kind' => 'property', 'insurer' => 'Harbour Mutual', 'broker' => 'Keel Brokers', 'policy_number' => 'HM-PROP-2291', 'cover' => 'All buildings, plant and contents at the main site and Building C.', 'starts_on' => $renews->copy()->subYear()->addDay(), 'ends_on' => $renews, 'premium_cents' => 1840000, 'excess_cents' => 100000, 'sum_insured_cents' => 1250000000, 'owner_id' => $owner]);
+        InsurancePolicy::create(['kind' => 'employers', 'insurer' => 'Harbour Mutual', 'broker' => 'Keel Brokers', 'policy_number' => 'HM-EL-5530', 'starts_on' => today()->subMonths(4)->startOfMonth(), 'ends_on' => today()->subMonths(4)->startOfMonth()->addYear()->subDay(), 'premium_cents' => 620000, 'sum_insured_cents' => 1000000000, 'owner_id' => $owner]);
+        $fleet = InsurancePolicy::create(['kind' => 'motor', 'insurer' => 'Roadwise', 'policy_number' => 'RW-FLT-0917', 'cover' => 'Any driver over 25 with a licence check on file.', 'starts_on' => today()->subMonths(7)->startOfMonth(), 'ends_on' => today()->subMonths(7)->startOfMonth()->addYear()->subDay(), 'premium_cents' => 940000, 'excess_cents' => 50000, 'owner_id' => $people['Sam Okafor']->id]);
+
+        $property->claims()->create(['incident_on' => today()->subDays(52), 'description' => 'Burst pipe in the Building C store flooded two pallets of filters.', 'estimate_cents' => 420000, 'status' => 'submitted', 'claim_reference' => 'HMC-88120', 'submitted_on' => today()->subDays(48), 'recorded_by_id' => $owner]);
+        $fleet->claims()->create(['incident_on' => today()->subMonths(3), 'description' => 'Van reversed into a bollard at the Hull depot.', 'estimate_cents' => 180000, 'status' => 'settled', 'claim_reference' => 'RW-C-4471', 'submitted_on' => today()->subMonths(3)->addDays(2), 'settled_cents' => 131000, 'closed_on' => today()->subMonths(2), 'recorded_by_id' => $owner]);
     }
 }
