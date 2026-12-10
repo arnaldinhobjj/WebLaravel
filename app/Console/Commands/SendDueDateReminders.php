@@ -5,11 +5,15 @@ namespace App\Console\Commands;
 use App\Http\Controllers\DrivingLicenceController;
 use App\Http\Controllers\RightToWorkController;
 use App\Models\AfterHoursRequest;
+use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
+use App\Models\Building;
 use App\Models\BuildingCertificate;
+use App\Models\CctvRequest;
 use App\Models\CleaningArea;
 use App\Models\CompanyEvent;
 use App\Models\Contract;
+use App\Models\ContractorVisit;
 use App\Models\CorrectiveAction;
 use App\Models\Defibrillator;
 use App\Models\DockBooking;
@@ -31,16 +35,19 @@ use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
+use App\Models\LockupCheck;
 use App\Models\LoneWorkSession;
 use App\Models\MeetingAction;
 use App\Models\OnCallWeek;
 use App\Models\OneToOne;
 use App\Models\Parcel;
 use App\Models\PatAppliance;
+use App\Models\PenaltyCharge;
 use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PpeIssue;
 use App\Models\Probation;
+use App\Models\PurchaseOrder;
 use App\Models\RackingRun;
 use App\Models\SafetyStation;
 use App\Models\ShiftSwap;
@@ -136,6 +143,15 @@ class SendDueDateReminders extends Command
     /** Days before a shift that its offerer hears nobody has taken it. */
     public const SWAP_UNTAKEN_DAYS = 2;
 
+    /** Days back a building's lock-ups are looked at to tell it is locked up routinely. */
+    public const LOCKUP_ROUTINE_DAYS = 14;
+
+    /** Days an alarm activation can stay without a cause before alarm editors are reminded. */
+    public const ALARM_CAUSE_DAYS = 2;
+
+    /** Days a CCTV request can wait for a decision before CCTV managers are reminded. */
+    public const CCTV_WAITING_DAYS = 2;
+
     public function handle(): int
     {
         if ($this->option('fridges')) {
@@ -161,7 +177,8 @@ class SendDueDateReminders extends Command
             + $this->remindAboutMeetingActions() + $this->remindAboutPatRetests() + $this->remindAboutDse() + $this->remindAboutDocksTomorrow()
             + $this->remindAboutReturnToWork() + $this->remindAboutAsbestos() + $this->remindAboutLiftingEquipment() + $this->remindAboutOutOfHours()
             + $this->remindAboutSafetyChecks() + $this->remindAboutSafetyRegisters() + $this->remindAboutLeavers()
-            + $this->remindAboutPeopleRegisters() + $this->remindManagers() + $this->remindAboutTimesheetsSwapsAndEvents();
+            + $this->remindAboutPeopleRegisters() + $this->remindManagers() + $this->remindAboutTimesheetsSwapsAndEvents()
+            + $this->remindAboutSecurityRegisters();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -1149,6 +1166,85 @@ class SendDueDateReminders extends Command
                 $event->signups->where('status', 'going')->pluck('user')->filter()->values(),
                 new DueDateReminder("Tomorrow: {$event->title}", $event->starts_at->format('H:i').($event->location ? " at {$event->location}" : '').'. Can’t make it? Let the next person have your place.', route('events.show', $event, false)),
             );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Security registers: buildings locked up most days that had no
+     * lock-up recorded on the last working day, alarm activations still
+     * without a cause, CCTV requests waiting for a decision and released
+     * copies kept past their date, contractors never signed out, and
+     * penalty charges whose discount is about to end or that are overdue.
+     */
+    private function remindAboutSecurityRegisters(): int
+    {
+        $sent = 0;
+
+        $lastWorkingDay = today()->subDay();
+        while ($lastWorkingDay->isWeekend()) {
+            $lastWorkingDay->subDay();
+        }
+        $routine = LockupCheck::query()->where('checked_at', '>=', $lastWorkingDay->copy()->subDays(self::LOCKUP_ROUTINE_DAYS))->where('checked_at', '<', $lastWorkingDay)->distinct()->pluck('building_id');
+        $done = LockupCheck::query()->whereDate('checked_at', $lastWorkingDay)->pluck('building_id');
+        $missed = Building::whereIn('id', $routine->diff($done)->values())->orderBy('name')->get();
+        if ($missed->isNotEmpty()) {
+            $sent += $this->sendOnce(
+                "lockup-missed:{$lastWorkingDay->toDateString()}:".$missed->pluck('id')->implode(','),
+                $this->peopleWhoCan('lockups.edit'),
+                new DueDateReminder('No lock-up recorded on '.$lastWorkingDay->format('D j M'), $missed->pluck('name')->implode(', ').(count($missed) === 1 ? ' is' : ' are').' usually locked up and checked.', route('lock-up.index', [], false)),
+            );
+        }
+
+        $alarmEditors = null;
+        foreach (AlarmActivation::with('building')->where('cause', 'unknown')->where('activated_at', '<=', now()->subDays(self::ALARM_CAUSE_DAYS))->where('activated_at', '>=', now()->subDays(30))->get() as $activation) {
+            $sent += $this->sendOnce(
+                "alarm-cause-unknown:{$activation->id}",
+                $alarmEditors ??= $this->peopleWhoCan('alarms.edit'),
+                new DueDateReminder("Why did the alarm go off at {$activation->building?->name}?", 'On '.$activation->activated_at->format('D j M, H:i').'. False alarms count towards losing police response, so record the cause.', route('alarms.edit', $activation, false)),
+            );
+        }
+
+        $cctvManagers = null;
+        foreach (CctvRequest::query()->where('status', 'pending')->where('created_at', '<=', now()->subDays(self::CCTV_WAITING_DAYS))->get() as $cctv) {
+            $sent += $this->sendOnce(
+                "cctv-waiting:{$cctv->id}",
+                ($cctvManagers ??= $this->peopleWhoCan('cctv.manage'))->reject(fn (User $person): bool => $person->id === $cctv->requested_by_id)->values(),
+                new DueDateReminder("CCTV request waiting for a decision: {$cctv->cameras}", 'The recorder overwrites footage from '.$cctv->footage_from->format('j M').' on '.$cctv->footage_from->copy()->addDays(CctvRequest::RECORDER_DAYS)->format('j M').'.', route('cctv.show', $cctv, false)),
+            );
+        }
+        foreach (CctvRequest::query()->where('status', 'released')->whereDate('keep_until', '<', today())->get() as $cctv) {
+            $sent += $this->sendOnce(
+                "cctv-copy-kept:{$cctv->id}",
+                $cctvManagers ??= $this->peopleWhoCan('cctv.manage'),
+                new DueDateReminder("Delete the CCTV copy given to {$cctv->released_to}", 'It was to be kept until '.$cctv->keep_until->format('j M Y').'.', route('cctv.show', $cctv, false)),
+            );
+        }
+
+        $contractorEditors = null;
+        foreach (ContractorVisit::with('host')->onSite()->where('signed_in_at', '<', today())->get() as $visit) {
+            $sent += $this->sendOnce(
+                "contractor-not-signed-out:{$visit->id}",
+                ($contractorEditors ??= $this->peopleWhoCan('contractors.edit'))->concat([$visit->host])->filter()->unique('id')->values(),
+                new DueDateReminder("{$visit->company} is still signed in", 'Since '.$visit->signed_in_at->format('D j M, H:i').'. Sign them out, or the fire roll call will look for them.', route('contractors.index', ['tab' => 'on_site'], false)),
+            );
+        }
+
+        $fleet = null;
+        foreach (PenaltyCharge::query()->where('status', 'open')->get() as $charge) {
+            [$key, $title] = match (true) {
+                $charge->discountEndingSoon() => ["penalty-discount:{$charge->id}", "Pay {$charge->reference} by {$charge->discount_until->format('j M')} for the discount"],
+                $charge->isOverdue() => ["penalty-overdue:{$charge->id}", "{$charge->reference} for {$charge->registration} is overdue"],
+                default => [null, null],
+            };
+            if ($key !== null) {
+                $sent += $this->sendOnce(
+                    $key,
+                    $fleet ??= $this->peopleWhoCan('penalty_charges.edit'),
+                    new DueDateReminder($title, PurchaseOrder::money($charge->amountDueCents()).' to '.$charge->issuer.'.', route('penalty-charges.edit', $charge, false)),
+                );
+            }
         }
 
         return $sent;

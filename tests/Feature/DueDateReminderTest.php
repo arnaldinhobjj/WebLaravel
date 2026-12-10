@@ -3,13 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\AfterHoursRequest;
+use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
+use App\Models\CctvRequest;
 use App\Models\CleaningArea;
 use App\Models\CleaningLog;
 use App\Models\CompanyEvent;
 use App\Models\Contract;
+use App\Models\ContractorVisit;
 use App\Models\CorrectiveAction;
 use App\Models\Defibrillator;
 use App\Models\DockBooking;
@@ -33,11 +36,13 @@ use App\Models\LeaveRequest;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
+use App\Models\LockupCheck;
 use App\Models\LoneWorkSession;
 use App\Models\Meeting;
 use App\Models\OnCallWeek;
 use App\Models\Parcel;
 use App\Models\PatAppliance;
+use App\Models\PenaltyCharge;
 use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PpeIssue;
@@ -546,5 +551,59 @@ class DueDateReminderTest extends TestCase
 
         $this->artisan('reminders:send')->assertSuccessful();
         $this->assertCount(2, $bells($priya));
+    }
+
+    public function test_security_registers_remind_whoever_looks_after_them(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $guard = User::factory()->withPermissions('lockups.edit', 'alarms.edit', 'contractors.edit')->create();
+        $cctv = User::factory()->withPermissions('cctv.manage')->create();
+        $fleet = User::factory()->withPermissions('penalty_charges.edit')->create();
+        $host = User::factory()->create();
+
+        $warehouse = Building::factory()->create(['name' => 'Warehouse']);
+        $office = Building::factory()->create(['name' => 'Office']);
+        Building::factory()->create(['name' => 'Annex']);
+        LockupCheck::create(['building_id' => $warehouse->id, 'checked_at' => '2026-12-08 18:00', 'alarm_set' => true]);
+        LockupCheck::create(['building_id' => $office->id, 'checked_at' => '2026-12-08 18:00', 'alarm_set' => true]);
+        LockupCheck::create(['building_id' => $office->id, 'checked_at' => '2026-12-09 18:00', 'alarm_set' => true]);
+
+        AlarmActivation::create(['building_id' => $warehouse->id, 'activated_at' => '2026-12-07 02:10', 'cause' => 'unknown']);
+        AlarmActivation::create(['building_id' => $warehouse->id, 'activated_at' => '2026-12-09 02:10', 'cause' => 'unknown']);
+        AlarmActivation::create(['building_id' => $office->id, 'activated_at' => '2026-12-07 03:00', 'cause' => 'false_alarm']);
+
+        CctvRequest::create(['requested_by_id' => $host->id, 'reason' => 'incident', 'cameras' => 'Goods in', 'footage_from' => '2026-12-06 02:00', 'footage_to' => '2026-12-06 03:00', 'status' => 'pending'])
+            ->forceFill(['created_at' => '2026-12-07 09:00'])->save();
+        CctvRequest::create(['requested_by_id' => $host->id, 'reason' => 'incident', 'cameras' => 'Car park', 'footage_from' => '2026-12-09 02:00', 'footage_to' => '2026-12-09 03:00', 'status' => 'pending']);
+        CctvRequest::create(['requested_by_id' => $host->id, 'reason' => 'insurance', 'cameras' => 'Yard', 'footage_from' => '2026-11-01 02:00', 'footage_to' => '2026-11-01 03:00', 'status' => 'released', 'released_to' => 'Acme Insurance', 'released_at' => '2026-11-03 10:00', 'keep_until' => '2026-12-09']);
+
+        ContractorVisit::create(['company' => 'Kestrel Roofing', 'contact_name' => 'Jo Price', 'work' => 'Gutters', 'host_id' => $host->id, 'signed_in_at' => '2026-12-08 08:00', 'rams_checked' => true, 'inducted' => true]);
+        ContractorVisit::create(['company' => 'Late Sparks', 'contact_name' => 'Mo Reid', 'work' => 'Lighting', 'signed_in_at' => '2026-12-09 07:30', 'rams_checked' => true, 'inducted' => true]);
+        ContractorVisit::create(['company' => 'Early Glazing', 'contact_name' => 'Ali Shah', 'work' => 'Windows', 'signed_in_at' => '2026-12-10 06:30', 'rams_checked' => true, 'inducted' => true]);
+
+        PenaltyCharge::create(['registration' => 'KE21STR', 'kind' => 'council', 'issuer' => 'Council', 'reference' => 'PCN1', 'issued_on' => '2026-11-28', 'offence' => 'Parking', 'amount_cents' => 7000, 'discounted_cents' => 3500, 'discount_until' => '2026-12-12', 'status' => 'open']);
+        PenaltyCharge::create(['registration' => 'KE22STR', 'kind' => 'council', 'issuer' => 'Council', 'reference' => 'PCN2', 'issued_on' => '2026-11-01', 'offence' => 'Parking', 'amount_cents' => 7000, 'due_on' => '2026-12-01', 'status' => 'open']);
+        PenaltyCharge::create(['registration' => 'KE23STR', 'kind' => 'council', 'issuer' => 'Council', 'reference' => 'PCN3', 'issued_on' => '2026-11-01', 'offence' => 'Parking', 'amount_cents' => 7000, 'due_on' => '2026-12-01', 'status' => 'appealed']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertEqualsCanonicalizing([
+            'No lock-up recorded on Wed 9 Dec — Warehouse is usually locked up and checked.',
+            'Why did the alarm go off at Warehouse? — On Mon 7 Dec, 02:10. False alarms count towards losing police response, so record the cause.',
+            'Kestrel Roofing is still signed in — Since Tue 8 Dec, 08:00. Sign them out, or the fire roll call will look for them.',
+            'Late Sparks is still signed in — Since Wed 9 Dec, 07:30. Sign them out, or the fire roll call will look for them.',
+        ], $bells($guard));
+        $this->assertEqualsCanonicalizing([
+            'CCTV request waiting for a decision: Goods in — The recorder overwrites footage from 6 Dec on 6 Jan.',
+            'Delete the CCTV copy given to Acme Insurance — It was to be kept until 9 Dec 2026.',
+        ], $bells($cctv));
+        $this->assertSame(['Kestrel Roofing is still signed in — Since Tue 8 Dec, 08:00. Sign them out, or the fire roll call will look for them.'], $bells($host));
+        $this->assertEqualsCanonicalizing([
+            'Pay PCN1 by 12 Dec for the discount — £35.00 to Council.',
+            'PCN2 for KE22STR is overdue — £70.00 to Council.',
+        ], $bells($fleet));
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
     }
 }
