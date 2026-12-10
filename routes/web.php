@@ -48,6 +48,7 @@ use App\Http\Controllers\FireDoorController;
 use App\Http\Controllers\FireRiskController;
 use App\Http\Controllers\FireSafetyController;
 use App\Http\Controllers\FirstAidController;
+use App\Http\Controllers\ForkliftController;
 use App\Http\Controllers\FridgeController;
 use App\Http\Controllers\FuelFillUpController;
 use App\Http\Controllers\GrittingController;
@@ -523,6 +524,20 @@ Route::middleware('auth')->group(function () {
             Route::post('/inspections', 'storeInspection')->middleware('can:racking.edit')->name('inspections.store');
             Route::post('/damages', 'storeDamage')->middleware('can:racking.report')->name('damages.store');
             Route::post('/damages/{damage}/repaired', 'repairDamage')->whereNumber('damage')->middleware('can:racking.edit')->name('damages.repair');
+        });
+    });
+
+    // Forklifts: trucks, the daily pre-use check, and operator licences.
+    Route::prefix('forklifts')->name('forklifts.')->middleware('can:forklifts.view')->controller(ForkliftController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:forklifts.edit')->name('store');
+        Route::post('/operators', 'storeOperator')->middleware('can:forklifts.edit')->name('operators.store');
+        Route::delete('/operators/{operator}', 'destroyOperator')->whereNumber('operator')->middleware('can:forklifts.edit')->name('operators.destroy');
+        Route::prefix('/{forklift}')->whereNumber('forklift')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:forklifts.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:forklifts.edit')->name('retire');
+            Route::post('/checks', 'storeCheck')->middleware('can:forklifts.check')->name('checks.store');
         });
     });
 

@@ -35,6 +35,8 @@ use App\Models\FireExtinguisher;
 use App\Models\FireRiskAssessment;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidTreatment;
+use App\Models\Forklift;
+use App\Models\ForkliftOperator;
 use App\Models\Fridge;
 use App\Models\FuelFillUp;
 use App\Models\GrittingArea;
@@ -270,6 +272,7 @@ class DatabaseSeeder extends Seeder
         $this->seedFireRiskAssessments($people);
         $this->seedBuildingCertificates($people);
         $this->seedRacking($people);
+        $this->seedForklifts($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2639,6 +2642,42 @@ class DatabaseSeeder extends Seeder
                     'found_on' => today()->subDays($daysAgo), 'position' => $where, 'severity' => $severity, 'description' => $what,
                     'reported_by_id' => $people['Tom Achebe']->id, 'repaired_on' => $repairedDaysAgo === null ? null : today()->subDays($repairedDaysAgo),
                     'repaired_by_id' => $repairedDaysAgo === null ? null : $people['Priya Natarajan']->id,
+                ]);
+            }
+        }
+    }
+
+    private function seedForklifts($people): void
+    {
+        $purchasing = Tag::where('name', 'Purchasing')->first();
+        $purchasing?->update(['permissions' => array_values(array_unique([...$purchasing->permissions ?? [], 'forklifts.view', 'forklifts.check', 'forklifts.edit']))]);
+
+        // [person, kinds, trained years ago, expires in days]
+        foreach ([
+            ['Priya Natarajan', ['counterbalance', 'reach'], 1, 730],
+            ['Tom Achebe', ['counterbalance'], 3, 40],
+            ['Derek Lamar', ['pallet_truck'], 3, -20],
+        ] as [$name, $kinds, $yearsAgo, $expiresInDays]) {
+            ForkliftOperator::create([
+                'user_id' => $people[$name]->id, 'kinds' => $kinds, 'certificate' => 'RTITB '.random_int(100000, 999999),
+                'trained_on' => today()->subYears($yearsAgo), 'expires_on' => today()->addDays($expiresInDays),
+            ]);
+        }
+
+        $main = Warehouse::where('code', 'MAIN')->value('id');
+        // [ref, kind, make, [[days ago, by, hours, faults, notes]]]
+        $trucks = [
+            ['FLT 1', 'counterbalance', 'Linde E20 electric', [[2, 'Priya Natarajan', 4210, [], null], [1, 'Tom Achebe', 4216, [], null], [0, 'Priya Natarajan', 4221, [], null]]],
+            ['FLT 2', 'counterbalance', 'Toyota 8FBE18', [[1, 'Tom Achebe', 9870, [], null], [0, 'Tom Achebe', 9874, ['warnings'], 'Reversing alarm silent. Key out and tagged off.']]],
+            ['RT 1', 'reach', 'Jungheinrich ETV 214', [[1, 'Priya Natarajan', 2310, [], null]]],
+            ['PPT 1', 'pallet_truck', 'BT Levio LWE130', []],
+        ];
+        foreach ($trucks as [$reference, $kind, $make, $checks]) {
+            $truck = Forklift::create(['reference' => $reference, 'kind' => $kind, 'make_model' => $make, 'warehouse_id' => $main]);
+            foreach ($checks as [$daysAgo, $by, $hours, $faults, $notes]) {
+                $truck->checks()->create([
+                    'checked_on' => today()->subDays($daysAgo), 'hours' => $hours, 'passed' => $faults === [], 'faults' => $faults,
+                    'notes' => $notes, 'user_id' => $people[$by]->id,
                 ]);
             }
         }
