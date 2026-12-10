@@ -72,6 +72,7 @@ class PagePermissions
         'packaging' => ['label' => 'Returnable packaging', 'abilities' => ['view', 'create', 'edit']],
         'couriers' => ['label' => 'Couriers', 'abilities' => ['view', 'create', 'edit']],
         'yard' => ['label' => 'Yard', 'abilities' => ['view', 'create', 'edit']],
+        'customer_returns' => ['label' => 'Customer returns', 'abilities' => ['view', 'create', 'edit']],
         'stock' => [
             'label' => 'Warehouses and stock',
             'abilities' => ['view', 'create', 'edit', 'delete'],

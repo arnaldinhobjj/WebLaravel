@@ -21,6 +21,7 @@ use App\Models\Contract;
 use App\Models\ContractorVisit;
 use App\Models\CorrectiveAction;
 use App\Models\CourierBooking;
+use App\Models\CustomerReturn;
 use App\Models\Dashboard;
 use App\Models\Defibrillator;
 use App\Models\DeliveryDiscrepancy;
@@ -333,6 +334,7 @@ class DatabaseSeeder extends Seeder
         $this->seedCouriers($people);
         $this->seedYard($people);
         $this->seedStockBatches($people);
+        $this->seedCustomerReturns($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -696,7 +698,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit', 'packaging.view', 'packaging.create', 'packaging.edit']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit', 'packaging.view', 'packaging.create', 'packaging.edit', 'customer_returns.view', 'customer_returns.create', 'customer_returns.edit']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -3276,5 +3278,20 @@ class DatabaseSeeder extends Seeder
             $gloves->record('in', $main->id, $quantity, null, "Batch {$lot}", $people['Priya Natarajan']);
             StockBatch::receive($gloves->id, $main->id, $lot, $expiresOn->toDateString(), $quantity, $people['Priya Natarajan']->id);
         }
+    }
+
+    private function seedCustomerReturns($people): void
+    {
+        // A box of anchor bolts on its way back, a faulty filter waiting to
+        // be looked at, and last month's unwanted gloves refunded and back on
+        // the shelf.
+        $bolts = StockItem::where('sku', 'BOLT-M12')->first();
+        $filter = StockItem::where('sku', 'FILTER-F7')->first();
+        $gloves = StockItem::where('sku', 'GLOVE-L')->first();
+        $by = $people['Priya Natarajan']->id;
+
+        CustomerReturn::create(['customer' => 'Greenway Builders', 'order_reference' => 'SO-10442', 'contact' => 'orders@greenway.example', 'reason' => 'wrong', 'item' => 'M12 anchor bolt (BOLT-M12)', 'stock_item_id' => $bolts?->id, 'quantity' => 40, 'details' => 'They ordered M10.', 'status' => 'expected', 'created_by_id' => $by]);
+        CustomerReturn::create(['customer' => 'Hillside Clinic', 'reason' => 'faulty', 'item' => 'Air handling filter F7 (FILTER-F7)', 'stock_item_id' => $filter?->id, 'quantity' => 1, 'details' => 'Seal split along one edge.', 'status' => 'received', 'received_on' => today()->subDays(5), 'created_by_id' => $by]);
+        CustomerReturn::create(['customer' => 'Riverside Café', 'order_reference' => 'SO-10391', 'reason' => 'unwanted', 'item' => 'Nitrile gloves, large (GLOVE-L)', 'stock_item_id' => $gloves?->id, 'quantity' => 2, 'status' => 'closed', 'received_on' => today()->subDays(20), 'condition' => 'resaleable', 'outcome' => 'refund', 'refund_cents' => 1798, 'restocked_warehouse_id' => Warehouse::where('code', 'MAIN')->value('id'), 'closed_on' => today()->subDays(19), 'created_by_id' => $by, 'inspected_by_id' => $people['Tom Achebe']->id]);
     }
 }

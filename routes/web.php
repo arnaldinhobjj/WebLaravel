@@ -27,6 +27,7 @@ use App\Http\Controllers\ContractController;
 use App\Http\Controllers\ContractorVisitController;
 use App\Http\Controllers\CorrectiveActionController;
 use App\Http\Controllers\CourierController;
+use App\Http\Controllers\CustomerReturnController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
@@ -874,6 +875,19 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->middleware('can:yard.create')->name('store');
         Route::put('/{trailer}', 'update')->whereNumber('trailer')->middleware('can:yard.edit')->name('update');
         Route::post('/{trailer}/depart', 'depart')->whereNumber('trailer')->middleware('can:yard.create')->name('depart');
+    });
+
+    // Customer returns: goods sent back by customers, inspected and settled.
+    Route::prefix('customer-returns')->name('customer-returns.')->middleware('can:customer_returns.view')->controller(CustomerReturnController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:customer_returns.create')->name('create');
+        Route::post('/', 'store')->middleware('can:customer_returns.create')->name('store');
+        Route::prefix('{return}')->whereNumber('return')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/receive', 'receive')->middleware('can:customer_returns.edit')->name('receive');
+            Route::post('/settle', 'settle')->middleware('can:customer_returns.edit')->name('settle');
+            Route::post('/cancel', 'cancel')->middleware('can:customer_returns.edit')->name('cancel');
+        });
     });
 
     // Access control: badges, keys and fobs, what they open and whether they came back.
