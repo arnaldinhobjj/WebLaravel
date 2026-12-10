@@ -62,6 +62,7 @@ use App\Http\Controllers\EvacuationPlanController;
 use App\Http\Controllers\EvChargingController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\ExpiringSoonReportController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FgasController;
 use App\Http\Controllers\FileController;
@@ -1286,6 +1287,12 @@ Route::middleware('auth')->group(function () {
     Route::prefix('reports')->name('reports.')->middleware('can:reports.carbon')->controller(CarbonReportController::class)->group(function () {
         Route::get('/carbon', 'index')->name('carbon');
         Route::get('/carbon/export', 'export')->name('carbon.export');
+    });
+
+    // Reports: what runs out soon across every register I can see.
+    Route::prefix('reports')->name('reports.')->middleware('can:expiring-soon')->controller(ExpiringSoonReportController::class)->group(function () {
+        Route::get('/expiring', 'index')->name('expiring');
+        Route::get('/expiring/export', 'export')->name('expiring.export');
     });
 
     // Reports: how much of the office is used, desks, rooms and days in.
