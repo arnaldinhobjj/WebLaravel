@@ -57,6 +57,7 @@ class PersonController extends Controller
             'person' => $person,
             'departments' => Department::with('tags')->orderBy('name')->get(),
             'tags' => Tag::assignable()->orderBy('name')->get(),
+            'managers' => User::whereKeyNot($person->id ?? 0)->orderBy('name')->get(['id', 'name']),
         ];
     }
 
@@ -69,16 +70,20 @@ class PersonController extends Controller
             'name' => ['required', 'string', 'max:80'],
             'email' => ['required', 'email', 'max:255', Rule::unique(User::class)->ignore($person)],
             'job_title' => ['nullable', 'string', 'max:80'],
+            'started_on' => ['nullable', 'date', 'before_or_equal:'.today()->addYear()->toDateString()],
+            'manager_id' => ['nullable', 'integer', Rule::exists(User::class, 'id'), Rule::notIn(array_filter([$person?->id]))],
             'department_id' => ['nullable', 'integer', Rule::exists(Department::class, 'id')],
             'tags' => ['array'],
             'tags.*' => ['integer', Rule::exists(Tag::class, 'id')->where('is_everyone', false)],
             'password' => [$person ? 'nullable' : 'required', 'string', Password::defaults()],
-        ]);
+        ], ['manager_id.not_in' => 'Someone can’t be their own manager.']);
 
         $attributes = [
             'name' => $data['name'],
             'email' => $data['email'],
             'job_title' => $data['job_title'] ?? null,
+            'started_on' => $data['started_on'] ?? null,
+            'manager_id' => $data['manager_id'] ?? null,
             'department_id' => $data['department_id'] ?? null,
         ];
         if (! empty($data['password'])) {

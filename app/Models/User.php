@@ -15,7 +15,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
-#[Fillable(['name', 'username', 'email', 'job_title', 'department_id', 'theme', 'email_preferences', 'password'])]
+#[Fillable(['name', 'username', 'email', 'job_title', 'started_on', 'department_id', 'manager_id', 'theme', 'email_preferences', 'password'])]
 #[Hidden(['password', 'remember_token', 'calendar_token'])]
 class User extends Authenticatable
 {
@@ -79,6 +79,8 @@ class User extends Authenticatable
             'password' => 'hashed',
             'email_preferences' => 'array',
             'default_dashboard_id' => 'integer',
+            'started_on' => 'date',
+            'manager_id' => 'integer',
         ];
     }
 
@@ -109,6 +111,26 @@ class User extends Authenticatable
     public function accessCredentials(): HasMany
     {
         return $this->hasMany(AccessCredential::class);
+    }
+
+    /**
+     * Who they report to.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'manager_id');
+    }
+
+    /**
+     * The people who report to them.
+     *
+     * @return HasMany<User, $this>
+     */
+    public function reports(): HasMany
+    {
+        return $this->hasMany(User::class, 'manager_id')->orderBy('name');
     }
 
     /**

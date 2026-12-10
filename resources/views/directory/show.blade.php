@@ -19,6 +19,10 @@
                         <span class="muted">None</span>
                     @endif
                 </dd>
+                @if ($person->manager)
+                    <dt>Reports to</dt>
+                    <dd><a href="{{ route('directory.show', $person->manager) }}">{{ $person->manager->name }}</a></dd>
+                @endif
                 <dt>Email</dt>
                 <dd><a href="mailto:{{ $person->email }}">{{ $person->email }}</a></dd>
                 @if ($shift)

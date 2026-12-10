@@ -279,6 +279,7 @@ class DatabaseSeeder extends Seeder
         $this->seedLev($people);
         $this->seedEvacuationPlans($people);
         $this->seedSafetyRoles($people);
+        $this->seedStartDatesAndManagers($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2755,6 +2756,21 @@ class DatabaseSeeder extends Seeder
             foreach ($holders as $holder) {
                 $role->holders()->create(['user_id' => $people[$holder]->id, 'building_id' => $building($name)]);
             }
+        }
+    }
+
+    private function seedStartDatesAndManagers($people): void
+    {
+        // [person, started days ago, manager]
+        foreach ([
+            ['Alex Morgan', 2900, null],
+            ['Helena Brandt', 2200, 'Alex Morgan'],
+            ['Derek Lamar', 1830, 'Alex Morgan'],
+            ['Priya Natarajan', 1100, 'Helena Brandt'],
+            ['Tom Achebe', 745, 'Derek Lamar'],
+            ['Sam Okafor', 75, 'Priya Natarajan'],
+        ] as [$name, $daysAgo, $manager]) {
+            $people[$name]->update(['started_on' => today()->subDays($daysAgo), 'manager_id' => $manager === null ? null : $people[$manager]->id]);
         }
     }
 }
