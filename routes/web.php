@@ -89,6 +89,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OnCallController;
 use App\Http\Controllers\OvertimeController;
+use App\Http\Controllers\PackagingController;
 use App\Http\Controllers\ParkingPermitController;
 use App\Http\Controllers\PatController;
 use App\Http\Controllers\PatrolController;
@@ -840,6 +841,14 @@ Route::middleware('auth')->group(function () {
             Route::post('/send', 'send')->middleware('can:supplier_returns.edit')->name('send');
             Route::post('/close', 'close')->middleware('can:supplier_returns.edit')->name('close');
         });
+    });
+
+    // Returnable packaging: pallets, cages and crates in and out, and who holds whose.
+    Route::prefix('packaging')->name('packaging.')->middleware('can:packaging.view')->controller(PackagingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:packaging.create')->name('store');
+        Route::post('/types', 'storeType')->middleware('can:packaging.edit')->name('types.store');
+        Route::post('/types/{packagingType}/toggle', 'toggleType')->whereNumber('packagingType')->middleware('can:packaging.edit')->name('types.toggle');
     });
 
     // Access control: badges, keys and fobs, what they open and whether they came back.

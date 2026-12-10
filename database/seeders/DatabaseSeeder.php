@@ -80,6 +80,8 @@ use App\Models\OnboardingTask;
 use App\Models\OnCallWeek;
 use App\Models\OneToOne;
 use App\Models\OvertimeClaim;
+use App\Models\PackagingMovement;
+use App\Models\PackagingType;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
 use App\Models\PatAppliance;
@@ -324,6 +326,7 @@ class DatabaseSeeder extends Seeder
         $this->seedPenaltyCharges($people);
         $this->seedDiscrepancies($people);
         $this->seedSupplierReturns($people);
+        $this->seedPackaging($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -687,7 +690,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit', 'packaging.view', 'packaging.create', 'packaging.edit']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -3194,5 +3197,27 @@ class DatabaseSeeder extends Seeder
             'notes' => 'Chuck slips under load; bought three weeks ago.', 'created_by_id' => $people['Tom Achebe']->id,
         ]);
         $drill->lines()->create(['description' => 'Cordless hammer drill, 18 V', 'quantity' => 1, 'unit_cents' => 14900]);
+    }
+
+    private function seedPackaging($people): void
+    {
+        // Pallets in with Nordic deliveries, some sent back; Palletways took
+        // two roll cages of ours on a collection and haven't brought them back.
+        $pallet = PackagingType::create(['name' => 'CHEP pallet', 'deposit_cents' => 800]);
+        $cage = PackagingType::create(['name' => 'Roll cage', 'deposit_cents' => 9500]);
+        PackagingType::create(['name' => 'Euro crate', 'deposit_cents' => 350]);
+        PackagingType::create(['name' => 'Wooden drum', 'is_active' => false]);
+
+        foreach ([
+            [$pallet, 'Nordic Fixings', 'in', 6, 40, 'DN 44810'],
+            [$pallet, 'Nordic Fixings', 'out', 4, 33, null],
+            [$pallet, 'Nordic Fixings', 'in', 3, 5, 'DN 45102'],
+            [$cage, 'Palletways', 'out', 2, 75, 'Collection PW-88213'],
+        ] as [$type, $counterparty, $direction, $quantity, $daysAgo, $reference]) {
+            PackagingMovement::create([
+                'packaging_type_id' => $type->id, 'counterparty' => $counterparty, 'direction' => $direction, 'quantity' => $quantity,
+                'moved_on' => today()->subDays($daysAgo), 'reference' => $reference, 'recorded_by_id' => $people['Tom Achebe']->id,
+            ]);
+        }
     }
 }
