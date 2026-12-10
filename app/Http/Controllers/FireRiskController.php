@@ -34,13 +34,17 @@ class FireRiskController extends Controller
     public function show(FireRiskAssessment $assessment): View
     {
         $assessment->load(['building', 'user', 'actions.doneBy']);
+        $isCurrent = FireRiskAssessment::where('building_id', $assessment->building_id)
+            ->orderByDesc('assessed_on')->orderByDesc('id')->value('id') === $assessment->id;
+        if ($isCurrent) {
+            $assessment->loadEarlierOpenActions();
+        }
 
         return view('fire-risk.show', [
             'assessment' => $assessment,
             'history' => FireRiskAssessment::where('building_id', $assessment->building_id)->whereKeyNot($assessment->id)
                 ->orderByDesc('assessed_on')->orderByDesc('id')->get(),
-            'isCurrent' => FireRiskAssessment::where('building_id', $assessment->building_id)
-                ->orderByDesc('assessed_on')->orderByDesc('id')->value('id') === $assessment->id,
+            'isCurrent' => $isCurrent,
         ]);
     }
 
@@ -81,11 +85,13 @@ class FireRiskController extends Controller
     public function completeAction(Request $request, FireRiskAssessment $assessment, FireRiskAction $action): RedirectResponse
     {
         abort_unless($action->fire_risk_assessment_id === $assessment->id, 404);
-        $data = $request->validateWithBag('done', ['note' => ['nullable', 'string', 'max:300']]);
+        $data = $request->validateWithBag('done', ['note' => ['nullable', 'string', 'max:300'], 'from' => ['nullable', 'integer']]);
 
         $marked = FireRiskAction::whereKey($action->id)->whereNull('done_on')
             ->update(['done_on' => today(), 'done_by_id' => CurrentUser::get()->id, 'note' => $data['note'] ?? null, 'updated_at' => now()]);
+        // Marked from a later assessment of the building: go back there.
+        $back = isset($data['from']) ? FireRiskAssessment::where('building_id', $assessment->building_id)->find($data['from']) : null;
 
-        return redirect()->route('fire-risk.show', $assessment)->with('status', $marked > 0 ? 'Action marked done.' : 'That action was already done.');
+        return redirect()->route('fire-risk.show', $back ?? $assessment)->with('status', $marked > 0 ? 'Action marked done.' : 'That action was already done.');
     }
 }

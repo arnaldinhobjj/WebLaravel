@@ -52,6 +52,38 @@
                 </div>
             @endif
 
+            @if ($assessment->earlierOpenActions()->isNotEmpty())
+                <h3 class="sub-title">Still open from earlier assessments</h3>
+                <div class="card table-scroll">
+                    <table class="access-table">
+                        <thead><tr><th>Action</th><th>Raised</th><th>Due</th><th>Done</th></tr></thead>
+                        <tbody>
+                            @foreach ($assessment->earlierOpenActions() as $action)
+                                <tr>
+                                    <td>{{ $action->description }} <div class="muted small">{{ \App\Models\FireRiskAction::PRIORITIES[$action->priority]['label'] ?? $action->priority }}</div></td>
+                                    <td class="nowrap"><a href="{{ route('fire-risk.show', $action->assessment) }}">{{ $action->assessment->assessed_on->format('j M Y') }}</a></td>
+                                    <td class="nowrap">
+                                        @if ($action->isOverdue()) <span class="due-badge is-overdue">Overdue since {{ $action->due_on->format('j M Y') }}</span> @else {{ $action->due_on->format('j M Y') }} @endif
+                                    </td>
+                                    <td>
+                                        @can('fire_safety.edit')
+                                            <form method="POST" action="{{ route('fire-risk.actions.done', [$action->assessment, $action]) }}" class="inline-form">
+                                                @csrf
+                                                <input type="hidden" name="from" value="{{ $assessment->id }}">
+                                                <input type="text" name="note" maxlength="300" placeholder="What was done (optional)" aria-label="What was done">
+                                                <button type="submit" class="btn btn-sm">Done</button>
+                                            </form>
+                                        @else
+                                            <span class="muted">Open</span>
+                                        @endcan
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+
             @if ($history->isNotEmpty())
                 <h3 class="sub-title">Other assessments of {{ $assessment->building->name }}</h3>
                 <ul class="plain-list">

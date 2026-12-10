@@ -34,7 +34,7 @@
                                         <td class="nowrap">@include('fire-risk._risk', ['level' => $assessment->risk_level])</td>
                                         <td class="nowrap">@include('fire-risk._review')</td>
                                         <td class="nowrap">
-                                            {{ $assessment->openActions()->count() }}
+                                            {{ $assessment->outstandingActions()->count() }}
                                             @if ($assessment->overdueActionCount() > 0) <span class="due-badge is-overdue">{{ $assessment->overdueActionCount() }} overdue</span> @endif
                                         </td>
                                     @else

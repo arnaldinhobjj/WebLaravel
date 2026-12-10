@@ -67,4 +67,26 @@ class FireRiskTest extends TestCase
         $this->post(route('fire-risk.store'), ['building_id' => $building->id, 'assessed_on' => today()->toDateString(), 'assessor' => 'Me', 'risk_level' => 'trivial', 'review_months' => 12])->assertForbidden();
         $this->post(route('fire-risk.actions.store', $assessment), ['description' => 'Something', 'priority' => 'low'])->assertForbidden();
     }
+
+    public function test_actions_an_earlier_assessment_left_open_stay_open_after_a_reassessment(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $warehouse = Building::factory()->create(['name' => 'Warehouse B']);
+        $this->actingAs(User::factory()->withPermissions('fire_safety.view', 'fire_safety.edit')->create());
+        $older = FireRiskAssessment::create(['building_id' => $warehouse->id, 'assessed_on' => '2025-12-01', 'assessor' => 'Kim Shaw', 'risk_level' => 'moderate', 'review_months' => 12]);
+        $closer = $older->actions()->create(['description' => 'Replace damaged door closer', 'priority' => 'medium', 'due_on' => '2026-11-01']);
+        $older->actions()->create(['description' => 'Clear the exit route', 'priority' => 'high', 'due_on' => '2025-12-08', 'done_on' => '2025-12-05']);
+        $current = FireRiskAssessment::create(['building_id' => $warehouse->id, 'assessed_on' => '2026-12-01', 'assessor' => 'Kim Shaw', 'risk_level' => 'tolerable', 'review_months' => 12]);
+
+        $this->assertSame(1, FireRiskAssessment::currentByBuilding()->sole()->overdueActionCount());
+        $this->get(route('fire-risk.index'))->assertOk()->assertSeeInOrder(['Actions overdue', '1', 'Warehouse B', '1 overdue']);
+        $this->get(route('fire-risk.show', $current))->assertOk()
+            ->assertSeeInOrder(['Still open from earlier assessments', 'Replace damaged door closer', 'Overdue since 1 Nov 2026', '1 Dec 2025'])
+            ->assertDontSee('Clear the exit route');
+
+        $this->post(route('fire-risk.actions.done', [$older, $closer]), ['from' => $current->id])
+            ->assertRedirect(route('fire-risk.show', $current))->assertSessionHas('status', 'Action marked done.');
+        $this->assertSame(0, FireRiskAssessment::currentByBuilding()->sole()->overdueActionCount());
+        $this->get(route('fire-risk.show', $current))->assertDontSee('Still open from earlier assessments');
+    }
 }
