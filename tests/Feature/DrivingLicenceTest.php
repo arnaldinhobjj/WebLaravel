@@ -34,8 +34,11 @@ class DrivingLicenceTest extends TestCase
 
         $this->travelTo('2027-03-11 10:00:00');
         $this->assertSame('overdue', $check->status());
-        $this->post(route('driving-licences.store', $tom), ['checked_on' => '2027-03-11', 'result' => 'invalid', 'categories' => 'B', 'points' => 12, 'notes' => 'Disqualified until 11 Sep 2027'])
+        $this->post(route('driving-licences.store', $tom), ['checked_on' => '2027-03-11', 'result' => 'valid', 'categories' => 'B', 'points' => 0, 'licence_expires_on' => '2027-01-31'])
+            ->assertSessionHasErrors(['licence_expires_on' => 'A photocard that has run out isn’t valid: record the check as not valid instead.'], errorBag: 'check');
+        $this->post(route('driving-licences.store', $tom), ['checked_on' => '2027-03-11', 'result' => 'invalid', 'categories' => 'B', 'points' => 12, 'licence_expires_on' => '2027-01-31', 'notes' => 'Disqualified until 11 Sep 2027'])
             ->assertSessionHas('status', 'Tom Achebe must not drive for work until a check shows a valid licence.');
+        $this->assertSame('2027-01-31', DrivingLicenceCheck::latest('id')->first()->licence_expires_on->toDateString());
         $this->get(route('driving-licences.index'))->assertOk()->assertSeeInOrder(['Tom Achebe', 'Must not drive']);
     }
 

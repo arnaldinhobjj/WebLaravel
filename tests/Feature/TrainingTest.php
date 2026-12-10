@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\SafetyRole;
 use App\Models\Tag;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
+use App\Models\TrainingRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -41,6 +43,26 @@ class TrainingTest extends TestCase
         TrainingRecord::factory()->create(['training_course_id' => $course->id]);
         $this->delete(route('training.courses.destroy', $course))->assertRedirect();
         $this->assertSame(0, TrainingRecord::count());
+    }
+
+    public function test_a_course_a_safety_role_or_open_request_needs_cannot_be_deleted(): void
+    {
+        $course = TrainingCourse::factory()->create(['name' => 'First aid at work']);
+        $role = SafetyRole::create(['name' => 'First aider', 'training_course_id' => $course->id]);
+        $closed = TrainingRequest::create(['user_id' => $this->manager->id, 'training_course_id' => $course->id, 'reason' => 'Cover', 'status' => 'declined']);
+        $open = TrainingRequest::create(['user_id' => $this->manager->id, 'training_course_id' => $course->id, 'reason' => 'Cover', 'status' => 'booked']);
+
+        $this->delete(route('training.courses.destroy', $course))
+            ->assertSessionHasErrors(['course' => 'First aid at work is the certificate for First aider. Change those safety roles first.']);
+        $role->update(['training_course_id' => null]);
+        $this->delete(route('training.courses.destroy', $course))
+            ->assertSessionHasErrors(['course' => '1 open training request for First aid at work. Decide, book or cancel them first.']);
+        $this->assertNotNull($course->fresh());
+
+        $open->update(['status' => 'cancelled']);
+        $this->delete(route('training.courses.destroy', $course))->assertSessionHasNoErrors();
+        $this->assertNull($course->fresh());
+        $this->assertSame(['First aid at work', 'First aid at work'], [$closed->fresh()->name(), $open->fresh()->name()]);
     }
 
     public function test_recording_a_session_for_several_people_sets_their_expiry(): void

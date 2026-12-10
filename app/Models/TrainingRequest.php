@@ -14,6 +14,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class TrainingRequest extends Model
 {
     /** @var array<string, string> */
+    /**
+     * Requests still waiting to be decided, booked or attended.
+     *
+     * @var list<string>
+     */
+    public const OPEN = ['pending', 'approved', 'booked'];
+
     public const STATUSES = [
         'pending' => 'Waiting for a decision',
         'approved' => 'Approved, to book',

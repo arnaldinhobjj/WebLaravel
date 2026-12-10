@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Department;
+use App\Models\SafetyRole;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
+use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
@@ -75,8 +77,24 @@ class TrainingController extends Controller
         return redirect()->route('training.index')->with('status', "Saved {$course->name}.");
     }
 
+    /**
+     * Deletes a course and its records. Refused while a safety role needs
+     * the certificate or a training request for it is still open, so cover
+     * and bookings never silently lose their course; closed requests keep
+     * the course name.
+     */
     public function destroyCourse(TrainingCourse $course): RedirectResponse
     {
+        $roles = SafetyRole::where('training_course_id', $course->id)->orderBy('name')->pluck('name');
+        if ($roles->isNotEmpty()) {
+            return back()->withErrors(['course' => "{$course->name} is the certificate for ".$roles->implode(', ').'. Change those safety roles first.']);
+        }
+        $open = TrainingRequest::where('training_course_id', $course->id)->whereIn('status', TrainingRequest::OPEN)->count();
+        if ($open > 0) {
+            return back()->withErrors(['course' => "{$open} open training ".str('request')->plural($open)." for {$course->name}. Decide, book or cancel them first."]);
+        }
+
+        TrainingRequest::where('training_course_id', $course->id)->whereNull('title')->update(['title' => $course->name]);
         $course->delete();
 
         return redirect()->route('training.index')->with('status', "Deleted the course {$course->name} and its records.");

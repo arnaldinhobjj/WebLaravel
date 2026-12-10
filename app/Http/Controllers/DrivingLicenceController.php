@@ -52,7 +52,7 @@ class DrivingLicenceController extends Controller
             'result' => ['required', Rule::in(['valid', 'invalid'])],
             'categories' => ['required', 'string', 'max:60'],
             'points' => ['required', 'integer', 'min:0', 'max:99'],
-            'licence_expires_on' => ['nullable', 'date', 'after:checked_on'],
+            'licence_expires_on' => ['nullable', 'date', Rule::when($request->input('result') === 'valid', 'after:checked_on')],
             'notes' => ['nullable', 'string', 'max:300', 'required_if:result,invalid'],
         ], [
             'checked_on.before_or_equal' => 'The check can’t be in the future.',
