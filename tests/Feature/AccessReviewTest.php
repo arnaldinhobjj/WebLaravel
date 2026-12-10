@@ -61,7 +61,15 @@ class AccessReviewTest extends TestCase
             ->assertSessionHas('status', 'Saved 1 decision.');
         $this->actingAs($it)->post(route('access-reviews.action', [$review, $priyaEntry]), $seen)->assertStatus(409);
         $this->assertNull($priyaEntry->fresh()->actioned_at);
-        $this->post(route('access-reviews.action', [$review, $priyaEntry]), $shown($priyaEntry))->assertSessionHas('status', 'Change for PRIYA@fortvale.test marked as done.');
+        $this->get(route('access-reviews.show', $review))->assertSee('name="access_after"', false);
+        $this->post(route('access-reviews.action', [$review, $priyaEntry]), [...$shown($priyaEntry), 'entry' => $priyaEntry->id])
+            ->assertSessionHasErrors(['access_after' => 'Say what access PRIYA@fortvale.test has now, so the next review starts from it.'], errorBag: 'action');
+        // What IT typed comes back on Priya's row.
+        $this->withSession(['_old_input' => ['entry' => (string) $priyaEntry->id, 'access_after' => 'Reports']])->get(route('access-reviews.show', $review))
+            ->assertSeeInOrder(['PRIYA@fortvale.test', 'name="access_after"', 'value="Reports"', 'svc-export'], false);
+        $this->assertNull($priyaEntry->fresh()->actioned_at);
+        $this->post(route('access-reviews.action', [$review, $priyaEntry]), [...$shown($priyaEntry), 'access_after' => ' Reports only '])->assertSessionHas('status', 'Change for PRIYA@fortvale.test marked as done.');
+        $this->get(route('access-reviews.show', $review))->assertSeeInOrder(['PRIYA@fortvale.test', 'Admin', 'now Reports only']);
         $this->post(route('access-reviews.action', [$review, $serviceEntry]), $shown($serviceEntry))->assertStatus(409);
 
         // A removal already made can't be undone by a later decision.
@@ -70,7 +78,8 @@ class AccessReviewTest extends TestCase
         $this->post(route('access-reviews.complete', $review))->assertForbidden();
 
         $next = AccessReview::where('status', 'open')->sole();
-        $this->assertSame(['PRIYA@fortvale.test', 'svc-export'], $next->entries->pluck('account')->all());
+        // The next review starts from the access Priya has after the change, not the Admin she had before it.
+        $this->assertSame([['PRIYA@fortvale.test', 'Reports only'], ['svc-export', 'API']], $next->entries->map(fn (AccessReviewEntry $entry): array => [$entry->account, $entry->access])->all());
         $this->assertSame([null, null], $next->entries->pluck('decision')->all());
         $this->actingAs($it)->get(route('access-reviews.index', ['tab' => 'done']))->assertSeeInOrder(['Accounts removed this year', '1', 'Payroll', '10 Dec 2026', '1 removed']);
     }

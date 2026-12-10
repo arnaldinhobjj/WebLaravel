@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * One account in an access review, with the reviewer's decision and,
  * for a removal or change, when IT made it.
  */
-#[Fillable(['access_review_id', 'account', 'user_id', 'access', 'decision', 'note', 'decided_at', 'actioned_at', 'actioned_by_id'])]
+#[Fillable(['access_review_id', 'account', 'user_id', 'access', 'access_after', 'decision', 'note', 'decided_at', 'actioned_at', 'actioned_by_id'])]
 class AccessReviewEntry extends Model
 {
     public const DECISIONS = ['keep' => 'Keep', 'remove' => 'Remove', 'change' => 'Change'];

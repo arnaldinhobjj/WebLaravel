@@ -136,17 +136,23 @@ class AccessReviewController extends Controller
     /**
      * IT marks a removal or change as made. The form carries the decision
      * IT was shown and when it was made, so instructions the reviewer has
-     * changed since can't be marked done by mistake.
+     * changed since can't be marked done by mistake. For a change, IT say
+     * what access the account has now, which the next review starts from.
      */
     public function action(Request $request, AccessReview $accessReview, AccessReviewEntry $entry): RedirectResponse
     {
         abort_unless($entry->access_review_id === $accessReview->id, 404);
-        $entry = DB::connection(config('fortvale.connections.people'))->transaction(function () use ($request, $accessReview, $entry): AccessReviewEntry {
+        $data = $request->validateWithBag('action', ['access_after' => ['nullable', 'string', 'max:100']]);
+        $after = filled($data['access_after'] ?? null) ? trim($data['access_after']) : null;
+        $entry = DB::connection(config('fortvale.connections.people'))->transaction(function () use ($request, $accessReview, $entry, $after): AccessReviewEntry {
             $current = AccessReviewEntry::whereKey($entry->id)->lockForUpdate()->firstOrFail();
             $asShown = $current->decision === $request->input('decision') && $current->decided_at?->format('Y-m-d H:i:s') === $request->input('decided_at');
+            if ($asShown && $current->decision === 'change' && $current->actioned_at === null && $after === null) {
+                throw ValidationException::withMessages(['access_after' => "Say what access {$current->account} has now, so the next review starts from it."])->errorBag('action');
+            }
             $changed = $asShown ? AccessReviewEntry::whereKey($current->id)->whereIn('decision', ['remove', 'change'])->whereNull('actioned_at')
                 ->whereIn('access_review_id', AccessReview::whereKey($accessReview->id)->where('status', 'open')->select('id'))
-                ->update(['actioned_at' => now(), 'actioned_by_id' => CurrentUser::get()->id, 'updated_at' => now()]) : 0;
+                ->update(['actioned_at' => now(), 'actioned_by_id' => CurrentUser::get()->id, 'access_after' => $current->decision === 'change' ? $after : null, 'updated_at' => now()]) : 0;
             abort_unless($changed === 1, 409, 'That has already been done, or the decision changed; reload the page.');
 
             return $current;
@@ -158,7 +164,7 @@ class AccessReviewController extends Controller
     /**
      * Closes the review once every account is decided and every removal
      * and change is made, and schedules the next one when it repeats,
-     * carrying over the accounts that stay.
+     * carrying over the accounts that stay with the access they have now.
      */
     public function complete(Request $request, AccessReview $accessReview): RedirectResponse
     {
@@ -183,7 +189,7 @@ class AccessReviewController extends Controller
                 'system' => $accessReview->system, 'reviewer_id' => $accessReview->reviewer_id, 'repeat_every_months' => $accessReview->repeat_every_months,
                 'due_on' => today()->addMonthsNoOverflow($accessReview->repeat_every_months), 'status' => 'open', 'created_by_id' => $accessReview->created_by_id,
             ]);
-            $this->addEntries($next, $accessReview->entries->where('decision', '!=', 'remove')->map(fn (AccessReviewEntry $entry): array => [$entry->account, $entry->access])->values());
+            $this->addEntries($next, $accessReview->entries->where('decision', '!=', 'remove')->map(fn (AccessReviewEntry $entry): array => [$entry->account, $entry->access_after ?? $entry->access])->values());
 
             return $next;
         });

@@ -54,7 +54,10 @@
                                 <span class="muted">No match</span>
                             @endif
                         </td>
-                        <td>{{ $entry->access ?? '—' }}</td>
+                        <td>
+                            {{ $entry->access ?? '—' }}
+                            @if ($entry->access_after) <div class="muted small">now {{ $entry->access_after }}</div> @endif
+                        </td>
                         <td class="nowrap">
                             @if ($locked)
                                 {{ \App\Models\AccessReviewEntry::DECISIONS[$entry->decision] ?? '—' }}
@@ -79,6 +82,12 @@
                                         @csrf
                                         <input type="hidden" name="decision" value="{{ $entry->decision }}">
                                         <input type="hidden" name="decided_at" value="{{ $entry->decided_at?->format('Y-m-d H:i:s') }}">
+                                        <input type="hidden" name="entry" value="{{ $entry->id }}">
+                                        @if ($entry->decision === 'change')
+                                            @php($thisRow = (int) old('entry') === $entry->id)
+                                            <input type="text" name="access_after" maxlength="100" required value="{{ $thisRow ? old('access_after') : '' }}" aria-label="Access {{ $entry->account }} has now" placeholder="Access it has now" @if ($thisRow && $errors->action->has('access_after')) aria-invalid="true" @endif>
+                                            @if ($thisRow) @error('access_after', 'action') <p class="field-error">{{ $message }}</p> @enderror @endif
+                                        @endif
                                         <button type="submit" class="btn btn-sm">{{ $entry->decision === 'remove' ? 'Removed' : 'Changed' }}</button>
                                     </form>
                                 @endif
