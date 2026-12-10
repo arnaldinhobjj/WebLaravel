@@ -491,6 +491,7 @@ class DatabaseSeeder extends Seeder
         $mine->addWidget(DashboardWidgetType::Table, WidgetScope::Everyone, null, [
             'source' => 'stock', 'columns' => ['name', 'on_hand', 'min_level'], 'filters' => ['level' => 'low'], 'limit' => 5,
         ])->update(['title' => 'Low stock']);
+        $mine->addWidget(DashboardWidgetType::ExpiringSoon);
 
         $alex->forceFill(['default_dashboard_id' => $mine->id])->save();
     }
@@ -736,7 +737,7 @@ class DatabaseSeeder extends Seeder
             ['Nordic Fixings', 'public_liability', 'PL-448812', 210], ['Nordic Fixings', 'iso_9001', 'Q-20931', 18],
             ['SafeGuard Supplies', 'public_liability', 'PL-100277', 300], ['SafeGuard Supplies', 'iso_45001', 'OHS-5512', 400],
             ['Brightline IT', 'iso_27001', 'IS-77810', -9], ['Brightline IT', 'public_liability', 'PL-330019', 25],
-            ['CleanCo Facilities', 'employers_liability', 'EL-90021', 150],
+            ['CleanCo Facilities', 'employers_liability', 'EL-90021', 150], ['CleanCo Facilities', 'public_liability', 'PL-71203', 120],
         ];
         foreach ($certificates as [$supplier, $type, $reference, $days]) {
             SupplierCertificate::create(['supplier_id' => Supplier::where('name', $supplier)->value('id'), 'type' => $type, 'reference' => $reference, 'expires_on' => today()->addDays($days)]);
@@ -3171,17 +3172,18 @@ class DatabaseSeeder extends Seeder
 
     private function seedContractorVisits($people): void
     {
-        // CleanCo are on site now; Jo's electricians were here yesterday.
+        // CleanCo are on site now, insured on record; Jo's electricians were here
+        // yesterday and showed their insurance at reception.
         $reception = Tag::where('name', 'Reception')->first();
         $reception?->update(['permissions' => array_values(array_unique([...$reception->permissions ?? [], 'contractors.view', 'contractors.create']))]);
         $alex = $people['Alex Morgan']->id;
         ContractorVisit::create([
             'company' => 'Sparks Electrical', 'contact_name' => 'Jo Price', 'headcount' => 2, 'work' => 'Replacing emergency lights on the stairs', 'building_id' => Building::where('name', 'Building C')->value('id'),
-            'host_id' => $people['Derek Lamar']->id, 'rams_checked' => true, 'inducted' => true, 'signed_in_at' => now()->subDay()->setTime(8, 5), 'expected_out_at' => now()->subDay()->setTime(16, 0), 'signed_out_at' => now()->subDay()->setTime(15, 40), 'signed_in_by_id' => $alex,
+            'host_id' => $people['Derek Lamar']->id, 'rams_checked' => true, 'inducted' => true, 'insurance_seen' => true, 'signed_in_at' => now()->subDay()->setTime(8, 5), 'expected_out_at' => now()->subDay()->setTime(16, 0), 'signed_out_at' => now()->subDay()->setTime(15, 40), 'signed_in_by_id' => $alex,
         ]);
         ContractorVisit::create([
             'company' => 'CleanCo Facilities', 'supplier_id' => Supplier::where('name', 'CleanCo Facilities')->value('id'), 'contact_name' => 'Ellie Shaw', 'headcount' => 3, 'work' => 'Deep clean of the canteen kitchen',
-            'location' => 'Canteen', 'host_id' => $people['Priya Natarajan']->id, 'rams_checked' => true, 'inducted' => true, 'signed_in_at' => now()->subHours(2), 'expected_out_at' => now()->addHours(4), 'signed_in_by_id' => $alex,
+            'location' => 'Canteen', 'host_id' => $people['Priya Natarajan']->id, 'rams_checked' => true, 'inducted' => true, 'insured_until' => today()->addDays(120), 'signed_in_at' => now()->subHours(2), 'expected_out_at' => now()->addHours(4), 'signed_in_by_id' => $alex,
         ]);
     }
 
