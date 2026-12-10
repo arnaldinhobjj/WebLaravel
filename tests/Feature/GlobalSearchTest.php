@@ -9,12 +9,14 @@ use App\Models\BuildingCertificate;
 use App\Models\Defibrillator;
 use App\Models\Desk;
 use App\Models\DockBooking;
+use App\Models\DrivingLicenceCheck;
 use App\Models\EmergencyLight;
 use App\Models\EvacuationPlan;
 use App\Models\FireDoor;
 use App\Models\FireRiskAssessment;
 use App\Models\Forklift;
 use App\Models\Fridge;
+use App\Models\HealthSurveillanceEnrolment;
 use App\Models\Ladder;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
@@ -27,6 +29,7 @@ use App\Models\ParkingPermit;
 use App\Models\PatAppliance;
 use App\Models\PestSighting;
 use App\Models\PolicyDocument;
+use App\Models\Probation;
 use App\Models\RackingRun;
 use App\Models\SafetyRole;
 use App\Models\SafetyStation;
@@ -37,6 +40,7 @@ use App\Models\Suggestion;
 use App\Models\SupplyRequest;
 use App\Models\Tag;
 use App\Models\ToolboxTalk;
+use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WaterOutlet;
@@ -264,5 +268,28 @@ class GlobalSearchTest extends TestCase
 
         $racking = User::factory()->withPermissions('racking.view')->create();
         $this->assertSame(['Racking'], array_column($this->actingAs($racking)->getJson(route('find', ['q' => 'kiln']))->json('groups'), 'label'));
+    }
+
+    public function test_search_finds_the_new_people_registers_for_the_people_who_run_them(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $starter = User::factory()->create(['name' => 'Kiln Starter']);
+        DrivingLicenceCheck::create(['user_id' => $starter->id, 'checked_on' => '2026-12-01', 'valid' => true, 'categories' => 'B', 'points' => 0]);
+        $probation = Probation::create(['user_id' => $starter->id, 'starts_on' => '2026-11-01', 'midpoint_on' => '2027-02-01', 'ends_on' => '2027-05-01']);
+        HealthSurveillanceEnrolment::create(['user_id' => $starter->id, 'kind' => 'hearing']);
+        TrainingRequest::create(['user_id' => $starter->id, 'title' => 'Forklift novice', 'reason' => 'Goods-in', 'status' => 'pending']);
+
+        $hr = User::factory()->withPermissions('right_to_work.view', 'driving_licences.view', 'probation.view', 'probation.view_all', 'health_surveillance.view', 'training_requests.view', 'training_requests.manage')->create();
+        $groups = $this->actingAs($hr)->getJson(route('find', ['q' => 'kiln']))->assertOk()->json('groups');
+        $this->assertSame(['Right to work', 'Driver checks', 'Probation', 'Health surveillance', 'Training requests'], array_column($groups, 'label'));
+        $this->assertSame(
+            ['No check on file', 'Last checked 1 Dec 2026', 'Ends 1 May 2027', 'Hearing (audiometry)', 'Waiting for a decision'],
+            array_map(fn (array $group): string => $group['items'][0]['detail'], $groups),
+        );
+        $this->assertSame(route('probation.show', $probation), $groups[2]['items'][0]['url']);
+
+        $manager = User::factory()->withPermissions('probation.view', 'training_requests.view')->create();
+        $this->assertSame([], $this->actingAs($manager)->getJson(route('find', ['q' => 'kiln']))->json('groups'));
     }
 }

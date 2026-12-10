@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\RightToWorkController;
 use App\Models\AfterHoursRequest;
 use App\Models\AsbestosItem;
 use App\Models\BuildingCertificate;
@@ -13,6 +14,8 @@ use App\Models\FireDoor;
 use App\Models\FireRiskAssessment;
 use App\Models\Forklift;
 use App\Models\Fridge;
+use App\Models\HealthSurveillanceCheck;
+use App\Models\HealthSurveillanceEnrolment;
 use App\Models\Ladder;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
@@ -23,6 +26,7 @@ use App\Models\ParkingPermit;
 use App\Models\PatAppliance;
 use App\Models\PestSighting;
 use App\Models\PolicyDocument;
+use App\Models\Probation;
 use App\Models\RackingRun;
 use App\Models\SafetyRoleHolder;
 use App\Models\SafetyStation;
@@ -32,6 +36,8 @@ use App\Models\Substance;
 use App\Models\Suggestion;
 use App\Models\SupplyRequest;
 use App\Models\ToolboxTalk;
+use App\Models\TrainingCourse;
+use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WaterOutlet;
@@ -438,6 +444,70 @@ class GlobalSearch
                     'title' => "{$holder->user->name} · {$holder->role->name}",
                     'detail' => $holder->building->name,
                     'url' => route('safety-roles.index'),
+                ])];
+        }
+
+        if ($me->hasPermission('right_to_work.view')) {
+            // HR: anyone by name, with where their right-to-work check stands.
+            $groups[] = ['Right to work', route('right-to-work.index', ['tab' => 'all', 'q' => $term]), User::query()
+                ->whereRaw('lower(name) like ?', [$like])->with('lastRightToWorkCheck')->orderBy('name')->limit($perGroup)->get()
+                ->map(fn (User $person): array => [
+                    'title' => $person->name,
+                    'detail' => match (RightToWorkController::statusOf($person)) {
+                        'missing' => 'No check on file',
+                        'expired' => 'Permission ran out',
+                        'due' => 'Follow-up due',
+                        default => 'Checked '.$person->lastRightToWorkCheck->checked_on->format('j M Y'),
+                    },
+                    'url' => route('right-to-work.show', $person),
+                ])];
+        }
+
+        if ($me->hasPermission('driving_licences.view')) {
+            // People with a licence check on file.
+            $groups[] = ['Driver checks', route('driving-licences.index'), User::query()
+                ->whereRaw('lower(name) like ?', [$like])->whereHas('lastDrivingLicenceCheck')->with('lastDrivingLicenceCheck')->orderBy('name')->limit($perGroup)->get()
+                ->map(fn (User $person): array => [
+                    'title' => $person->name,
+                    'detail' => 'Last checked '.$person->lastDrivingLicenceCheck->checked_on->format('j M Y').($person->lastDrivingLicenceCheck->valid ? '' : ' · must not drive'),
+                    'url' => route('driving-licences.show', $person),
+                ])];
+        }
+
+        if ($me->hasPermission('probation.view_all')) {
+            // HR: probations by the new starter's name.
+            $groups[] = ['Probation', route('probation.index'), Probation::query()
+                ->whereIn('user_id', User::query()->whereRaw('lower(name) like ?', [$like])->limit(50)->pluck('id'))
+                ->with(['user', 'reviews'])->orderByDesc('starts_on')->limit($perGroup)->get()
+                ->map(fn (Probation $probation): array => [
+                    'title' => $probation->user->name,
+                    'detail' => $probation->outcome === null ? 'Ends '.$probation->ends_on->format('j M Y') : Probation::OUTCOMES[$probation->outcome].' '.$probation->closed_on->format('j M Y'),
+                    'url' => route('probation.show', $probation),
+                ])];
+        }
+
+        if ($me->hasPermission('health_surveillance.view')) {
+            // HR: people enrolled for health surveillance.
+            $groups[] = ['Health surveillance', route('health-surveillance.index', ['tab' => 'all']), User::query()
+                ->whereRaw('lower(name) like ?', [$like])->whereIn('id', HealthSurveillanceEnrolment::query()->select('user_id'))->orderBy('name')->limit($perGroup)->get(['id', 'name'])
+                ->map(fn (User $person): array => [
+                    'title' => $person->name,
+                    'detail' => HealthSurveillanceEnrolment::whereBelongsTo($person)->pluck('kind')->map(fn (string $kind): string => HealthSurveillanceCheck::kindLabel($kind))->implode(', '),
+                    'url' => route('health-surveillance.show', $person),
+                ])];
+        }
+
+        if ($me->hasPermission('training_requests.manage')) {
+            // Training administrators: requests by course, title or who asked.
+            $groups[] = ['Training requests', route('training-requests.index', ['tab' => 'all']), TrainingRequest::query()
+                ->where(fn (Builder $query) => $lower($query, 'title')
+                    ->orWhereIn('training_course_id', TrainingCourse::query()->whereRaw('lower(name) like ?', [$like])->limit(50)->pluck('id'))
+                    ->orWhereIn('user_id', User::query()->whereRaw('lower(name) like ?', [$like])->limit(50)->pluck('id')))
+                ->with(['user', 'course'])->latest('id')->limit($perGroup)->get()
+                ->map(fn (TrainingRequest $request): array => [
+                    'title' => "{$request->user->name} · {$request->name()}",
+                    'detail' => TrainingRequest::STATUSES[$request->status] ?? $request->status,
+                    'url' => route('training-requests.show', $request),
                 ])];
         }
 
