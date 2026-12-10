@@ -25,6 +25,7 @@ use App\Models\CorrectiveAction;
 use App\Models\CourierBooking;
 use App\Models\CustomerReturn;
 use App\Models\Dashboard;
+use App\Models\DataBreach;
 use App\Models\DataRequest;
 use App\Models\Defibrillator;
 use App\Models\DeliveryDiscrepancy;
@@ -351,11 +352,12 @@ class DatabaseSeeder extends Seeder
         $this->seedGifts($people);
         $this->seedInterests($people);
         $this->seedDataRequests($people);
+        $this->seedDataBreaches($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
 
-        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit']]);
+        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
 
         $parser = app(WorkflowParser::class);
@@ -3461,5 +3463,28 @@ class DatabaseSeeder extends Seeder
                 'logged_by_id' => $officer, 'created_at' => today()->subDays($receivedDaysAgo)->setTime(11, 0), 'updated_at' => today()->subDays($receivedDaysAgo)->setTime(11, 0),
             ]);
         }
+    }
+
+    private function seedDataBreaches($people): void
+    {
+        $handler = $people['Derek Lamar']->id;
+        DataBreach::forceCreate([
+            'title' => 'Visitor sign-in tablet left unlocked in reception', 'discovered_at' => now()->subHours(20), 'description' => 'The tablet was found unlocked overnight, showing the last week of visitor names and companies.',
+            'data_affected' => 'Visitor names, companies and car registrations', 'people_affected' => 85, 'risk' => null, 'status' => 'open', 'reported_by_id' => $people['Tom Achebe']->id,
+            'created_at' => now()->subHours(19), 'updated_at' => now()->subHours(19),
+        ]);
+        DataBreach::forceCreate([
+            'title' => 'Payslips sent to the wrong team', 'discovered_at' => today()->subDays(45)->setTime(14, 10), 'description' => 'A batch of payslips was emailed to the warehouse team list instead of individually.',
+            'data_affected' => 'Names, salaries and National Insurance numbers', 'people_affected' => 12, 'risk' => 'high', 'contained_at' => today()->subDays(45)->setTime(15, 0),
+            'reported_at' => today()->subDays(44)->setTime(11, 20), 'regulator_reference' => 'IC-318204', 'people_told_on' => today()->subDays(44), 'status' => 'closed', 'closed_on' => today()->subDays(20),
+            'lessons' => 'Payslips now go through the HR portal only; the team list was removed from the payroll mailbox.', 'reported_by_id' => $people['Helena Brandt']->id, 'handled_by_id' => $handler,
+            'created_at' => today()->subDays(45)->setTime(14, 30), 'updated_at' => today()->subDays(20)->setTime(10, 0),
+        ]);
+        DataBreach::forceCreate([
+            'title' => 'Delivery note with a customer’s phone number left on a pallet', 'discovered_at' => today()->subDays(9)->setTime(10, 0), 'description' => 'Found by a driver at another site; no other details on it.',
+            'data_affected' => 'One name and phone number', 'people_affected' => 1, 'risk' => 'unlikely', 'risk_reason' => 'A single name and number, recovered the same day by our own driver.',
+            'contained_at' => today()->subDays(9)->setTime(10, 30), 'status' => 'open', 'reported_by_id' => $people['Sam Okafor']->id, 'handled_by_id' => $handler,
+            'created_at' => today()->subDays(9)->setTime(10, 15), 'updated_at' => today()->subDays(9)->setTime(11, 0),
+        ]);
     }
 }

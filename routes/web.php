@@ -33,6 +33,7 @@ use App\Http\Controllers\CustomerReturnController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
+use App\Http\Controllers\DataBreachController;
 use App\Http\Controllers\DataRequestController;
 use App\Http\Controllers\DefaultDashboardController;
 use App\Http\Controllers\DefibrillatorController;
@@ -943,6 +944,22 @@ Route::middleware('auth')->group(function () {
                 Route::post('/identity', 'identity')->name('identity');
                 Route::post('/extend', 'extend')->name('extend');
                 Route::post('/assign', 'assign')->name('assign');
+                Route::post('/close', 'close')->name('close');
+            });
+        });
+    });
+
+    // Data breaches: anyone reports one; those who manage them assess, report and close.
+    Route::prefix('data-breaches')->name('data-breaches.')->middleware('can:breaches.view')->controller(DataBreachController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:breaches.create')->name('store');
+        Route::prefix('{dataBreach}')->whereNumber('dataBreach')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:breaches.manage')->group(function () {
+                Route::post('/assess', 'assess')->name('assess');
+                Route::post('/contain', 'contain')->name('contain');
+                Route::post('/report', 'report')->name('report');
+                Route::post('/tell', 'tell')->name('tell');
                 Route::post('/close', 'close')->name('close');
             });
         });

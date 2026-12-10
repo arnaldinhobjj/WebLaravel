@@ -69,6 +69,7 @@ class PagePermissions
         'gifts' => ['label' => 'Gifts and hospitality', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'See everyone’s declarations and approve or decline them']],
         'interests' => ['label' => 'Declarations of interest', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'See everyone’s declarations, review them and see who hasn’t confirmed']],
         'data_requests' => ['label' => 'Data requests', 'abilities' => ['view', 'create', 'edit']],
+        'breaches' => ['label' => 'Data breaches', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'See every breach, assess it, report it and close it']],
         'docks' => ['label' => 'Loading docks', 'abilities' => ['view', 'create', 'edit']],
         'supplies' => ['label' => 'Supplies', 'abilities' => ['view', 'create', 'edit']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],
