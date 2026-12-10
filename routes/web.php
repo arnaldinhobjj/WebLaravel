@@ -63,6 +63,7 @@ use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InductionController;
 use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\KnowledgeBaseController;
 use App\Http\Controllers\LadderController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LeaverController;
@@ -960,6 +961,20 @@ Route::middleware('auth')->group(function () {
             Route::post('/actions', 'storeAction')->name('actions.store');
             Route::post('/actions/{action}/toggle', 'toggleAction')->whereNumber('action')->name('actions.toggle');
             Route::delete('/actions/{action}', 'destroyAction')->whereNumber('action')->name('actions.destroy');
+        });
+    });
+
+    // Knowledge base: how-to articles to search before raising a ticket.
+    Route::prefix('knowledge-base')->name('kb.')->middleware('can:knowledge_base.view')->controller(KnowledgeBaseController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:knowledge_base.create')->name('create');
+        Route::post('/', 'store')->middleware('can:knowledge_base.create')->name('store');
+        Route::prefix('/{article}')->whereNumber('article')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->name('edit');
+            Route::put('/', 'update')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:knowledge_base.delete')->name('destroy');
+            Route::post('/vote', 'vote')->name('vote');
         });
     });
 

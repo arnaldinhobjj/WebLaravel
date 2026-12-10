@@ -51,6 +51,7 @@ use App\Models\Incident;
 use App\Models\Inspection;
 use App\Models\InspectionTemplate;
 use App\Models\Invoice;
+use App\Models\KbArticle;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
@@ -301,6 +302,7 @@ class DatabaseSeeder extends Seeder
         $this->seedShiftSwaps($people);
         $this->seedSicknessHistory($people);
         $this->seedEvents($people);
+        $this->seedKnowledgeBase($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2987,5 +2989,30 @@ class DatabaseSeeder extends Seeder
             'ends_at' => today()->addDays(45)->setTime(14, 0), 'organiser_id' => $people['Derek Lamar']->id,
         ]);
         $openDay->signups()->create(['user_id' => $people['Tom Achebe']->id, 'status' => 'going']);
+    }
+
+    private function seedKnowledgeBase($people): void
+    {
+        $articles = [
+            ['IT', 'Reset your password', 'Locked out or forgotten it? Do this before raising a ticket.', "Go to the sign-in page and choose Forgotten password.\n\nEnter your work email. A link arrives within a few minutes; check your junk folder if not.\n\nThe link works for an hour. Pick a password of at least 12 characters you don't use anywhere else.", 41],
+            ['IT', 'Connect to the guest Wi-Fi', null, "Join the network called FortVale-Guest.\n\nThe password is on the board in reception and changes every Monday.", 17],
+            ['IT', 'Printer says paper jam but there is none', 'Usually a scrap of paper behind the back panel.', "Turn the printer off and open the back panel.\n\nPull out any scraps gently, close the panel and turn it back on.\n\nIf it still says jammed, raise a ticket with the printer's name (on the sticker at the front).", 9],
+            ['Facilities', 'Book a meeting room', null, "Use Rooms in the sidebar. Pick the room and time; recurring bookings are under More options.\n\nCancel bookings you no longer need so others can use the room.", 5],
+        ];
+        foreach ($articles as [$category, $title, $summary, $body, $views]) {
+            $article = KbArticle::create([
+                'title' => $title, 'category' => $category, 'summary' => $summary, 'body' => $body, 'is_published' => true,
+                'author_id' => $people['Derek Lamar']->id, 'updated_by_id' => $people['Derek Lamar']->id, 'published_at' => now()->subDays($views),
+            ]);
+            $article->forceFill(['view_count' => $views])->save();
+        }
+        KbArticle::create([
+            'title' => 'Set up email on your phone', 'category' => 'IT', 'body' => 'Draft: steps for iPhone and Android to follow.', 'is_published' => false,
+            'author_id' => $people['Derek Lamar']->id, 'updated_by_id' => $people['Derek Lamar']->id,
+        ]);
+        KbArticle::where('title', 'Reset your password')->first()?->votes()->createMany([
+            ['user_id' => $people['Tom Achebe']->id, 'helpful' => true],
+            ['user_id' => $people['Priya Natarajan']->id, 'helpful' => true],
+        ]);
     }
 }
