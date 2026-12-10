@@ -47,4 +47,20 @@ class GrittingTest extends TestCase
         $this->actingAs($anyone)->get(route('gritting.index'))->assertOk()->assertDontSee('Log a round');
         $this->post(route('gritting.runs.store'), ['areas' => [$path->id], 'salt_kg' => 10])->assertForbidden();
     }
+
+    public function test_the_areas_ticked_are_kept_when_a_round_fails_to_save(): void
+    {
+        $this->actingAs(User::factory()->withPermissions('gritting.view', 'gritting.log')->create());
+        $path = GrittingArea::create(['name' => 'Main gate path', 'active' => true, 'position' => 1]);
+        $carPark = GrittingArea::create(['name' => 'Staff car park', 'active' => true, 'position' => 2]);
+        $this->get(route('gritting.index'))->assertSee('value="'.$path->id.'" checked', false);
+
+        $this->from(route('gritting.index'))->followingRedirects()->post(route('gritting.runs.store'), ['salt_kg' => 50])
+            ->assertSee('Tick the areas you gritted.')
+            ->assertDontSee('value="'.$path->id.'" checked', false)->assertDontSee('value="'.$carPark->id.'" checked', false);
+
+        $this->from(route('gritting.index'))->followingRedirects()->post(route('gritting.runs.store'), ['areas' => [$carPark->id], 'salt_kg' => 50, 'done_at' => now()->addHour()->format('Y-m-d\TH:i')])
+            ->assertSee('The round can’t be in the future.')
+            ->assertDontSee('value="'.$path->id.'" checked', false)->assertSee('value="'.$carPark->id.'" checked', false);
+    }
 }
