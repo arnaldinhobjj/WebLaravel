@@ -118,6 +118,7 @@ use App\Http\Controllers\PettyCashController;
 use App\Http\Controllers\PolicyController;
 use App\Http\Controllers\PoolVehicleController;
 use App\Http\Controllers\PpeController;
+use App\Http\Controllers\PressureSystemController;
 use App\Http\Controllers\ProbationController;
 use App\Http\Controllers\PulseController;
 use App\Http\Controllers\PurchaseOrderController;
@@ -1142,6 +1143,21 @@ Route::middleware('auth')->group(function () {
                 Route::put('/', 'update')->name('update');
                 Route::post('/retire', 'retire')->name('retire');
                 Route::post('/checks', 'storeCheck')->name('checks.store');
+            });
+        });
+    });
+
+    // Pressure systems: written schemes and examinations.
+    Route::prefix('pressure')->name('pressure.')->middleware('can:pressure.view')->controller(PressureSystemController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:pressure.edit')->name('store');
+        Route::prefix('{pressureSystem}')->whereNumber('pressureSystem')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:pressure.edit')->group(function () {
+                Route::put('/', 'update')->name('update');
+                Route::post('/retire', 'retire')->name('retire');
+                Route::post('/examinations', 'storeExamination')->name('examinations.store');
+                Route::post('/examinations/{examination}/repaired', 'repaired')->whereNumber('examination')->scopeBindings()->name('repaired');
             });
         });
     });

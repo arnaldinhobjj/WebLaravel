@@ -115,6 +115,7 @@ use App\Models\PestVisit;
 use App\Models\PettyCashTin;
 use App\Models\PolicyDocument;
 use App\Models\PpeIssue;
+use App\Models\PressureSystem;
 use App\Models\Probation;
 use App\Models\PulseAnswer;
 use App\Models\PulseSubmission;
@@ -384,6 +385,7 @@ class DatabaseSeeder extends Seeder
         $this->seedBackups($people);
         $this->seedOutages($people);
         $this->seedFgas($people);
+        $this->seedPressureSystems($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -3792,6 +3794,31 @@ class DatabaseSeeder extends Seeder
             $unit = FgasUnit::create(['reference' => $reference, 'name' => $name, 'building_id' => $building, 'location' => $where, 'refrigerant' => $refrigerant, 'gwp' => FgasUnit::REFRIGERANTS[$refrigerant], 'charge_kg' => $kg, 'has_leak_detection' => $detection]);
             foreach ($checks as [$daysAgo, $leak, $repaired, $refilled, $notes]) {
                 $unit->checks()->create(['checked_on' => today()->subDays($daysAgo), 'engineer' => $engineer, 'leak_found' => $leak, 'repaired' => $repaired, 'refilled_kg' => $refilled, 'notes' => $notes, 'user_id' => $people['Tom Achebe']->id]);
+            }
+        }
+    }
+
+    private function seedPressureSystems($people): void
+    {
+        $workshop = Building::where('name', 'Workshop')->value('id');
+        $examiner = 'Sentinel Engineering Inspection';
+        // [ref, name, kind, building, where, bar, scheme ref, months, [[days ago, result, repairs by (days from exam), repaired (days ago), findings]]]
+        $systems = [
+            ['PS 1', 'Workshop compressor and receiver', 'compressor', $workshop, 'Compressor room', 10.0, 'WSE-PS1-03', 26, [[700, 'safe', null, null, null], [20, 'repairs', 60, null, 'Receiver drain valve seized; replace within 60 days. Safe to use meanwhile.']]],
+            ['PS 2', 'Lab autoclave', 'autoclave', Building::where('name', 'Radiation lab')->value('id'), 'Prep room', 2.2, 'WSE-PS2-01', 14, [[410, 'safe', null, null, null]]],
+            ['PS 3', 'Power house steam boiler', 'boiler', Building::where('name', 'Power house')->value('id'), 'Boiler house', 12.0, 'WSE-PS3-02', 14, [[300, 'safe', null, null, null], [12, 'unsafe', null, null, 'Safety valve lifts well above its set pressure. Isolated and tagged out until the valve is replaced and re-tested.']]],
+            ['PS 4', 'Tyre bay compressor', 'compressor', Building::where('name', 'Gatehouse')->value('id'), 'Tyre bay', 8.0, null, 26, []],
+        ];
+        foreach ($systems as [$reference, $name, $kind, $building, $where, $bar, $scheme, $months, $exams]) {
+            $system = PressureSystem::create([
+                'reference' => $reference, 'name' => $name, 'kind' => $kind, 'building_id' => $building, 'location' => $where, 'safe_limit_bar' => $bar,
+                'scheme_ref' => $scheme, 'scheme_by' => $scheme ? $examiner : null, 'scheme_on' => $scheme ? today()->subYears(3) : null, 'exam_months' => $months,
+            ]);
+            foreach ($exams as [$daysAgo, $result, $repairsIn, $repairedAgo, $findings]) {
+                $system->examinations()->create([
+                    'examined_on' => today()->subDays($daysAgo), 'examiner' => $examiner, 'result' => $result, 'findings' => $findings, 'user_id' => $people['Tom Achebe']->id,
+                    'repairs_by' => $repairsIn ? today()->subDays($daysAgo)->addDays($repairsIn) : null, 'repairs_done_on' => $repairedAgo ? today()->subDays($repairedAgo) : null,
+                ]);
             }
         }
     }
