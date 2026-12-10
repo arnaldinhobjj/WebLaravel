@@ -101,6 +101,28 @@
                     @error('calibration_every_months') <p class="field-error">{{ $message }}</p> @enderror
                 </label>
             </div>
+            <div class="field-row">
+                <label class="field">
+                    <span>Useful life <small>(years, if not the category’s)</small></span>
+                    <input type="number" name="useful_life_years" min="1" max="50" value="{{ old('useful_life_years', $equipment->useful_life_years) }}" placeholder="e.g. 4" @error('useful_life_years') aria-invalid="true" @enderror>
+                    @error('useful_life_years') <p class="field-error">{{ $message }}</p> @enderror
+                </label>
+                <label class="field">
+                    <span>Residual value <small>(worth at the end, optional)</small></span>
+                    <input type="text" inputmode="decimal" name="residual" maxlength="20" placeholder="0.00" value="{{ old('residual', $equipment->residual_cents === null ? '' : number_format($equipment->residual_cents / 100, 2, '.', '')) }}" @error('residual') aria-invalid="true" @enderror>
+                    @error('residual') <p class="field-error">{{ $message }}</p> @enderror
+                </label>
+                <label class="field">
+                    <span>Disposed of on <small>(sold or scrapped, retired only)</small></span>
+                    <input type="date" name="disposed_on" value="{{ old('disposed_on', $equipment->disposed_on?->toDateString()) }}" @error('disposed_on') aria-invalid="true" @enderror>
+                    @error('disposed_on') <p class="field-error">{{ $message }}</p> @enderror
+                </label>
+                <label class="field">
+                    <span>Sold for <small>(optional)</small></span>
+                    <input type="text" inputmode="decimal" name="disposal_proceeds" maxlength="20" placeholder="0.00" value="{{ old('disposal_proceeds', $equipment->disposal_cents === null ? '' : number_format($equipment->disposal_cents / 100, 2, '.', '')) }}" @error('disposal_proceeds') aria-invalid="true" @enderror>
+                    @error('disposal_proceeds') <p class="field-error">{{ $message }}</p> @enderror
+                </label>
+            </div>
             <label class="field">
                 <span>Supplier <small>(optional)</small></span>
                 <select name="supplier_id">

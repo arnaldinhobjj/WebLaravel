@@ -923,6 +923,10 @@ class DatabaseSeeder extends Seeder
             }
         }
 
+        // The forklift keeps some value at the end of its life, and the scrubber was sold for scrap.
+        Equipment::where('asset_tag', 'FV-0012')->update(['residual_cents' => 400_000]);
+        Equipment::where('asset_tag', 'FV-0009')->update(['disposed_on' => today()->subDays(40), 'disposal_cents' => 35_000]);
+
         // The drill went out to Helena last month and came back; Tom has had it since Monday and is a day late.
         $drill = Equipment::where('asset_tag', 'FV-0107')->firstOrFail();
         $drill->loans()->create([
