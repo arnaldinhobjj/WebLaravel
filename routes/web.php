@@ -133,6 +133,7 @@ use App\Http\Controllers\SafetyRoleController;
 use App\Http\Controllers\SafetyStationController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\SavedTicketViewController;
+use App\Http\Controllers\ServiceOutageController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SharedActionController;
 use App\Http\Controllers\ShiftController;
@@ -1112,6 +1113,20 @@ Route::middleware('auth')->group(function () {
             Route::middleware('can:backups.edit')->group(function () {
                 Route::put('/', 'update')->name('update');
                 Route::post('/retire', 'retire')->name('retire');
+            });
+        });
+    });
+
+    // Service outages: anyone reports, IT updates and resolves.
+    Route::prefix('outages')->name('outages.')->middleware('can:outages.view')->controller(ServiceOutageController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:outages.create')->name('store');
+        Route::prefix('{serviceOutage}')->whereNumber('serviceOutage')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:outages.manage')->group(function () {
+                Route::post('/updates', 'postUpdate')->name('update');
+                Route::post('/resolve', 'resolve')->name('resolve');
+                Route::post('/dismiss', 'dismiss')->name('dismiss');
             });
         });
     });

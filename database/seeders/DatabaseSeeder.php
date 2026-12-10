@@ -129,6 +129,8 @@ use App\Models\Room;
 use App\Models\SafetyRole;
 use App\Models\SafetyStation;
 use App\Models\SaltDelivery;
+use App\Models\ServiceOutage;
+use App\Models\ServiceOutageUpdate;
 use App\Models\Shift;
 use App\Models\ShiftSwap;
 use App\Models\Shipment;
@@ -379,6 +381,7 @@ class DatabaseSeeder extends Seeder
         $this->seedAccessReviews($people);
         $this->seedRenewals($people);
         $this->seedBackups($people);
+        $this->seedOutages($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -499,7 +502,7 @@ class DatabaseSeeder extends Seeder
             'description' => 'Every permission.',
             'permissions' => array_keys(PagePermissions::all()),
         ]);
-        $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign', 'complaints.view', 'complaints.create', 'changes.view', 'changes.create', 'changes.manage', 'access_reviews.view', 'access_reviews.create', 'access_reviews.edit', 'renewals.view', 'renewals.create', 'renewals.edit', 'backups.view', 'backups.create', 'backups.edit']]);
+        $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign', 'complaints.view', 'complaints.create', 'changes.view', 'changes.create', 'changes.manage', 'access_reviews.view', 'access_reviews.create', 'access_reviews.edit', 'renewals.view', 'renewals.create', 'renewals.edit', 'backups.view', 'backups.create', 'backups.edit', 'outages.view', 'outages.create', 'outages.manage']]);
         $reception = Tag::create(['name' => 'Reception', 'description' => 'Signs visitors in and out.', 'permissions' => ['visitors.view', 'visitors.create', 'visitors.edit']]);
         $editors = Tag::create(['name' => 'Action editors', 'description' => 'Maintains the shared actions.', 'permissions' => ['shared_actions.view', 'shared_actions.edit']]);
 
@@ -3741,6 +3744,32 @@ class DatabaseSeeder extends Seeder
             $job = BackupJob::forceCreate(['name' => $name, 'covers' => $covers, 'destination' => $destination, 'frequency' => $frequency, 'offsite' => $offsite, 'restore_test_every_months' => $months, 'owner_id' => $sam, 'status' => 'active', 'created_at' => today()->subYear(), 'updated_at' => today()->subYear()]);
             foreach ($checks as [$daysAgo, $kind, $result, $minutes, $notes]) {
                 $job->checks()->create(['checked_on' => today()->subDays($daysAgo), 'kind' => $kind, 'result' => $result, 'restore_minutes' => $minutes, 'notes' => $notes, 'checked_by_id' => $sam]);
+            }
+        }
+    }
+
+    private function seedOutages($people): void
+    {
+        $sam = $people['Sam Okafor']->id;
+        // [service, impact, summary, started hours ago, lasted minutes (null = still going), cause, reported by, [[minutes after start, update]]]
+        $outages = [
+            ['WMS', 'degraded', 'Scanners slow to confirm picks; pages take 10+ seconds.', 2, null, null, 'Priya Natarajan', [[20, 'Database server under heavy load from the month-end report. Moving the report to tonight.']]],
+            ['Email', 'down', 'Can’t send or receive; Outlook says disconnected.', 26, 95, 'Mail provider outage in the London region. Their status page confirmed it; nothing to fix our side.', 'Tom Achebe', [[15, 'Provider has confirmed a regional issue. No action needed our side.'], [80, 'Mail flowing again; queued messages arriving now.']]],
+            ['VPN', 'down', 'Remote staff can’t connect.', 24 * 9, 40, 'Expired certificate on the VPN gateway. Renewed and added to Domains and certificates.', 'Sam Okafor', []],
+            ['Printers (first floor)', 'down', 'Nothing prints from the first floor.', 24 * 16, 5, 'Turned out to be one jammed printer, not an outage.', 'Derek Lamar', []],
+        ];
+
+        foreach ($outages as [$service, $impact, $summary, $hoursAgo, $lasted, $cause, $reporter, $updates]) {
+            $started = now()->subHours($hoursAgo)->startOfMinute();
+            $status = $lasted === null ? 'open' : (str_starts_with((string) $cause, 'Turned out') ? 'dismissed' : 'resolved');
+            $outage = ServiceOutage::forceCreate([
+                'service' => $service, 'impact' => $impact, 'summary' => $summary, 'started_at' => $started,
+                'resolved_at' => $lasted === null ? null : $started->copy()->addMinutes($lasted), 'cause' => $cause, 'status' => $status,
+                'reported_by_id' => $people[$reporter]->id, 'created_at' => $started, 'updated_at' => $started,
+            ]);
+            foreach ($updates as [$after, $body]) {
+                $at = $started->copy()->addMinutes($after);
+                ServiceOutageUpdate::forceCreate(['service_outage_id' => $outage->id, 'body' => $body, 'posted_by_id' => $sam, 'created_at' => $at, 'updated_at' => $at]);
             }
         }
     }

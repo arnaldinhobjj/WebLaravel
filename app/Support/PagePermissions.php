@@ -80,6 +80,7 @@ class PagePermissions
         'access_reviews' => ['label' => 'Access reviews', 'abilities' => ['view', 'create', 'edit']],
         'renewals' => ['label' => 'Domains and certificates', 'abilities' => ['view', 'create', 'edit']],
         'backups' => ['label' => 'Backups', 'abilities' => ['view', 'create', 'edit']],
+        'outages' => ['label' => 'Service outages', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'Post updates and resolve outages']],
         'docks' => ['label' => 'Loading docks', 'abilities' => ['view', 'create', 'edit']],
         'supplies' => ['label' => 'Supplies', 'abilities' => ['view', 'create', 'edit']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],
