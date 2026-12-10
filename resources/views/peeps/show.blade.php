@@ -32,6 +32,7 @@
             @if ($plan->user_id === auth()->id() && $plan->agreed_at === null)
                 <form method="POST" action="{{ route('peeps.agree', $plan) }}" class="card">
                     @csrf
+                    <input type="hidden" name="version" value="{{ $plan->agreementVersion() }}">
                     <p>Read your plan above. If it works for you, agree it. If not, tell whoever wrote it.</p>
                     <button type="submit" class="btn btn-primary">I agree this plan</button>
                 </form>

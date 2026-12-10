@@ -49,6 +49,20 @@ class EvacuationPlan extends Model
     }
 
     /**
+     * A fingerprint of what the person reads and agrees to: where they are,
+     * what they need, the route, equipment, alert and their buddies. The
+     * agree form sends it, so a plan changed since they opened it isn't
+     * agreed unread.
+     */
+    public function agreementVersion(): string
+    {
+        return hash('sha256', (string) json_encode([
+            $this->building_id, $this->location, $this->needs, $this->temporary_until?->toDateString(), $this->alert, $this->route, $this->equipment,
+            $this->buddies()->pluck('users.id')->map(fn ($id): int => (int) $id)->sort()->values()->all(),
+        ]));
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo

@@ -32,8 +32,29 @@ class EvacuationPlanTest extends TestCase
 
         // Only the person agrees their own plan.
         $this->actingAs($buddy)->post(route('peeps.agree', $plan))->assertForbidden();
-        $this->actingAs($helena)->post(route('peeps.agree', $plan))->assertSessionHas('status', 'Thanks. Your plan is agreed.');
+        $this->actingAs($helena)->get(route('peeps.show', $plan))->assertSee('name="version" value="'.$plan->agreementVersion().'"', false);
+        $this->post(route('peeps.agree', $plan), ['version' => $plan->agreementVersion()])->assertSessionHas('status', 'Thanks. Your plan is agreed.');
         $this->assertNotNull($plan->refresh()->agreed_at);
+    }
+
+    public function test_a_plan_changed_after_the_person_opened_it_is_not_agreed_unread(): void
+    {
+        $helena = User::factory()->create();
+        $tom = User::factory()->create();
+        $plan = EvacuationPlan::create(['user_id' => $helena->id, 'needs' => ['mobility'], 'route' => 'Refuge at stair 2 with her buddies', 'reviewed_on' => today()]);
+        $plan->buddies()->sync([$tom->id]);
+        $editor = User::factory()->withPermissions('peeps.view', 'peeps.view_all', 'peeps.edit')->create();
+        $read = $plan->agreementVersion();
+
+        // A new route, then only a different buddy: each is a plan she hasn't read.
+        $this->actingAs($editor)->put(route('peeps.update', $plan), ['needs' => ['mobility'], 'route' => 'Evac chair down stair 1', 'buddies' => [$tom->id]])->assertSessionHas('status');
+        $this->actingAs($helena)->post(route('peeps.agree', $plan), ['version' => $read])->assertStatus(409);
+        $read = $plan->refresh()->agreementVersion();
+        $this->actingAs($editor)->put(route('peeps.update', $plan), ['needs' => ['mobility'], 'route' => 'Evac chair down stair 1', 'buddies' => [$editor->id]])->assertSessionHas('status');
+        $this->actingAs($helena)->post(route('peeps.agree', $plan), ['version' => $read])->assertStatus(409);
+        $this->assertNull($plan->refresh()->agreed_at);
+
+        $this->post(route('peeps.agree', $plan), ['version' => $plan->agreementVersion()])->assertSessionHas('status', 'Thanks. Your plan is agreed.');
     }
 
     public function test_writing_and_reviewing_a_plan(): void

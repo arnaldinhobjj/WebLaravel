@@ -9,6 +9,7 @@ use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -82,24 +83,34 @@ class EvacuationPlanController extends Controller
 
     /**
      * Saving the plan counts as its review. Any change needs agreeing again.
+     * The plan stays locked until its buddies are saved too, so it can't be
+     * agreed halfway through a change.
      */
     public function update(Request $request, EvacuationPlan $plan): RedirectResponse
     {
         $data = $this->validated($request, $plan->user_id);
 
-        $plan->update([...$data['plan'], 'reviewed_on' => today(), 'agreed_at' => null, 'author_id' => CurrentUser::get()->id]);
-        $plan->buddies()->sync($data['buddies']);
+        DB::connection($plan->getConnectionName())->transaction(function () use ($plan, $data): void {
+            EvacuationPlan::whereKey($plan->id)->lockForUpdate()->first();
+            $plan->update([...$data['plan'], 'reviewed_on' => today(), 'agreed_at' => null, 'author_id' => CurrentUser::get()->id]);
+            $plan->buddies()->sync($data['buddies']);
+        });
 
         return redirect()->route('peeps.show', $plan)->with('status', "Plan reviewed. {$plan->user->name} needs to agree it again.");
     }
 
     /**
      * The person confirms they have read the plan and it works for them.
+     * The form sends the version they read, which must still be the plan.
      */
-    public function agree(EvacuationPlan $plan): RedirectResponse
+    public function agree(Request $request, EvacuationPlan $plan): RedirectResponse
     {
         abort_unless($plan->user_id === CurrentUser::get()->id, 403);
-        EvacuationPlan::whereKey($plan->id)->whereNull('agreed_at')->update(['agreed_at' => now()]);
+        DB::connection($plan->getConnectionName())->transaction(function () use ($request, $plan): void {
+            $current = EvacuationPlan::whereKey($plan->id)->lockForUpdate()->firstOrFail();
+            abort_unless($current->agreementVersion() === $request->input('version'), 409, 'Your plan has changed since you opened it; reload the page and read it again.');
+            EvacuationPlan::whereKey($plan->id)->whereNull('agreed_at')->update(['agreed_at' => now(), 'updated_at' => now()]);
+        });
 
         return redirect()->route('peeps.show', $plan)->with('status', 'Thanks. Your plan is agreed.');
     }
