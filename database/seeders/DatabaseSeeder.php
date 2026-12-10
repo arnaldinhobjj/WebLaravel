@@ -32,6 +32,7 @@ use App\Models\EmergencyLight;
 use App\Models\Equipment;
 use App\Models\EquipmentCalibration;
 use App\Models\EvacuationPlan;
+use App\Models\EvCharger;
 use App\Models\ExpenseClaim;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
@@ -316,6 +317,7 @@ class DatabaseSeeder extends Seeder
         $this->seedCctvRequests($people);
         $this->seedContractorVisits($people);
         $this->seedRollCalls($people);
+        $this->seedEvCharging($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -3122,5 +3124,15 @@ class DatabaseSeeder extends Seeder
             $drill->entries()->create(['kind' => 'staff', 'user_id' => $people[$name]->id, 'name' => $name, 'detail' => 'In the office', 'status' => 'safe', 'marked_at' => $started->copy()->addMinutes(3 + $minute), 'marked_by_id' => $people['Alex Morgan']->id]);
         }
         $drill->entries()->create(['kind' => 'staff', 'user_id' => $people['Sam Okafor']->id, 'name' => 'Sam Okafor', 'detail' => 'Hasn’t said where they are today', 'status' => 'absent', 'marked_at' => $started->copy()->addMinutes(6), 'marked_by_id' => $people['Alex Morgan']->id]);
+    }
+
+    private function seedEvCharging($people): void
+    {
+        // Three bays; Bay 3 is waiting for a repair.
+        $bays = collect([['Bay 1', 'Visitor car park', 7.4, false], ['Bay 2', 'Visitor car park', 7.4, false], ['Bay 3', 'Staff car park', 22, true]])
+            ->map(fn (array $bay): EvCharger => EvCharger::create(['name' => $bay[0], 'location' => $bay[1], 'power_kw' => $bay[2], 'out_of_use' => $bay[3]]));
+        $bays[0]->bookings()->create(['user_id' => $people['Priya Natarajan']->id, 'starts_at' => today()->setTime(9, 0), 'ends_at' => today()->setTime(12, 0), 'registration' => 'PN21 EVX']);
+        $bays[0]->bookings()->create(['user_id' => $people['Sam Okafor']->id, 'starts_at' => today()->setTime(12, 30), 'ends_at' => today()->setTime(15, 30)]);
+        $bays[1]->bookings()->create(['user_id' => $people['Helena Brandt']->id, 'starts_at' => today()->addDay()->setTime(8, 30), 'ends_at' => today()->addDay()->setTime(12, 30)]);
     }
 }

@@ -45,6 +45,7 @@ use App\Http\Controllers\EmergencyLightingController;
 use App\Http\Controllers\EquipmentCalibrationController;
 use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\EvacuationPlanController;
+use App\Http\Controllers\EvChargingController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
@@ -795,6 +796,15 @@ Route::middleware('auth')->group(function () {
             Route::post('/add', 'add')->middleware('can:roll_call.create')->name('add');
             Route::post('/finish', 'finish')->middleware('can:roll_call.create')->name('finish');
         });
+    });
+
+    // EV charging: booking the car park's chargers in fair slots.
+    Route::prefix('ev-charging')->name('ev-charging.')->middleware('can:ev_charging.view')->controller(EvChargingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:ev_charging.create')->name('store');
+        Route::delete('/bookings/{evChargerBooking}', 'destroy')->whereNumber('evChargerBooking')->name('destroy');
+        Route::post('/chargers', 'storeCharger')->middleware('can:ev_charging.edit')->name('chargers.store');
+        Route::post('/chargers/{evCharger}/toggle', 'toggleCharger')->whereNumber('evCharger')->middleware('can:ev_charging.edit')->name('chargers.toggle');
     });
 
     // Access control: badges, keys and fobs, what they open and whether they came back.
