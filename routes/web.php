@@ -152,6 +152,7 @@ use App\Http\Controllers\WaterHygieneController;
 use App\Http\Controllers\WhereaboutsController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\WorkPermitController;
+use App\Http\Controllers\YardController;
 use App\Http\Middleware\EnsureCurrentUser;
 use App\Models\Folder;
 use App\Models\Invoice;
@@ -863,6 +864,14 @@ Route::middleware('auth')->group(function () {
             Route::post('/progress', 'progress')->middleware('can:couriers.edit')->name('progress');
             Route::post('/cancel', 'cancel')->name('cancel');
         });
+    });
+
+    // Yard: trailers checked in at the gate, onto the docks and out again.
+    Route::prefix('yard')->name('yard.')->middleware('can:yard.view')->controller(YardController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:yard.create')->name('store');
+        Route::put('/{trailer}', 'update')->whereNumber('trailer')->middleware('can:yard.edit')->name('update');
+        Route::post('/{trailer}/depart', 'depart')->whereNumber('trailer')->middleware('can:yard.create')->name('depart');
     });
 
     // Access control: badges, keys and fobs, what they open and whether they came back.

@@ -140,6 +140,7 @@ use App\Models\WaterOutlet;
 use App\Models\Whereabouts;
 use App\Models\WorkOrder;
 use App\Models\WorkPermit;
+use App\Models\YardTrailer;
 use App\Services\Workflows\Workflow;
 use App\Services\Workflows\WorkflowParser;
 use App\Support\PagePermissions;
@@ -329,6 +330,7 @@ class DatabaseSeeder extends Seeder
         $this->seedSupplierReturns($people);
         $this->seedPackaging($people);
         $this->seedCouriers($people);
+        $this->seedYard($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -742,7 +744,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedShipments($people): void
     {
-        Tag::where('name', 'Reception')->first()?->update(['permissions' => ['visitors.view', 'visitors.create', 'visitors.edit', 'shipments.view', 'shipments.create', 'shipments.edit', 'couriers.view', 'couriers.create', 'couriers.edit']]);
+        Tag::where('name', 'Reception')->first()?->update(['permissions' => ['visitors.view', 'visitors.create', 'visitors.edit', 'shipments.view', 'shipments.create', 'shipments.edit', 'couriers.view', 'couriers.create', 'couriers.edit', 'yard.view', 'yard.create', 'yard.edit']]);
         $order = fn (string $title): ?PurchaseOrder => PurchaseOrder::where('title', $title)->first();
         $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
 
@@ -3235,6 +3237,27 @@ class DatabaseSeeder extends Seeder
             ['requested_by_id' => $people['Priya Natarajan']->id, 'recipient' => 'Jo Whitfield', 'address' => "22 Elm Close\nBath", 'postcode' => 'BA2 3HT', 'contents' => 'Starter pack and laptop', 'parcels' => 1, 'weight_kg' => 4, 'service' => 'next_day', 'status' => 'delivered', 'carrier' => 'royal_mail', 'tracking_number' => 'TT123456785GB', 'cost_cents' => 745, 'collection_on' => today()->subDays(9), 'booked_by_id' => $people['Tom Achebe']->id, 'delivered_on' => today()->subDays(8)],
         ] as $booking) {
             CourierBooking::create($booking);
+        }
+    }
+
+    private function seedYard($people): void
+    {
+        // Security check trailers in at the gate. One is on Dock 1 being
+        // unloaded, one has stood empty for three days waiting for its
+        // haulier, and yesterday's outbound load has left.
+        $security = Tag::where('name', 'Security')->first();
+        $security?->update(['permissions' => array_values(array_unique([...$security->permissions ?? [], 'yard.view', 'yard.create']))]);
+        $dock = LoadingDock::where('name', 'Dock 1')->first();
+        if ($dock === null) {
+            return;
+        }
+
+        foreach ([
+            ['trailer_number' => 'PW 40217', 'haulier' => 'Palletways', 'purpose' => 'inbound', 'load' => 'loaded', 'seal_number' => '884120', 'loading_dock_id' => $dock->id, 'arrived_at' => now()->subHours(2)],
+            ['trailer_number' => 'NF-T09', 'haulier' => 'Nordic Fixings', 'purpose' => 'storage', 'load' => 'empty', 'bay' => 'Y4', 'arrived_at' => now()->subDays(3)->setTime(7, 40), 'notes' => 'Left after delivery; Nordic to collect.'],
+            ['trailer_number' => 'GBX 118', 'haulier' => 'GB Express', 'purpose' => 'outbound', 'load' => 'loaded', 'seal_number' => '551903', 'arrived_at' => now()->subDay()->setTime(9, 15), 'departed_at' => now()->subDay()->setTime(15, 5), 'departure_seal' => '551903'],
+        ] as $trailer) {
+            YardTrailer::create([...$trailer, 'building_id' => $dock->building_id, 'checked_in_by_id' => $people['Alex Morgan']->id, 'checked_out_by_id' => isset($trailer['departed_at']) ? $people['Alex Morgan']->id : null]);
         }
     }
 }
