@@ -302,6 +302,17 @@ class User extends Authenticatable
         return in_array($permission, $this->permissions(), true);
     }
 
+    /**
+     * Everyone who has the permission, through their own tags, their
+     * department's or the Everyone tag.
+     *
+     * @return Collection<int, User>
+     */
+    public static function whoCan(string $permission): Collection
+    {
+        return static::with(['tags', 'department.tags'])->get()->filter(fn (User $user): bool => $user->hasPermission($permission))->values();
+    }
+
     public function assignedTickets(): HasMany
     {
         return $this->hasMany(Ticket::class, 'assignee_id');

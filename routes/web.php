@@ -70,6 +70,7 @@ use App\Http\Controllers\LeaverController;
 use App\Http\Controllers\LevController;
 use App\Http\Controllers\LiftingEquipmentController;
 use App\Http\Controllers\LockerController;
+use App\Http\Controllers\LockupController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\LoneWorkingController;
 use App\Http\Controllers\LostItemController;
@@ -734,6 +735,16 @@ Route::middleware('auth')->group(function () {
         Route::get('/{patrol}', 'show')->whereNumber('patrol')->name('show');
         Route::post('/{patrol}/check', 'check')->whereNumber('patrol')->name('check');
         Route::post('/{patrol}/finish', 'finish')->whereNumber('patrol')->name('finish');
+    });
+
+    // Lock-up checks: what to check when locking each building up, and each lock-up.
+    Route::prefix('lock-up')->name('lock-up.')->middleware('can:lockups.view')->controller(LockupController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/checklist', 'checklist')->middleware('can:lockups.edit')->name('checklist');
+        Route::put('/checklist', 'saveChecklist')->middleware('can:lockups.edit')->name('checklist.save');
+        Route::get('/{building}/check', 'create')->whereNumber('building')->middleware('can:lockups.create')->name('create');
+        Route::post('/{building}/check', 'store')->whereNumber('building')->middleware('can:lockups.create')->name('store');
+        Route::get('/checks/{lockupCheck}', 'show')->whereNumber('lockupCheck')->name('show');
     });
 
     // Access control: badges, keys and fobs, what they open and whether they came back.

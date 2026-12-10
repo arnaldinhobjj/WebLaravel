@@ -61,6 +61,8 @@ use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
 use App\Models\Locker;
 use App\Models\LockerBank;
+use App\Models\LockupCheck;
+use App\Models\LockupPoint;
 use App\Models\LoneWorkSession;
 use App\Models\LostItem;
 use App\Models\MaintenanceTask;
@@ -305,6 +307,7 @@ class DatabaseSeeder extends Seeder
         $this->seedEvents($people);
         $this->seedKnowledgeBase($people);
         $this->seedSkills($people);
+        $this->seedLockups($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -3029,6 +3032,31 @@ class DatabaseSeeder extends Seeder
         ];
         foreach ($ratings as [$name, $skill, $level]) {
             $skills[$skill]->ratings()->create(['user_id' => $people[$name]->id, 'level' => $level, 'assessed_by_id' => $people['Derek Lamar']->id, 'assessed_on' => today()->subDays(30)]);
+        }
+    }
+
+    private function seedLockups($people): void
+    {
+        // Tom locks up each night; last night Warehouse B's roller door wouldn't close.
+        $security = Tag::where('name', 'Security')->first();
+        $security?->update(['permissions' => array_values(array_unique([...$security->permissions ?? [], 'lockups.view', 'lockups.create']))]);
+        $warehouse = Building::where('name', 'Warehouse B')->first();
+        LockupPoint::replaceFor(null, ['Fire exits closed and barred', 'Windows shut', 'Lights off', 'Kitchen appliances off']);
+        LockupPoint::replaceFor($warehouse->id, ['Roller doors down', 'Yard gate locked']);
+
+        foreach ([2, 1] as $daysAgo) {
+            foreach (Building::whereIn('name', ['Building C', 'Warehouse B'])->get() as $building) {
+                $faulty = $daysAgo === 1 && $building->is($warehouse);
+                $items = LockupPoint::forBuilding($building)->map(fn (LockupPoint $point): array => [
+                    'point' => $point->name,
+                    'is_secure' => ! ($faulty && $point->name === 'Roller doors down'),
+                    'note' => $faulty && $point->name === 'Roller doors down' ? 'Door 3 stops a foot short of the floor.' : null,
+                ]);
+                LockupCheck::create([
+                    'building_id' => $building->id, 'checked_by_id' => $people['Tom Achebe']->id, 'checked_at' => today()->subDays($daysAgo)->setTime(18, 40),
+                    'alarm_set' => true, 'problems' => $items->where('is_secure', false)->count(),
+                ])->items()->createMany($items->all());
+            }
         }
     }
 }

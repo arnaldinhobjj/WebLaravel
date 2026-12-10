@@ -1229,6 +1229,8 @@ a.action-label:hover { color: var(--accent); }
 .check-list legend { font-size: 14px; font-weight: 500; color: var(--text-muted); margin-bottom: 6px; }
 .check-list .check { align-items: flex-start; }
 .check-list .check small { display: block; color: var(--text-muted); font-weight: 400; }
+.lockup-point { display: flex; flex-direction: column; gap: 4px; }
+.lockup-point input[type="text"] { margin-left: 26px; max-width: calc(100% - 26px); }
 .access-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .access-table th, .access-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .access-table th { color: var(--text-muted); font-weight: 500; }
