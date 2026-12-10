@@ -119,23 +119,28 @@ class ProbationController extends Controller
             'notes.required' => 'Write down what you talked about and agreed.',
         ]);
 
-        if ($probation->outcome !== null) {
-            throw ValidationException::withMessages(['stage' => 'This probation has already finished.'])->errorBag('review');
-        }
-        if ($data['stage'] === 'midpoint' && $probation->hasMidpointReview()) {
-            throw ValidationException::withMessages(['stage' => 'The midpoint review is already done.'])->errorBag('review');
-        }
+        $this->ensureOpenFor($probation, $data['stage']);
 
-        DB::connection($probation->getConnectionName())->transaction(function () use ($probation, $data, $me): void {
-            $probation->reviews()->create([
+        // Looked at again with it locked, so a review sent at the same time
+        // as someone else's can't undo theirs.
+        $probation = DB::connection($probation->getConnectionName())->transaction(function () use ($probation, $data, $me): Probation {
+            $current = Probation::with('reviews')->whereKey($probation->id)->lockForUpdate()->firstOrFail();
+            $this->ensureOpenFor($current, $data['stage']);
+            if ($data['outcome'] === 'extended' && ! $current->ends_on->equalTo($probation->ends_on)) {
+                throw ValidationException::withMessages(['extended_to' => 'Someone else has just changed when it ends; reload the page.'])->errorBag('review');
+            }
+
+            $current->reviews()->create([
                 'stage' => $data['stage'], 'held_on' => $data['held_on'], 'outcome' => $data['outcome'],
                 'extended_to' => $data['extended_to'] ?? null, 'notes' => $data['notes'], 'reviewer_id' => $me->id,
             ]);
             match ($data['outcome']) {
-                'passed', 'failed' => $probation->update(['outcome' => $data['outcome'], 'closed_on' => $data['held_on']]),
-                'extended' => $probation->update(['ends_on' => $data['extended_to']]),
+                'passed', 'failed' => $current->update(['outcome' => $data['outcome'], 'closed_on' => $data['held_on']]),
+                'extended' => $current->update(['ends_on' => $data['extended_to']]),
                 default => null,
             };
+
+            return $current;
         });
 
         $name = $probation->user->name;
@@ -146,5 +151,18 @@ class ProbationController extends Controller
             'extended' => "Probation extended to {$probation->ends_on->format('j M Y')}.",
             default => 'Midpoint review saved.',
         });
+    }
+
+    /**
+     * A finished probation takes no more reviews, and it has one midpoint review.
+     */
+    private function ensureOpenFor(Probation $probation, string $stage): void
+    {
+        if ($probation->outcome !== null) {
+            throw ValidationException::withMessages(['stage' => 'This probation has already finished.'])->errorBag('review');
+        }
+        if ($stage === 'midpoint' && $probation->hasMidpointReview()) {
+            throw ValidationException::withMessages(['stage' => 'The midpoint review is already done.'])->errorBag('review');
+        }
     }
 }

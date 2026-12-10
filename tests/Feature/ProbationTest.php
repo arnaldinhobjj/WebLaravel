@@ -72,4 +72,29 @@ class ProbationTest extends TestCase
         $this->post(route('probation.reviews.store', $probation), $review)->assertSessionHasNoErrors();
         $this->assertSame(1, $probation->reviews()->count());
     }
+
+    public function test_a_review_sent_while_someone_else_records_one_does_not_undo_theirs(): void
+    {
+        $manager = User::factory()->create();
+        [$sam, $priya] = User::factory()->count(2)->create(['manager_id' => $manager->id])->all();
+        $passed = Probation::create(['user_id' => $sam->id, 'starts_on' => today()->subMonths(6), 'midpoint_on' => today()->subMonths(3), 'ends_on' => today()]);
+        $extended = Probation::create(['user_id' => $priya->id, 'starts_on' => today()->subMonths(6), 'midpoint_on' => today()->subMonths(3), 'ends_on' => today()]);
+        // Someone else's review is saved just after this request has loaded the probation.
+        $meanwhile = [$passed->id => ['outcome' => 'passed', 'closed_on' => today()->toDateString()], $extended->id => ['ends_on' => today()->addMonths(2)->toDateString()]];
+        Probation::retrieved(function (Probation $loaded) use (&$meanwhile): void {
+            if (isset($meanwhile[$loaded->id])) {
+                Probation::whereKey($loaded->id)->toBase()->update($meanwhile[$loaded->id]);
+                unset($meanwhile[$loaded->id]);
+            }
+        });
+
+        $this->actingAs($manager)->post(route('probation.reviews.store', $passed), ['stage' => 'final', 'held_on' => today()->toDateString(), 'outcome' => 'failed', 'notes' => 'Not consistent.'])
+            ->assertSessionHasErrors(['stage' => 'This probation has already finished.'], errorBag: 'review');
+        $this->post(route('probation.reviews.store', $extended), ['stage' => 'final', 'held_on' => today()->toDateString(), 'outcome' => 'extended', 'extended_to' => today()->addMonth()->toDateString(), 'notes' => 'A month more.'])
+            ->assertSessionHasErrors(['extended_to' => 'Someone else has just changed when it ends; reload the page.'], errorBag: 'review');
+
+        $this->assertSame([], $meanwhile);
+        $this->assertSame(['passed', 0], [$passed->fresh()->outcome, $passed->reviews()->count()]);
+        $this->assertSame([today()->addMonths(2)->toDateString(), 0], [$extended->fresh()->ends_on->toDateString(), $extended->reviews()->count()]);
+    }
 }
