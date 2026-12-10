@@ -105,6 +105,7 @@ use App\Http\Controllers\ProbationController;
 use App\Http\Controllers\PulseController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\RackingController;
+use App\Http\Controllers\ReorderController;
 use App\Http\Controllers\ReturnToWorkController;
 use App\Http\Controllers\RightToWorkController;
 use App\Http\Controllers\RiskController;
@@ -1012,6 +1013,10 @@ Route::middleware('auth')->group(function () {
             Route::put('/{stocktake}', 'update')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('update');
             Route::post('/{stocktake}/apply', 'apply')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('apply');
             Route::post('/{stocktake}/cancel', 'cancel')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('cancel');
+        });
+        Route::prefix('reorder')->name('reorder.')->controller(ReorderController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->middleware('can:purchase_orders.create')->name('store');
         });
         Route::controller(StockController::class)->group(function () {
             Route::get('/', 'index')->name('index');
