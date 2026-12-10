@@ -8,6 +8,7 @@ use App\Models\AfterHoursRequest;
 use App\Models\AsbestosItem;
 use App\Models\BuildingCertificate;
 use App\Models\CleaningArea;
+use App\Models\CompanyEvent;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
 use App\Models\Defibrillator;
@@ -42,10 +43,12 @@ use App\Models\PpeIssue;
 use App\Models\Probation;
 use App\Models\RackingRun;
 use App\Models\SafetyStation;
+use App\Models\ShiftSwap;
 use App\Models\SiteInduction;
 use App\Models\Substance;
 use App\Models\SupplierCertificate;
 use App\Models\SupplyRequest;
+use App\Models\Timesheet;
 use App\Models\TrainingRecord;
 use App\Models\TrainingRequest;
 use App\Models\User;
@@ -127,6 +130,12 @@ class SendDueDateReminders extends Command
     /** Days before a leaver's last day that people managers are reminded. */
     public const LEAVER_DAYS = 3;
 
+    /** Days a submitted timesheet waits before its approver is reminded. */
+    public const TIMESHEET_WAITING_DAYS = 2;
+
+    /** Days before a shift that its offerer hears nobody has taken it. */
+    public const SWAP_UNTAKEN_DAYS = 2;
+
     public function handle(): int
     {
         if ($this->option('fridges')) {
@@ -152,7 +161,7 @@ class SendDueDateReminders extends Command
             + $this->remindAboutMeetingActions() + $this->remindAboutPatRetests() + $this->remindAboutDse() + $this->remindAboutDocksTomorrow()
             + $this->remindAboutReturnToWork() + $this->remindAboutAsbestos() + $this->remindAboutLiftingEquipment() + $this->remindAboutOutOfHours()
             + $this->remindAboutSafetyChecks() + $this->remindAboutSafetyRegisters() + $this->remindAboutLeavers()
-            + $this->remindAboutPeopleRegisters() + $this->remindManagers();
+            + $this->remindAboutPeopleRegisters() + $this->remindManagers() + $this->remindAboutTimesheetsSwapsAndEvents();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -1076,6 +1085,69 @@ class SendDueDateReminders extends Command
                     'First: '.$late->take(3)->pluck('name')->implode(', ').'.',
                     route('appraisals.index', [], false),
                 ),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Timesheets left in draft after their week, submitted ones waiting two
+     * days for a decision, taken shift swaps for rota planners, offers
+     * nobody has taken two days before the shift, and events tomorrow for
+     * everyone going.
+     */
+    private function remindAboutTimesheetsSwapsAndEvents(): int
+    {
+        $sent = 0;
+
+        $lastWeek = today()->startOfWeek()->subWeek();
+        foreach (Timesheet::with('user')->where('status', 'draft')->whereDate('week_starts_on', '<=', $lastWeek)->get() as $timesheet) {
+            $sent += $this->sendOnce(
+                "timesheet-unsubmitted:{$timesheet->id}",
+                collect([$timesheet->user])->filter(),
+                new DueDateReminder("Submit your timesheet for the week of {$timesheet->week_starts_on->format('j M')}", 'It’s still a draft, so it can’t be approved.', route('timesheets.index', ['week' => $timesheet->week_starts_on->toDateString()], false)),
+            );
+        }
+
+        $approvers = null;
+        foreach (Timesheet::with('user.manager')->where('status', 'submitted')->where('submitted_at', '<=', now()->subDays(self::TIMESHEET_WAITING_DAYS))->get() as $timesheet) {
+            $recipients = $timesheet->user?->manager
+                ? collect([$timesheet->user->manager])
+                : ($approvers ??= $this->peopleWhoCan('timesheets.approve'))->reject(fn (User $person): bool => $person->id === $timesheet->user_id)->values();
+            $sent += $this->sendOnce(
+                "timesheet-waiting:{$timesheet->id}",
+                $recipients,
+                new DueDateReminder("{$timesheet->user?->name}’s timesheet is waiting for approval", "Week of {$timesheet->week_starts_on->format('j M')}, submitted {$timesheet->submitted_at->format('j M')}.", route('timesheets.show', $timesheet, false)),
+            );
+        }
+
+        $planners = null;
+        foreach (ShiftSwap::with(['shift', 'from', 'takenBy'])->where('status', 'taken')->get() as $swap) {
+            $planners ??= $this->peopleWhoCan('shifts.edit');
+            $sent += $this->sendOnce(
+                "shift-swap-taken:{$swap->id}",
+                $planners->reject(fn (User $person): bool => in_array($person->id, [$swap->from_user_id, $swap->taken_by_id], true))->values(),
+                new DueDateReminder("Shift swap to approve: {$swap->shift?->starts_at->format('D j M')}", "{$swap->takenBy?->name} has taken {$swap->from?->name}’s shift.", route('shift-swaps.index', ['tab' => 'approve'], false)),
+            );
+        }
+
+        $untaken = ShiftSwap::with(['shift', 'from'])->where('status', 'offered')
+            ->whereHas('shift', fn ($shift) => $shift->where('starts_at', '>', now())->where('starts_at', '<=', now()->addDays(self::SWAP_UNTAKEN_DAYS)))->get();
+        foreach ($untaken as $swap) {
+            $sent += $this->sendOnce(
+                "shift-swap-untaken:{$swap->id}",
+                collect([$swap->from])->filter(),
+                new DueDateReminder("Nobody has taken your shift on {$swap->shift->starts_at->format('D j M')} yet", 'It’s still yours unless someone takes it and a rota planner approves.', route('shift-swaps.index', ['tab' => 'mine'], false)),
+            );
+        }
+
+        $tomorrow = today()->addDay();
+        foreach (CompanyEvent::with('signups.user')->whereNull('cancelled_at')->whereDate('starts_at', $tomorrow)->get() as $event) {
+            $sent += $this->sendOnce(
+                "event-tomorrow:{$event->id}",
+                $event->signups->where('status', 'going')->pluck('user')->filter()->values(),
+                new DueDateReminder("Tomorrow: {$event->title}", $event->starts_at->format('H:i').($event->location ? " at {$event->location}" : '').'. Can’t make it? Let the next person have your place.', route('events.show', $event, false)),
             );
         }
 

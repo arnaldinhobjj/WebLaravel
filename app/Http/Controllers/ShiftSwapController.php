@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\Shift;
 use App\Models\ShiftSwap;
 use App\Models\User;
+use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -107,6 +109,14 @@ class ShiftSwapController extends Controller
         } else {
             $swap->update(['status' => 'declined', 'decision_note' => $data['decision_note'], 'decided_by_id' => $me->id, 'decided_at' => now()]);
         }
+
+        $when = $swap->shift?->starts_at->format('D j M') ?? 'the shift';
+        $reminder = new DueDateReminder(
+            $data['decision'] === 'approved' ? "Shift swap approved: {$when}" : "Shift swap declined: {$when}",
+            $data['decision'] === 'approved' ? "The shift is now {$swap->takenBy->name}’s." : "It stays with {$swap->from->name}: {$data['decision_note']}",
+            route('shift-swaps.index', ['tab' => 'mine'], false),
+        );
+        Notification::send(collect([$swap->from, $swap->takenBy])->filter()->reject(fn ($person) => $person->id === $me->id), $reminder);
 
         return redirect()->route('shift-swaps.index', ['tab' => 'approve'])->with('status', $data['decision'] === 'approved'
             ? "Approved. The shift is now {$swap->takenBy->name}’s."

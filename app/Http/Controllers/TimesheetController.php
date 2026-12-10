@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Shift;
 use App\Models\Timesheet;
+use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -134,6 +135,12 @@ class TimesheetController extends Controller
         ], ['decision_note.required_if' => 'Say what needs changing.']);
 
         $timesheet->update(['status' => $data['decision'], 'decision_note' => $data['decision_note'] ?? null, 'decided_by_id' => $me->id, 'decided_at' => now()]);
+        $week = $timesheet->week_starts_on->format('j M');
+        $timesheet->user?->notify(new DueDateReminder(
+            $data['decision'] === 'approved' ? "Timesheet approved: week of {$week}" : "Timesheet sent back: week of {$week}",
+            $data['decision'] === 'approved' ? "Approved by {$me->name}." : $data['decision_note'],
+            route('timesheets.show', $timesheet, false),
+        ));
 
         return redirect()->route('timesheets.index', ['tab' => 'approve'])->with('status', $data['decision'] === 'approved'
             ? "Approved {$timesheet->user->name}’s timesheet."

@@ -46,6 +46,9 @@ class ShiftSwapTest extends TestCase
             ->assertSessionHasErrors(['decision_note' => 'Say why, so they both know.'], errorBag: 'decision'.$swap->id);
         $this->post(route('shift-swaps.decide', $swap), ['decision' => 'approved'])->assertSessionHas('status', 'Approved. The shift is now Sam Okafor’s.');
         $this->assertSame([$sam->id, 'approved'], [$shift->fresh()->user_id, $swap->fresh()->status]);
+        $this->assertSame(['Shift swap approved: Mon 14 Dec — The shift is now Sam Okafor’s.'], $tom->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all());
+        $this->assertCount(1, $sam->notifications);
+        $this->assertCount(0, $planner->notifications);
         $this->post(route('shift-swaps.decide', $swap), ['decision' => 'approved'])->assertStatus(409);
     }
 

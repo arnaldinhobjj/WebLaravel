@@ -48,6 +48,10 @@ class TimesheetTest extends TestCase
         $this->put(route('timesheets.save', '2026-12-07'), ['action' => 'submit', 'hours' => ['2026-12-07' => '8.5', '2026-12-08' => '8.5']])->assertSessionHasNoErrors();
         $this->actingAs($manager)->post(route('timesheets.decide', $timesheet), ['decision' => 'approved'])->assertSessionHas('status', 'Approved Sam Okafor’s timesheet.');
         $this->assertSame(['approved', null], [$timesheet->fresh()->status, $timesheet->fresh()->decision_note]);
+        $this->assertEqualsCanonicalizing(
+            ['Timesheet sent back: week of 7 Dec — Tuesday was 8.5', 'Timesheet approved: week of 7 Dec — Approved by Priya Natarajan.'],
+            $sam->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all(),
+        );
     }
 
     public function test_only_the_manager_or_an_approver_sees_and_decides_a_timesheet(): void

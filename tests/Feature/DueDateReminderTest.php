@@ -8,6 +8,7 @@ use App\Models\Building;
 use App\Models\BuildingCertificate;
 use App\Models\CleaningArea;
 use App\Models\CleaningLog;
+use App\Models\CompanyEvent;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
 use App\Models\Defibrillator;
@@ -45,6 +46,8 @@ use App\Models\RackingRun;
 use App\Models\RightToWorkCheck;
 use App\Models\SafetyRole;
 use App\Models\SafetyStation;
+use App\Models\Shift;
+use App\Models\ShiftSwap;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\Substance;
@@ -52,6 +55,7 @@ use App\Models\Supplier;
 use App\Models\SupplierCertificate;
 use App\Models\SupplyRequest;
 use App\Models\Tag;
+use App\Models\Timesheet;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
 use App\Models\TrainingRequest;
@@ -504,5 +508,43 @@ class DueDateReminderTest extends TestCase
         $this->assertSame([], $bells($sam));
 
         $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+    }
+
+    public function test_timesheets_shift_swaps_and_events_send_reminders(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $planner = User::factory()->withPermissions('shifts.edit')->create();
+        $approver = User::factory()->withPermissions('timesheets.approve')->create();
+        $priya = User::factory()->create(['name' => 'Priya Natarajan']);
+        $tom = User::factory()->create(['name' => 'Tom Achebe', 'manager_id' => $priya->id]);
+        $sam = User::factory()->create(['name' => 'Sam Okafor']);
+
+        Timesheet::create(['user_id' => $tom->id, 'week_starts_on' => '2026-11-30', 'status' => 'draft']);
+        Timesheet::create(['user_id' => $tom->id, 'week_starts_on' => '2026-12-07', 'status' => 'draft']);
+        Timesheet::create(['user_id' => $tom->id, 'week_starts_on' => '2026-11-23', 'status' => 'submitted', 'submitted_at' => '2026-12-07 17:00']);
+        Timesheet::create(['user_id' => $sam->id, 'week_starts_on' => '2026-11-23', 'status' => 'submitted', 'submitted_at' => '2026-12-09 17:00']);
+        $soon = Shift::create(['user_id' => $sam->id, 'starts_at' => '2026-12-11 06:00', 'ends_at' => '2026-12-11 14:00']);
+        $later = Shift::create(['user_id' => $tom->id, 'starts_at' => '2026-12-18 06:00', 'ends_at' => '2026-12-18 14:00']);
+        ShiftSwap::create(['shift_id' => $soon->id, 'from_user_id' => $sam->id, 'status' => 'offered']);
+        ShiftSwap::create(['shift_id' => $later->id, 'from_user_id' => $tom->id, 'taken_by_id' => $sam->id, 'status' => 'taken']);
+        $event = CompanyEvent::create(['title' => 'Summer barbecue', 'location' => 'Yard', 'starts_at' => '2026-12-11 16:00']);
+        $event->signups()->create(['user_id' => $priya->id, 'status' => 'going']);
+        $event->signups()->create(['user_id' => $sam->id, 'status' => 'waitlist']);
+        CompanyEvent::create(['title' => 'Called off', 'starts_at' => '2026-12-11 12:00', 'cancelled_at' => now()])->signups()->create(['user_id' => $tom->id, 'status' => 'going']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertSame(['Submit your timesheet for the week of 30 Nov — It’s still a draft, so it can’t be approved.'], $bells($tom));
+        $this->assertEqualsCanonicalizing([
+            'Tom Achebe’s timesheet is waiting for approval — Week of 23 Nov, submitted 7 Dec.',
+            'Tomorrow: Summer barbecue — 16:00 at Yard. Can’t make it? Let the next person have your place.',
+        ], $bells($priya));
+        $this->assertSame([], $bells($approver));
+        $this->assertSame(['Shift swap to approve: Fri 18 Dec — Sam Okafor has taken Tom Achebe’s shift.'], $bells($planner));
+        $this->assertSame(['Nobody has taken your shift on Fri 11 Dec yet — It’s still yours unless someone takes it and a rota planner approves.'], $bells($sam));
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $this->assertCount(2, $bells($priya));
     }
 }
