@@ -2,10 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AlarmActivation;
+use App\Models\ChangeRequest;
+use App\Models\ContractorVisit;
+use App\Models\DeliveryDiscrepancy;
 use App\Models\Incident;
 use App\Models\IncidentNote;
+use App\Models\KbArticle;
+use App\Models\LockupCheck;
 use App\Models\MaintenanceLog;
 use App\Models\Patrol;
+use App\Models\ServiceOutage;
+use App\Models\ServiceOutageUpdate;
 use App\Models\TicketActivity;
 use App\Models\TrainingRecord;
 use App\Models\User;
@@ -22,8 +30,10 @@ use Illuminate\View\View;
 
 /**
  * What happened recently across Fort Vale: ticket changes and replies,
- * incidents, visitors, training and maintenance, newest first. Each kind
- * only shows to people allowed to see it, and only the items they may open.
+ * incidents, visitors, training, maintenance, work orders, patrols, lock-ups,
+ * alarms, contractors, delivery problems, changes, outages and new articles,
+ * newest first. Each kind only shows to people allowed to see it, and only
+ * the items they may open.
  */
 class ActivityController extends Controller
 {
@@ -44,6 +54,13 @@ class ActivityController extends Controller
         'maintenance' => ['label' => 'Maintenance', 'permission' => 'maintenance.view'],
         'work_orders' => ['label' => 'Work orders', 'permission' => 'work_orders.view'],
         'patrols' => ['label' => 'Patrols', 'permission' => 'patrols.view'],
+        'lock_ups' => ['label' => 'Lock-ups', 'permission' => 'lockups.view'],
+        'alarms' => ['label' => 'Alarms', 'permission' => 'alarms.view'],
+        'contractors' => ['label' => 'Contractors', 'permission' => 'contractors.view'],
+        'discrepancies' => ['label' => 'Delivery problems', 'permission' => 'discrepancies.view'],
+        'changes' => ['label' => 'Changes', 'permission' => 'changes.view'],
+        'outages' => ['label' => 'Outages', 'permission' => 'outages.view'],
+        'knowledge' => ['label' => 'Knowledge base', 'permission' => 'knowledge_base.view'],
     ];
 
     public function index(Request $request): View
@@ -221,6 +238,172 @@ class ActivityController extends Controller
                     .($patrol->problem_count > 0 ? ", found {$patrol->problem_count} ".str('problem')->plural($patrol->problem_count) : ''),
                 'target' => 'patrol',
                 'url' => route('patrols.show', $patrol),
+            ]);
+    }
+
+    /**
+     * Buildings locked up for the night, with any problems found.
+     *
+     * @return Collection<int, array{at: Carbon, kind: string, actor: string, text: string, target: string, url: string}>
+     */
+    private function lockUps(User $me, Carbon $since): Collection
+    {
+        return LockupCheck::with(['checkedBy', 'building:id,name'])->where('checked_at', '>=', $since)->latest('checked_at')->limit(self::PER_KIND)->get()
+            ->map(fn (LockupCheck $check): array => [
+                'at' => $check->checked_at,
+                'kind' => 'lock_ups',
+                'actor' => $check->checkedBy?->name ?? 'Someone',
+                'text' => 'locked up'.($check->alarm_set ? '' : ' without setting the alarm')
+                    .($check->problems > 0 ? ", found {$check->problems} ".str('problem')->plural($check->problems) : ''),
+                'target' => $check->building?->name ?? 'building',
+                'url' => route('lock-up.show', $check),
+            ]);
+    }
+
+    /**
+     * Intruder alarms going off.
+     *
+     * @return Collection<int, array{at: Carbon, kind: string, actor: string, text: string, target: string, url: string}>
+     */
+    private function alarms(User $me, Carbon $since): Collection
+    {
+        return AlarmActivation::with('building:id,name')->where('activated_at', '>=', $since)->latest('activated_at')->limit(self::PER_KIND)->get()
+            ->map(fn (AlarmActivation $alarm): array => [
+                'at' => $alarm->activated_at,
+                'kind' => 'alarms',
+                'actor' => 'The alarm',
+                'text' => 'went off'.($alarm->zone ? " in {$alarm->zone}" : '').' ('.mb_strtolower($alarm->causeLabel()).')',
+                'target' => $alarm->building?->name ?? 'building',
+                'url' => route('alarms.index', ['building' => $alarm->building_id]),
+            ]);
+    }
+
+    /**
+     * Contractors signing in and out.
+     *
+     * @return Collection<int, array{at: Carbon, kind: string, actor: string, text: string, target: string, url: string}>
+     */
+    private function contractors(User $me, Carbon $since): Collection
+    {
+        $visits = ContractorVisit::with('building:id,name')
+            ->where(fn (Builder $query) => $query->where('signed_in_at', '>=', $since)->orWhere('signed_out_at', '>=', $since))
+            ->latest('id')->limit(self::PER_KIND)->get();
+
+        return $visits->flatMap(fn (ContractorVisit $visit): array => array_values(array_filter([
+            $visit->signed_in_at?->gte($since) ? [
+                'at' => $visit->signed_in_at, 'kind' => 'contractors', 'actor' => "{$visit->contact_name} ({$visit->company})",
+                'text' => "signed in ({$visit->work})", 'target' => $visit->building?->name ?? ($visit->location ?? ''),
+                'url' => route('contractors.index', ['tab' => 'all']),
+            ] : null,
+            $visit->signed_out_at?->gte($since) ? [
+                'at' => $visit->signed_out_at, 'kind' => 'contractors', 'actor' => "{$visit->contact_name} ({$visit->company})",
+                'text' => 'signed out', 'target' => $visit->building?->name ?? ($visit->location ?? ''),
+                'url' => route('contractors.index', ['tab' => 'all']),
+            ] : null,
+        ])));
+    }
+
+    /**
+     * Short, damaged or wrong deliveries logged.
+     *
+     * @return Collection<int, array{at: Carbon, kind: string, actor: string, text: string, target: string, url: string}>
+     */
+    private function discrepancies(User $me, Carbon $since): Collection
+    {
+        return DeliveryDiscrepancy::with(['recordedBy', 'supplier:id,name'])->where('created_at', '>=', $since)->latest('id')->limit(self::PER_KIND)->get()
+            ->map(fn (DeliveryDiscrepancy $discrepancy): array => [
+                'at' => $discrepancy->created_at,
+                'kind' => 'discrepancies',
+                'actor' => $discrepancy->recordedBy?->name ?? 'Someone',
+                'text' => 'logged '.mb_strtolower(DeliveryDiscrepancy::KINDS[$discrepancy->kind] ?? $discrepancy->kind).': '.$discrepancy->item,
+                'target' => $discrepancy->supplier?->name ?? 'supplier',
+                'url' => route('discrepancies.edit', $discrepancy),
+            ]);
+    }
+
+    /**
+     * Change requests raised, decided and closed.
+     *
+     * @return Collection<int, array{at: Carbon, kind: string, actor: string, text: string, target: string, url: string}>
+     */
+    private function changes(User $me, Carbon $since): Collection
+    {
+        $changes = ChangeRequest::with(['requestedBy', 'decidedBy'])
+            ->where(fn (Builder $query) => $query->where('created_at', '>=', $since)->orWhere('decided_at', '>=', $since)->orWhere('closed_at', '>=', $since))
+            ->latest('id')->limit(self::PER_KIND)->get();
+        $closed = ['done' => 'was done', 'rolled_back' => 'was rolled back', 'cancelled' => 'was cancelled'];
+
+        return $changes->flatMap(fn (ChangeRequest $change): array => array_values(array_filter([
+            $change->created_at->gte($since) ? [
+                'at' => $change->created_at, 'kind' => 'changes', 'actor' => $change->requestedBy?->name ?? 'Someone',
+                'text' => 'raised '.($change->kind === 'standard' ? 'a standard change' : 'a change')." to {$change->system}",
+                'target' => "{$change->reference()} {$change->title}", 'url' => route('changes.show', $change),
+            ] : null,
+            $change->decided_by_id !== null && $change->decided_at?->gte($since) ? [
+                'at' => $change->decided_at, 'kind' => 'changes', 'actor' => $change->decidedBy?->name ?? 'Someone',
+                'text' => $change->status === 'rejected' ? 'rejected' : 'approved',
+                'target' => "{$change->reference()} {$change->title}", 'url' => route('changes.show', $change),
+            ] : null,
+            isset($closed[$change->status]) && $change->closed_at?->gte($since) ? [
+                'at' => $change->closed_at, 'kind' => 'changes', 'actor' => $change->reference(),
+                'text' => $closed[$change->status],
+                'target' => $change->title, 'url' => route('changes.show', $change),
+            ] : null,
+        ])));
+    }
+
+    /**
+     * Systems going down, updates posted and outages resolved.
+     *
+     * @return Collection<int, array{at: Carbon, kind: string, actor: string, text: string, target: string, url: string}>
+     */
+    private function outages(User $me, Carbon $since): Collection
+    {
+        $outages = ServiceOutage::with('reportedBy')
+            ->where(fn (Builder $query) => $query->where('started_at', '>=', $since)->orWhere('resolved_at', '>=', $since))
+            ->latest('id')->limit(self::PER_KIND)->get();
+
+        $events = $outages->flatMap(fn (ServiceOutage $outage): array => array_values(array_filter([
+            $outage->started_at->gte($since) ? [
+                'at' => $outage->started_at, 'kind' => 'outages', 'actor' => $outage->service,
+                'text' => $outage->impact === 'down' ? 'went down' : 'slowed down', 'target' => $outage->summary,
+                'url' => route('outages.show', $outage),
+            ] : null,
+            $outage->resolved_at?->gte($since) ? [
+                'at' => $outage->resolved_at, 'kind' => 'outages', 'actor' => $outage->service,
+                'text' => 'is back up', 'target' => $outage->summary,
+                'url' => route('outages.show', $outage),
+            ] : null,
+        ])));
+
+        $updates = ServiceOutageUpdate::with('postedBy')->where('created_at', '>=', $since)->latest('id')->limit(self::PER_KIND)->get();
+        $services = ServiceOutage::whereKey($updates->pluck('service_outage_id')->unique()->all())->pluck('service', 'id');
+
+        return $events->concat($updates->map(fn (ServiceOutageUpdate $update): array => [
+            'at' => $update->created_at,
+            'kind' => 'outages',
+            'actor' => $update->postedBy?->name ?? 'Someone',
+            'text' => 'posted an update',
+            'target' => $services[$update->service_outage_id] ?? 'outage',
+            'url' => route('outages.show', $update->service_outage_id),
+        ]));
+    }
+
+    /**
+     * Knowledge base articles published.
+     *
+     * @return Collection<int, array{at: Carbon, kind: string, actor: string, text: string, target: string, url: string}>
+     */
+    private function knowledge(User $me, Carbon $since): Collection
+    {
+        return KbArticle::published()->with('author')->where('published_at', '>=', $since)->latest('published_at')->limit(self::PER_KIND)->get()
+            ->map(fn (KbArticle $article): array => [
+                'at' => $article->published_at,
+                'kind' => 'knowledge',
+                'actor' => $article->author?->name ?? 'Someone',
+                'text' => 'published an article',
+                'target' => $article->title,
+                'url' => route('kb.show', $article),
             ]);
     }
 }

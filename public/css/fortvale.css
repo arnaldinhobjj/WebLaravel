@@ -2133,6 +2133,13 @@ a.pill { text-decoration: none; }
 .patrol-form input[type="text"] { flex: 1 1 200px; min-width: 0; padding: 6px 8px; }
 .checkpoint-list { margin: 0; padding-left: 20px; line-height: 1.8; }
 .activity-patrols { background: #2b6f8a; }
+.activity-lock_ups { background: #4a5a78; }
+.activity-alarms { background: #c2185b; }
+.activity-contractors { background: #8a6d1f; }
+.activity-discrepancies { background: #6d4c41; }
+.activity-changes { background: #3949ab; }
+.activity-outages { background: #d84315; }
+.activity-knowledge { background: #00897b; }
 
 /* ---------- Access control ---------- */
 
