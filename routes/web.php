@@ -136,6 +136,7 @@ use App\Http\Controllers\RollCallController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\SafetyRoleController;
 use App\Http\Controllers\SafetyStationController;
+use App\Http\Controllers\SafetyWeekReportController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\SavedTicketViewController;
 use App\Http\Controllers\ServiceOutageController;
@@ -1298,6 +1299,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/expiring', 'index')->name('expiring');
         Route::get('/expiring/export', 'export')->name('expiring.export');
     });
+
+    // Reports: a week of health and safety at a glance.
+    Route::get('/reports/safety-week', [SafetyWeekReportController::class, 'index'])->middleware('can:safety-week')->name('reports.safety-week');
 
     // Reports: how much of the office is used, desks, rooms and days in.
     Route::prefix('reports')->name('reports.')->middleware('can:reports.space')->controller(SpaceReportController::class)->group(function () {

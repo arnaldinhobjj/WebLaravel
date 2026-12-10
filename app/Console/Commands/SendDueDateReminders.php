@@ -94,6 +94,8 @@ use App\Models\WhistleblowingReport;
 use App\Models\YardTrailer;
 use App\Notifications\DueDateReminder;
 use App\Services\SafetyCover;
+use App\Services\SafetyWeek;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -211,7 +213,7 @@ class SendDueDateReminders extends Command
             + $this->remindAboutSafetyChecks() + $this->remindAboutSafetyRegisters() + $this->remindAboutLeavers()
             + $this->remindAboutPeopleRegisters() + $this->remindManagers() + $this->remindAboutTimesheetsSwapsAndEvents()
             + $this->remindAboutSecurityRegisters() + $this->remindAboutLogisticsRegisters() + $this->remindAboutFinanceRegisters()
-            + $this->remindAboutGovernanceRegisters() + $this->remindAboutItAndPlantRegisters();
+            + $this->remindAboutGovernanceRegisters() + $this->remindAboutItAndPlantRegisters() + $this->sendSafetyWeek();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -1932,6 +1934,30 @@ class SendDueDateReminders extends Command
      *
      * @return Collection<int, User>
      */
+    /**
+     * Last week's safety summary, in the bell of everyone who reads the
+     * compliance report, on the first run of each week. Each person's line
+     * counts only the registers they may see.
+     */
+    private function sendSafetyWeek(): int
+    {
+        $lastWeek = CarbonImmutable::today()->subWeek();
+        $sent = 0;
+        foreach ($this->peopleWhoCan('reports.compliance') as $user) {
+            $week = new SafetyWeek($user, $lastWeek);
+            if (! SafetyWeek::isVisibleTo($user)) {
+                continue;
+            }
+            $sent += $this->sendOnce(
+                "safety-week:{$week->start->toDateString()}:{$user->id}",
+                collect([$user]),
+                new DueDateReminder('Safety week of '.$week->start->format('j M'), $week->summary(), route('reports.safety-week', ['week' => $week->start->toDateString()], false)),
+            );
+        }
+
+        return $sent;
+    }
+
     private function peopleWhoCan(string $permission): Collection
     {
         return User::with(['tags', 'department.tags'])->get()->filter(fn (User $user): bool => $user->hasPermission($permission))->values();
