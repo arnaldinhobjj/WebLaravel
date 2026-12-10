@@ -20,6 +20,7 @@ use App\Models\CompanyEvent;
 use App\Models\Contract;
 use App\Models\ContractorVisit;
 use App\Models\CorrectiveAction;
+use App\Models\CourierBooking;
 use App\Models\Dashboard;
 use App\Models\Defibrillator;
 use App\Models\DeliveryDiscrepancy;
@@ -327,6 +328,7 @@ class DatabaseSeeder extends Seeder
         $this->seedDiscrepancies($people);
         $this->seedSupplierReturns($people);
         $this->seedPackaging($people);
+        $this->seedCouriers($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -740,7 +742,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedShipments($people): void
     {
-        Tag::where('name', 'Reception')->first()?->update(['permissions' => ['visitors.view', 'visitors.create', 'visitors.edit', 'shipments.view', 'shipments.create', 'shipments.edit']]);
+        Tag::where('name', 'Reception')->first()?->update(['permissions' => ['visitors.view', 'visitors.create', 'visitors.edit', 'shipments.view', 'shipments.create', 'shipments.edit', 'couriers.view', 'couriers.create', 'couriers.edit']]);
         $order = fn (string $title): ?PurchaseOrder => PurchaseOrder::where('title', $title)->first();
         $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
 
@@ -3218,6 +3220,21 @@ class DatabaseSeeder extends Seeder
                 'packaging_type_id' => $type->id, 'counterparty' => $counterparty, 'direction' => $direction, 'quantity' => $quantity,
                 'moved_on' => today()->subDays($daysAgo), 'reference' => $reference, 'recorded_by_id' => $people['Tom Achebe']->id,
             ]);
+        }
+    }
+
+    private function seedCouriers($people): void
+    {
+        // Signed contracts waiting to be booked, samples booked with DPD for
+        // tomorrow, a drill going back for repair that's been on its way a
+        // week, and last week's delivered pack.
+        foreach ([
+            ['requested_by_id' => $people['Priya Natarajan']->id, 'recipient' => 'Harbour Lane Solicitors', 'address' => "4 Harbour Lane\nBristol", 'postcode' => 'BS1 4QA', 'contents' => 'Signed lease, original copy', 'parcels' => 1, 'service' => 'timed', 'needed_by' => today()->addDays(2), 'status' => 'requested'],
+            ['requested_by_id' => $people['Sam Okafor']->id, 'recipient' => 'Nordic Fixings', 'address' => "Unit 7, Kestrel Park\nLeeds", 'postcode' => 'LS10 1RB', 'phone' => '0113 496 0123', 'contents' => 'Sample anchor bolts for testing', 'parcels' => 2, 'weight_kg' => 6.5, 'service' => 'next_day', 'status' => 'booked', 'carrier' => 'dpd', 'tracking_number' => '15501234567890', 'cost_cents' => 1295, 'collection_on' => today()->addDay(), 'booked_by_id' => $people['Tom Achebe']->id],
+            ['requested_by_id' => $people['Tom Achebe']->id, 'recipient' => 'ToolCare Repairs', 'address' => "18 Mill Road\nSwindon", 'postcode' => 'SN2 2DD', 'contents' => 'Hammer drill for warranty repair', 'parcels' => 1, 'weight_kg' => 3.2, 'service' => 'standard', 'status' => 'collected', 'carrier' => 'parcelforce', 'tracking_number' => 'PB123456789GB', 'cost_cents' => 899, 'collection_on' => today()->subDays(7), 'booked_by_id' => $people['Tom Achebe']->id],
+            ['requested_by_id' => $people['Priya Natarajan']->id, 'recipient' => 'Jo Whitfield', 'address' => "22 Elm Close\nBath", 'postcode' => 'BA2 3HT', 'contents' => 'Starter pack and laptop', 'parcels' => 1, 'weight_kg' => 4, 'service' => 'next_day', 'status' => 'delivered', 'carrier' => 'royal_mail', 'tracking_number' => 'TT123456785GB', 'cost_cents' => 745, 'collection_on' => today()->subDays(9), 'booked_by_id' => $people['Tom Achebe']->id, 'delivered_on' => today()->subDays(8)],
+        ] as $booking) {
+            CourierBooking::create($booking);
         }
     }
 }

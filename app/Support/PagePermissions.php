@@ -70,6 +70,7 @@ class PagePermissions
         'discrepancies' => ['label' => 'Delivery discrepancies', 'abilities' => ['view', 'create', 'edit']],
         'supplier_returns' => ['label' => 'Returns to supplier', 'abilities' => ['view', 'create', 'edit']],
         'packaging' => ['label' => 'Returnable packaging', 'abilities' => ['view', 'create', 'edit']],
+        'couriers' => ['label' => 'Couriers', 'abilities' => ['view', 'create', 'edit']],
         'stock' => [
             'label' => 'Warehouses and stock',
             'abilities' => ['view', 'create', 'edit', 'delete'],

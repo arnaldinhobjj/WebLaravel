@@ -26,6 +26,7 @@ use App\Http\Controllers\ComplianceReportController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\ContractorVisitController;
 use App\Http\Controllers\CorrectiveActionController;
+use App\Http\Controllers\CourierController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
@@ -849,6 +850,19 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->middleware('can:packaging.create')->name('store');
         Route::post('/types', 'storeType')->middleware('can:packaging.edit')->name('types.store');
         Route::post('/types/{packagingType}/toggle', 'toggleType')->whereNumber('packagingType')->middleware('can:packaging.edit')->name('types.toggle');
+    });
+
+    // Couriers: parcels going out, asked for by anyone and booked by the mailroom.
+    Route::prefix('couriers')->name('couriers.')->middleware('can:couriers.view')->controller(CourierController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:couriers.create')->name('create');
+        Route::post('/', 'store')->middleware('can:couriers.create')->name('store');
+        Route::prefix('{booking}')->whereNumber('booking')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/book', 'book')->middleware('can:couriers.edit')->name('book');
+            Route::post('/progress', 'progress')->middleware('can:couriers.edit')->name('progress');
+            Route::post('/cancel', 'cancel')->name('cancel');
+        });
     });
 
     // Access control: badges, keys and fobs, what they open and whether they came back.
