@@ -93,6 +93,7 @@ use App\Http\Controllers\RackingController;
 use App\Http\Controllers\ReturnToWorkController;
 use App\Http\Controllers\RiskController;
 use App\Http\Controllers\RoomController;
+use App\Http\Controllers\SafetyRoleController;
 use App\Http\Controllers\SafetyStationController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\SavedTicketViewController;
@@ -566,6 +567,15 @@ Route::middleware('auth')->group(function () {
             Route::delete('/', 'destroy')->middleware('can:peeps.edit')->name('destroy');
             Route::post('/agree', 'agree')->name('agree');
         });
+    });
+
+    // Safety roles: first aiders, fire marshals and the cover each building needs.
+    Route::prefix('safety-roles')->name('safety-roles.')->middleware('can:safety_roles.view')->controller(SafetyRoleController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/roles', 'storeRole')->middleware('can:safety_roles.edit')->name('roles.store');
+        Route::post('/holders', 'storeHolder')->middleware('can:safety_roles.edit')->name('holders.store');
+        Route::delete('/holders/{holder}', 'destroyHolder')->whereNumber('holder')->middleware('can:safety_roles.edit')->name('holders.destroy');
+        Route::post('/targets', 'storeTarget')->middleware('can:safety_roles.edit')->name('targets.store');
     });
 
     // Ladders: the register and its detailed inspections.

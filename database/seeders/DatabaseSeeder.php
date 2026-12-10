@@ -83,6 +83,7 @@ use App\Models\PurchaseOrder;
 use App\Models\RackingRun;
 use App\Models\Risk;
 use App\Models\Room;
+use App\Models\SafetyRole;
 use App\Models\SafetyStation;
 use App\Models\SaltDelivery;
 use App\Models\Shift;
@@ -277,6 +278,7 @@ class DatabaseSeeder extends Seeder
         $this->seedForklifts($people);
         $this->seedLev($people);
         $this->seedEvacuationPlans($people);
+        $this->seedSafetyRoles($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2731,6 +2733,28 @@ class DatabaseSeeder extends Seeder
                 'author_id' => $people['Alex Morgan']->id,
             ]);
             $plan->buddies()->sync(array_map(fn (string $buddy): int => $people[$buddy]->id, $buddies));
+        }
+    }
+
+    private function seedSafetyRoles($people): void
+    {
+        $building = fn (string $name): int => Building::where('name', $name)->value('id');
+        $firstAider = SafetyRole::create(['name' => 'First aider', 'training_course_id' => TrainingCourse::where('name', 'First aid')->value('id')]);
+        $marshal = SafetyRole::create(['name' => 'Fire marshal', 'training_course_id' => TrainingCourse::where('name', 'Fire warden')->value('id')]);
+
+        // [role, building, needed, holders]
+        foreach ([
+            [$firstAider, 'Building C', 2, ['Alex Morgan', 'Helena Brandt']],
+            [$marshal, 'Building C', 2, ['Alex Morgan', 'Tom Achebe']],
+            [$firstAider, 'Workshop', 1, ['Derek Lamar']],
+            [$marshal, 'Workshop', 1, []],
+            [$firstAider, 'Warehouse B', 1, ['Tom Achebe']],
+            [$marshal, 'Warehouse B', 1, ['Tom Achebe']],
+        ] as [$role, $name, $needed, $holders]) {
+            $role->targets()->create(['building_id' => $building($name), 'needed' => $needed]);
+            foreach ($holders as $holder) {
+                $role->holders()->create(['user_id' => $people[$holder]->id, 'building_id' => $building($name)]);
+            }
         }
     }
 }
