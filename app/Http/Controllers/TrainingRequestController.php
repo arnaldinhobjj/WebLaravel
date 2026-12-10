@@ -93,7 +93,7 @@ class TrainingRequestController extends Controller
             'decision_note' => ['nullable', 'string', 'max:500', 'required_if:decision,declined'],
         ], ['decision_note.required_if' => 'Say why, so they know where they stand.']);
 
-        $trainingRequest->update(['status' => $data['decision'], 'decision_note' => $data['decision_note'] ?? null, 'decided_by_id' => $me->id, 'decided_at' => now()]);
+        $this->transition($trainingRequest, ['pending'], ['status' => $data['decision'], 'decision_note' => $data['decision_note'] ?? null, 'decided_by_id' => $me->id, 'decided_at' => now()]);
 
         return redirect()->route('training-requests.show', $trainingRequest)->with('status', $data['decision'] === 'approved'
             ? 'Approved. A training administrator will book it.'
@@ -109,7 +109,7 @@ class TrainingRequestController extends Controller
             'cost' => ['nullable', 'numeric', 'min:0', 'max:100000'],
         ]);
 
-        $trainingRequest->update([...$data, 'status' => 'booked', 'booked_by_id' => CurrentUser::get()->id]);
+        $this->transition($trainingRequest, ['approved'], [...$data, 'status' => 'booked', 'booked_by_id' => CurrentUser::get()->id]);
 
         return redirect()->route('training-requests.show', $trainingRequest)->with('status', "Booked for {$trainingRequest->booked_on->format('j M Y')}.");
     }
@@ -126,6 +126,7 @@ class TrainingRequestController extends Controller
         }
 
         DB::connection($trainingRequest->getConnectionName())->transaction(function () use ($trainingRequest): void {
+            $this->transition($trainingRequest, ['booked'], ['status' => 'done']);
             $record = $trainingRequest->course ? TrainingRecord::create([
                 'user_id' => $trainingRequest->user_id,
                 'training_course_id' => $trainingRequest->training_course_id,
@@ -134,7 +135,9 @@ class TrainingRequestController extends Controller
                 'note' => 'From a training request',
                 'recorded_by_id' => CurrentUser::get()->id,
             ]) : null;
-            $trainingRequest->update(['status' => 'done', 'training_record_id' => $record?->id]);
+            if ($record) {
+                $trainingRequest->update(['training_record_id' => $record->id]);
+            }
         });
 
         return redirect()->route('training-requests.show', $trainingRequest)->with('status', $trainingRequest->course
@@ -149,8 +152,25 @@ class TrainingRequestController extends Controller
         abort_unless($trainingRequest->user_id === $me->id || $me->can('training_requests.manage'), 403);
         abort_unless(in_array($trainingRequest->status, ['pending', 'approved', 'booked'], true), 409, 'This request is already closed.');
 
-        $trainingRequest->update(['status' => 'cancelled']);
+        $this->transition($trainingRequest, ['pending', 'approved', 'booked'], ['status' => 'cancelled']);
 
         return redirect()->route('training-requests.show', $trainingRequest)->with('status', 'Request cancelled.');
+    }
+
+    /**
+     * Moves the request on only if it's still in one of the statuses it was
+     * loaded in, so two people acting at once can't overwrite each other.
+     *
+     * @param  list<string>  $from
+     * @param  array<string, mixed>  $changes
+     */
+    private function transition(TrainingRequest $trainingRequest, array $from, array $changes): void
+    {
+        $attributes = $trainingRequest->newInstance()->forceFill($changes)->getAttributes();
+        $changed = TrainingRequest::whereKey($trainingRequest->id)->whereIn('status', $from)
+            ->update([...$attributes, 'updated_at' => now()]);
+        abort_unless($changed === 1, 409, 'Someone else has just changed this request; reload the page.');
+
+        $trainingRequest->forceFill($changes)->syncOriginal();
     }
 }

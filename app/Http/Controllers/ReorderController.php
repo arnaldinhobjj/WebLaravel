@@ -67,6 +67,9 @@ class ReorderController extends Controller
         if ($quantities->contains(null)) {
             throw ValidationException::withMessages(['items' => 'Say how many of each ticked item to order.'])->errorBag($bag);
         }
+        if ($quantities->count() > PurchaseOrder::MAX_LINES) {
+            throw ValidationException::withMessages(['items' => 'Tick up to '.PurchaseOrder::MAX_LINES.' items for one order; order the rest on a second one.'])->errorBag($bag);
+        }
 
         $supplier = Supplier::findOrFail($data['supplier_id']);
         if (! $supplier->canBeOrderedFrom()) {

@@ -59,4 +59,45 @@ class TrainingRequestTest extends TestCase
         $this->actingAs($sam)->post(route('training-requests.cancel', $request))->assertSessionHas('status', 'Request cancelled.');
         $this->assertSame('cancelled', $request->fresh()->status);
     }
+
+    public function test_a_request_that_changes_while_someone_acts_on_it_is_not_overwritten(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $manager = User::factory()->create();
+        $sam = User::factory()->create(['manager_id' => $manager->id]);
+        $admin = User::factory()->withPermissions('training_requests.view', 'training_requests.manage')->create();
+        $request = TrainingRequest::create(['user_id' => $sam->id, 'title' => 'First aid at work', 'reason' => 'Short on nights', 'status' => 'pending']);
+
+        // Another request changes the row after this one has loaded it.
+        $meanwhile = function (array $changes) use ($request): void {
+            TrainingRequest::flushEventListeners();
+            $done = false;
+            TrainingRequest::retrieved(function (TrainingRequest $loaded) use (&$done, $changes, $request): void {
+                if (! $done && $loaded->id === $request->id) {
+                    $done = true;
+                    TrainingRequest::query()->whereKey($request->id)->toBase()->update($changes);
+                }
+            });
+        };
+
+        $meanwhile(['status' => 'cancelled']);
+        $this->actingAs($manager)->post(route('training-requests.decide', $request), ['decision' => 'approved'])->assertStatus(409);
+        $this->assertSame(['cancelled', null], [$request->fresh()->status, $request->fresh()->decided_by_id]);
+
+        $request->forceFill(['status' => 'approved'])->save();
+        $meanwhile(['status' => 'cancelled']);
+        $this->actingAs($admin)->post(route('training-requests.book', $request), ['booked_on' => '2026-12-08'])->assertStatus(409);
+        $this->assertSame(['cancelled', null], [$request->fresh()->status, $request->fresh()->booked_on]);
+
+        $request->forceFill(['status' => 'booked', 'booked_on' => '2026-12-08'])->save();
+        $meanwhile(['status' => 'cancelled']);
+        $this->post(route('training-requests.complete', $request))->assertStatus(409);
+        $this->assertSame('cancelled', $request->fresh()->status);
+
+        $request->forceFill(['status' => 'booked'])->save();
+        $meanwhile(['status' => 'done']);
+        $this->actingAs($sam)->post(route('training-requests.cancel', $request))->assertStatus(409);
+        $this->assertSame('done', $request->fresh()->status);
+        TrainingRequest::flushEventListeners();
+    }
 }

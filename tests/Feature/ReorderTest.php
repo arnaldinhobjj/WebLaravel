@@ -50,6 +50,9 @@ class ReorderTest extends TestCase
         $this->post(route('stock.reorder.store'), ['supplier_id' => $blocked->id, 'items' => [$hinges->id => ['include' => 1, 'quantity' => 8]]])
             ->assertSessionHasErrorsIn('supplier'.$blocked->id, ['items' => 'Acme Hardware is blocked, so nothing can be ordered from them.']);
         $this->post(route('stock.reorder.store'), ['supplier_id' => $nordic->id, 'items' => [$mystery->id => ['include' => 1, 'quantity' => 5]]])->assertStatus(422);
+        $tooMany = collect(range(1, PurchaseOrder::MAX_LINES + 1))->mapWithKeys(fn (int $n): array => [$n + 10000 => ['include' => 1, 'quantity' => 1]])->all();
+        $this->post(route('stock.reorder.store'), ['supplier_id' => $nordic->id, 'items' => $tooMany])
+            ->assertSessionHasErrorsIn('supplier'.$nordic->id, ['items' => 'Tick up to 30 items for one order; order the rest on a second one.']);
 
         $this->post(route('stock.reorder.store'), ['supplier_id' => $nordic->id, 'items' => [$bolts->id => ['include' => 1, 'quantity' => 120], $plugs->id => ['quantity' => 100]]])
             ->assertSessionHas('status', fn (string $status): bool => str_ends_with($status, 'saved as a draft with 1 item. Check the prices and submit it.'));
