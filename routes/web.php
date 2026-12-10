@@ -61,6 +61,7 @@ use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LadderController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LeaverController;
+use App\Http\Controllers\LevController;
 use App\Http\Controllers\LiftingEquipmentController;
 use App\Http\Controllers\LockerController;
 use App\Http\Controllers\LoginController;
@@ -538,6 +539,18 @@ Route::middleware('auth')->group(function () {
             Route::put('/', 'update')->middleware('can:forklifts.edit')->name('update');
             Route::post('/retire', 'retire')->middleware('can:forklifts.edit')->name('retire');
             Route::post('/checks', 'storeCheck')->middleware('can:forklifts.check')->name('checks.store');
+        });
+    });
+
+    // Extraction (LEV): systems and their COSHH thorough examinations.
+    Route::prefix('lev')->name('lev.')->middleware('can:lev.view')->controller(LevController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:lev.edit')->name('store');
+        Route::prefix('/{system}')->whereNumber('system')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:lev.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:lev.edit')->name('retire');
+            Route::post('/examinations', 'storeExamination')->middleware('can:lev.edit')->name('examinations.store');
         });
     });
 

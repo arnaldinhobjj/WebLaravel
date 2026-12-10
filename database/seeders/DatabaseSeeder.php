@@ -50,6 +50,7 @@ use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
 use App\Models\LeaverTask;
+use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
 use App\Models\Locker;
@@ -273,6 +274,7 @@ class DatabaseSeeder extends Seeder
         $this->seedBuildingCertificates($people);
         $this->seedRacking($people);
         $this->seedForklifts($people);
+        $this->seedLev($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2678,6 +2680,28 @@ class DatabaseSeeder extends Seeder
                 $truck->checks()->create([
                     'checked_on' => today()->subDays($daysAgo), 'hours' => $hours, 'passed' => $faults === [], 'faults' => $faults,
                     'notes' => $notes, 'user_id' => $people[$by]->id,
+                ]);
+            }
+        }
+    }
+
+    private function seedLev($people): void
+    {
+        $workshop = Building::where('name', 'Workshop')->value('id');
+        $lab = Building::where('name', 'Radiation lab')->value('id');
+        // [ref, name, takes away, building, where, design m/s, months, [[days ago, passed, measured, findings]]]
+        $systems = [
+            ['LEV 1', 'Welding bay extraction arms', 'Mild steel welding fume', $workshop, 'Welding bay', 0.50, 14, [[400, true, 0.62, null]]],
+            ['LEV 2', 'Woodwork dust extractor', 'Hardwood and MDF dust', $workshop, 'Joinery corner', 20.00, 14, [[380, true, 21.40, null], [5, false, 14.20, 'Duct to the planer split and leaking; airflow well below design.']]],
+            ['LEV 3', 'Fume cupboard', 'Solvent and acid vapour', $lab, 'Prep room', 0.50, 14, [[30, true, 0.55, null]]],
+            ['LEV 4', 'Battery charging bay extract', 'Hydrogen from charging lead-acid batteries', Building::where('name', 'Warehouse B')->value('id'), 'Charging bay', null, 14, []],
+        ];
+        foreach ($systems as [$reference, $name, $controls, $building, $where, $velocity, $months, $exams]) {
+            $system = LevSystem::create(['reference' => $reference, 'name' => $name, 'controls' => $controls, 'building_id' => $building, 'location' => $where, 'design_velocity' => $velocity, 'exam_months' => $months]);
+            foreach ($exams as [$daysAgo, $passed, $measured, $findings]) {
+                $system->examinations()->create([
+                    'examined_on' => today()->subDays($daysAgo), 'examiner' => 'AirSafe Ventilation Ltd', 'passed' => $passed,
+                    'measured_velocity' => $measured, 'findings' => $findings, 'report_ref' => 'AS-'.random_int(1000, 9999), 'user_id' => $people['Priya Natarajan']->id,
                 ]);
             }
         }
