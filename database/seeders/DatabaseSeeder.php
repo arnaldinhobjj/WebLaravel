@@ -3771,6 +3771,7 @@ class DatabaseSeeder extends Seeder
             $outage = ServiceOutage::forceCreate([
                 'service' => $service, 'impact' => $impact, 'initial_impact' => $impact, 'summary' => $summary, 'started_at' => $started,
                 'resolved_at' => $lasted === null ? null : $started->copy()->addMinutes($lasted), 'cause' => $cause, 'status' => $status,
+                'open_key' => ServiceOutage::openKeyFor($status === 'open' ? $service : null),
                 'reported_by_id' => $people[$reporter]->id, 'created_at' => $started, 'updated_at' => $started,
             ]);
             foreach ($updates as [$after, $body]) {

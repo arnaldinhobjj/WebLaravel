@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\ServiceOutage;
 use App\Models\Tag;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ServiceOutageTest extends TestCase
@@ -68,6 +70,30 @@ class ServiceOutageTest extends TestCase
         $this->get(route('outages.index'))->assertSeeInOrder(['Last 30 days', 'Email', '1', '45 min', '—', '99.90%'])->assertDontSee('VPN</td>', false);
         $this->get(route('outages.show', $outage))->assertSeeInOrder(['Working again', 'Started', '10 Dec 2026 09:15', 'Back', '10 Dec 2026 10:00 (45 min)', 'Cause', 'Regional fault', 'Reported by', 'Priya Natarajan', 'Updates', 'Sam Okafor', 'receiving is slow'])
             ->assertDontSee('Post an update');
+    }
+
+    public function test_two_reports_of_one_service_at_the_same_moment_open_one_outage(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $this->actingAs(User::factory()->withPermissions('outages.view', 'outages.create', 'outages.manage')->create());
+        $other = null;
+        // The other report is saved just after this one looked for an open outage and found none.
+        DB::connection((new ServiceOutage)->getConnectionName())->listen(function (QueryExecuted $query) use (&$other): void {
+            if ($other === null && preg_match('/^select\b.*\bservice_outages\b/i', $query->sql) === 1) {
+                $other = false;
+                $other = ServiceOutage::create(['service' => 'Email', 'impact' => 'down', 'summary' => 'No mail', 'started_at' => '2026-12-10 09:50:00', 'status' => 'open']);
+            }
+        });
+
+        $this->post(route('outages.store'), ['service' => 'email', 'impact' => 'down', 'summary' => 'Outlook says disconnected', 'started_at' => '2026-12-10T09:55'])
+            ->assertRedirect(route('outages.show', $other))->assertSessionHas('status', 'IT already know Email isn’t working. Updates appear here.');
+        $this->assertSame(1, ServiceOutage::count());
+
+        // Once it's closed, the service can be reported again.
+        $this->post(route('outages.resolve', $other), ['resolved_at' => '2026-12-10T10:00', 'cause' => 'Provider fault.'])->assertSessionHas('status');
+        $this->post(route('outages.store'), ['service' => 'Email', 'impact' => 'down', 'summary' => 'Down again', 'started_at' => '2026-12-10T10:00'])
+            ->assertSessionHas('status', 'Reported. IT have been told; updates appear here.');
+        $this->assertSame(['resolved', 'open'], ServiceOutage::orderBy('id')->pluck('status')->all());
     }
 
     public function test_availability_counts_only_the_time_a_service_was_down_in_the_last_30_days(): void

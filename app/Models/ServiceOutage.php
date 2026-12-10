@@ -37,6 +37,25 @@ class ServiceOutage extends Model
     }
 
     /**
+     * The open key is the service while it's open, so a second open outage
+     * for the same service breaks the unique index; it's cleared on closing.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $outage): void {
+            $outage->open_key = self::openKeyFor($outage->status === 'open' ? $outage->service : null);
+        });
+    }
+
+    /**
+     * The key an open outage of this service has: its name in lower case.
+     */
+    public static function openKeyFor(?string $service): ?string
+    {
+        return $service === null ? null : mb_strtolower(trim($service));
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function reportedBy(): BelongsTo

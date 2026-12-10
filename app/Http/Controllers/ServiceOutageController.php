@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -45,7 +46,8 @@ class ServiceOutageController extends Controller
 
     /**
      * Reports an outage. If the same service is already down it says so
-     * rather than opening it twice.
+     * rather than opening it twice, also when two people report it at the
+     * same moment: the open key's unique index lets only one of them in.
      */
     public function store(Request $request): RedirectResponse
     {
@@ -63,21 +65,26 @@ class ServiceOutageController extends Controller
         ]);
 
         $service = trim($data['service']);
-        $known = ServiceOutage::where('status', 'open')->get()
-            ->first(fn (ServiceOutage $outage): bool => mb_strtolower($outage->service) === mb_strtolower($service));
-        if ($known !== null) {
-            return redirect()->route('outages.show', $known)->with('status', 'IT already know '.$known->service.' isn’t working. Updates appear here.');
+        $known = fn (): ?ServiceOutage => ServiceOutage::where('open_key', ServiceOutage::openKeyFor($service))->first();
+        $alreadyKnown = fn (ServiceOutage $outage): RedirectResponse => redirect()->route('outages.show', $outage)
+            ->with('status', 'IT already know '.$outage->service.' isn’t working. Updates appear here.');
+        if ($open = $known()) {
+            return $alreadyKnown($open);
         }
 
-        $outage = ServiceOutage::create([
-            ...$data,
-            'initial_impact' => $data['impact'],
-            'service' => $service,
-            'summary' => trim($data['summary']),
-            'started_at' => CarbonImmutable::parse($data['started_at'])->startOfMinute(),
-            'status' => 'open',
-            'reported_by_id' => $me->id,
-        ]);
+        try {
+            $outage = ServiceOutage::create([
+                ...$data,
+                'initial_impact' => $data['impact'],
+                'service' => $service,
+                'summary' => trim($data['summary']),
+                'started_at' => CarbonImmutable::parse($data['started_at'])->startOfMinute(),
+                'status' => 'open',
+                'reported_by_id' => $me->id,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return $alreadyKnown($known() ?? abort(409, 'Someone has just reported it; reload the page.'));
+        }
 
         Notification::send($this->managers($me), new DueDateReminder(
             'Outage reported: '.$outage->service,
@@ -164,8 +171,9 @@ class ServiceOutageController extends Controller
      */
     private function transition(ServiceOutage $outage, array $changes): void
     {
+        $closing = isset($changes['status']) && $changes['status'] !== 'open' ? ['open_key' => null] : [];
         $changed = ServiceOutage::whereKey($outage->id)->where('status', 'open')
-            ->update([...$outage->newInstance()->forceFill($changes)->getAttributes(), 'updated_at' => now()]);
+            ->update([...$outage->newInstance()->forceFill($changes)->getAttributes(), ...$closing, 'updated_at' => now()]);
         abort_unless($changed === 1, 409, 'It has already been closed; reload the page.');
     }
 
