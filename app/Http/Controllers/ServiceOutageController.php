@@ -70,6 +70,7 @@ class ServiceOutageController extends Controller
 
         $outage = ServiceOutage::create([
             ...$data,
+            'initial_impact' => $data['impact'],
             'service' => $service,
             'summary' => trim($data['summary']),
             'started_at' => CarbonImmutable::parse($data['started_at'])->startOfMinute(),
@@ -106,7 +107,7 @@ class ServiceOutageController extends Controller
         ], ['body.required' => 'Say what’s happening.']);
 
         $this->transition($serviceOutage, ['impact' => $data['impact']]);
-        $serviceOutage->updates()->create(['body' => trim($data['body']), 'posted_by_id' => $me->id]);
+        $serviceOutage->updates()->create(['body' => trim($data['body']), 'impact' => $data['impact'], 'posted_by_id' => $me->id]);
         $this->tellReporter($serviceOutage->refresh(), $me, 'Update on '.$serviceOutage->service, trim($data['body']));
 
         return redirect()->route('outages.show', $serviceOutage)->with('status', 'Update posted.');
@@ -198,16 +199,17 @@ class ServiceOutageController extends Controller
         return ServiceOutage::whereIn('status', ['open', 'resolved'])
             ->where('started_at', '<', $to)
             ->where(fn ($query) => $query->whereNull('resolved_at')->orWhere('resolved_at', '>', $from))
-            ->get()
+            ->with('updates')->get()
             ->groupBy(fn (ServiceOutage $outage): string => mb_strtolower($outage->service))
             ->map(function (Collection $outages) use ($from, $to, $windowMinutes): array {
-                $down = $outages->where('impact', 'down')->sum(fn (ServiceOutage $outage): int => $outage->minutesBetween($from, $to));
+                $minutes = $outages->map(fn (ServiceOutage $outage): array => $outage->impactMinutesBetween($from, $to));
+                $down = $minutes->sum('down');
 
                 return [
                     'service' => $outages->sortByDesc('started_at')->first()->service,
                     'count' => $outages->count(),
                     'down' => $down,
-                    'degraded' => $outages->where('impact', 'degraded')->sum(fn (ServiceOutage $outage): int => $outage->minutesBetween($from, $to)),
+                    'degraded' => $minutes->sum('degraded'),
                     'percent' => round(100 * max(0, $windowMinutes - $down) / $windowMinutes, 2),
                 ];
             })

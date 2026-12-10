@@ -3769,13 +3769,13 @@ class DatabaseSeeder extends Seeder
             $started = now()->subHours($hoursAgo)->startOfMinute();
             $status = $lasted === null ? 'open' : (str_starts_with((string) $cause, 'Turned out') ? 'dismissed' : 'resolved');
             $outage = ServiceOutage::forceCreate([
-                'service' => $service, 'impact' => $impact, 'summary' => $summary, 'started_at' => $started,
+                'service' => $service, 'impact' => $impact, 'initial_impact' => $impact, 'summary' => $summary, 'started_at' => $started,
                 'resolved_at' => $lasted === null ? null : $started->copy()->addMinutes($lasted), 'cause' => $cause, 'status' => $status,
                 'reported_by_id' => $people[$reporter]->id, 'created_at' => $started, 'updated_at' => $started,
             ]);
             foreach ($updates as [$after, $body]) {
                 $at = $started->copy()->addMinutes($after);
-                ServiceOutageUpdate::forceCreate(['service_outage_id' => $outage->id, 'body' => $body, 'posted_by_id' => $sam, 'created_at' => $at, 'updated_at' => $at]);
+                ServiceOutageUpdate::forceCreate(['service_outage_id' => $outage->id, 'body' => $body, 'impact' => $impact, 'posted_by_id' => $sam, 'created_at' => $at, 'updated_at' => $at]);
             }
         }
     }

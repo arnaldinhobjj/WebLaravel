@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * A progress update on an outage, for everyone to read.
  */
-#[Fillable(['service_outage_id', 'body', 'posted_by_id'])]
+#[Fillable(['service_outage_id', 'body', 'impact', 'posted_by_id'])]
 class ServiceOutageUpdate extends Model
 {
     public function getConnectionName(): ?string

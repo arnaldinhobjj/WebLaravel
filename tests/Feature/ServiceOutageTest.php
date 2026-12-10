@@ -64,8 +64,8 @@ class ServiceOutageTest extends TestCase
         $this->post(route('outages.dismiss', $vpn), ['cause' => 'Password expired.'])->assertSessionHas('status', 'Closed as not an outage. It won’t count against VPN.');
 
         $this->actingAs($staff)->get(route('outages.index', ['tab' => 'past']))->assertSeeInOrder(['Email', 'Slow or partly working', '45 min', 'VPN', 'Not an outage']);
-        // Down for 0 (it was slow by the end), 1 outage, 100% up; VPN doesn't appear.
-        $this->get(route('outages.index'))->assertSeeInOrder(['Last 30 days', 'Email', '1', '—', '45 min', '100.00%'])->assertDontSee('VPN</td>', false);
+        // Down the whole 45 min (the update saying it was only slow came as it was resolved), 1 outage, 45 of 43,200 min down; VPN doesn't appear.
+        $this->get(route('outages.index'))->assertSeeInOrder(['Last 30 days', 'Email', '1', '45 min', '—', '99.90%'])->assertDontSee('VPN</td>', false);
         $this->get(route('outages.show', $outage))->assertSeeInOrder(['Working again', 'Started', '10 Dec 2026 09:15', 'Back', '10 Dec 2026 10:00 (45 min)', 'Cause', 'Regional fault', 'Reported by', 'Priya Natarajan', 'Updates', 'Sam Okafor', 'receiving is slow'])
             ->assertDontSee('Post an update');
     }
@@ -86,5 +86,28 @@ class ServiceOutageTest extends TestCase
             ->assertDontSee('Report an outage');
         $this->post(route('outages.store'), ['service' => 'WMS', 'impact' => 'down', 'summary' => 'x', 'started_at' => '2026-12-10T11:00'])->assertForbidden();
         $this->actingAs(User::factory()->create())->get(route('outages.index'))->assertForbidden();
+    }
+
+    public function test_availability_keeps_the_time_down_after_the_impact_changes(): void
+    {
+        $this->travelTo('2026-12-10 06:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $it = User::factory()->withPermissions('outages.view', 'outages.create', 'outages.manage')->create();
+        $this->actingAs($it)->post(route('outages.store'), ['service' => 'Email', 'impact' => 'down', 'summary' => 'Nothing sends', 'started_at' => '2026-12-10T06:00']);
+        $outage = ServiceOutage::sole();
+
+        $this->travelTo('2026-12-10 09:00:00');
+        $this->post(route('outages.update', $outage), ['body' => 'Sending again, slowly.', 'impact' => 'degraded'])->assertSessionHas('status', 'Update posted.');
+        $this->travelTo('2026-12-10 10:00:00');
+        $this->post(route('outages.update', $outage), ['body' => 'Still slow.', 'impact' => 'degraded']);
+
+        $this->travelTo('2026-12-10 12:00:00');
+        // 3 hours down, then 3 hours slow: 180 of the window's 43,200 minutes down.
+        $this->get(route('outages.index'))->assertOk()->assertSeeInOrder(['Last 30 days', 'Email', '1', '3 h', '3 h', '99.58%']);
+
+        $this->travelTo('2026-12-10 13:00:00');
+        $this->post(route('outages.update', $outage), ['body' => 'Down again.', 'impact' => 'down']);
+        $this->travelTo('2026-12-10 14:00:00');
+        $this->get(route('outages.index'))->assertOk()->assertSeeInOrder(['Last 30 days', 'Email', '1', '4 h', '4 h', '99.44%']);
     }
 }

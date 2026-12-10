@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * A system that is down or struggling, from when it started to when it
  * was fixed and why it happened.
  */
-#[Fillable(['service', 'impact', 'summary', 'started_at', 'resolved_at', 'cause', 'status', 'reported_by_id'])]
+#[Fillable(['service', 'impact', 'initial_impact', 'summary', 'started_at', 'resolved_at', 'cause', 'status', 'reported_by_id'])]
 class ServiceOutage extends Model
 {
     public const IMPACTS = ['down' => 'Down', 'degraded' => 'Slow or partly working'];
@@ -80,6 +80,39 @@ class ServiceOutage extends Model
         $end = $to !== null && $to->lt($end) ? $to : $end;
 
         return max(0, (int) floor($start->diffInMinutes($end, false)));
+    }
+
+    /**
+     * Minutes down and minutes struggling within the given window, from the
+     * impact it started with and each update that changed it.
+     *
+     * @return array{down: int, degraded: int}
+     */
+    public function impactMinutesBetween(CarbonInterface $from, CarbonInterface $to): array
+    {
+        $end = ($this->resolved_at ?? now())->toImmutable();
+        $impact = $this->initial_impact ?? $this->impact;
+        $since = $this->started_at->toImmutable();
+        $seconds = ['down' => 0, 'degraded' => 0];
+        $add = function (string $impact, CarbonInterface $start, CarbonInterface $stop) use (&$seconds, $from, $to): void {
+            $start = $start->max($from);
+            $stop = $stop->min($to);
+            if (isset($seconds[$impact]) && $stop->gt($start)) {
+                $seconds[$impact] += (int) $start->diffInSeconds($stop);
+            }
+        };
+
+        foreach ($this->updates->sortBy([['created_at', 'asc'], ['id', 'asc']]) as $update) {
+            if ($update->impact === null || $update->impact === $impact) {
+                continue;
+            }
+            $at = $update->created_at->toImmutable()->max($since)->min($end);
+            $add($impact, $since, $at);
+            [$impact, $since] = [$update->impact, $at];
+        }
+        $add($impact, $since, $end);
+
+        return array_map(fn (int $total): int => intdiv($total, 60), $seconds);
     }
 
     public static function durationLabel(int $minutes): string
