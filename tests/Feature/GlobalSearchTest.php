@@ -5,15 +5,20 @@ namespace Tests\Feature;
 use App\Models\AfterHoursRequest;
 use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
+use App\Models\Audit;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
 use App\Models\CardTransaction;
 use App\Models\CctvRequest;
 use App\Models\CompanyCard;
 use App\Models\CompanyEvent;
+use App\Models\Complaint;
+use App\Models\ContinuityPlan;
 use App\Models\ContractorVisit;
 use App\Models\CourierBooking;
 use App\Models\CustomerReturn;
+use App\Models\DataBreach;
+use App\Models\DataRequest;
 use App\Models\Defibrillator;
 use App\Models\DeliveryDiscrepancy;
 use App\Models\Desk;
@@ -31,6 +36,7 @@ use App\Models\InsurancePolicy;
 use App\Models\InterestDeclaration;
 use App\Models\KbArticle;
 use App\Models\Ladder;
+use App\Models\LegalRequirement;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
@@ -46,6 +52,7 @@ use App\Models\PolicyDocument;
 use App\Models\Probation;
 use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
+use App\Models\RetentionRule;
 use App\Models\SafetyRole;
 use App\Models\SafetyStation;
 use App\Models\SiteInduction;
@@ -65,6 +72,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\Warehouse;
 use App\Models\WaterOutlet;
+use App\Models\WhistleblowingReport;
 use App\Models\WorkPermit;
 use App\Models\YardTrailer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -421,5 +429,45 @@ class GlobalSearchTest extends TestCase
         $this->assertSame([route('company-cards.lines.show', $line)], $byLabel['Card payments']);
         $this->assertSame([route('gifts.show', $gift)], $byLabel['Gifts and hospitality']);
         $this->assertSame([route('interests.index', ['tab' => 'mine'])], $byLabel['Declarations of interest']);
+    }
+
+    public function test_search_finds_the_governance_registers_without_giving_away_who_raised_a_concern(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $compliance = User::factory()->withPermissions('data_requests.view', 'breaches.view', 'breaches.manage', 'retention.view', 'whistleblowing.view', 'whistleblowing.manage', 'complaints.view', 'audits.view', 'legal.view', 'continuity.view')->create();
+        $staff = User::factory()->withPermissions('breaches.view', 'whistleblowing.view')->create(['name' => 'Robin Hale']);
+        $other = User::factory()->create();
+        DataRequest::create(['kind' => 'access', 'requester_name' => 'Kestrel Ward', 'received_on' => '2026-12-01', 'details' => 'Copy of my file', 'status' => 'open']);
+        $mine = DataBreach::create(['title' => 'Kestrel list emailed to the wrong person', 'discovered_at' => '2026-12-09 09:00:00', 'description' => 'X', 'status' => 'open', 'reported_by_id' => $staff->id]);
+        DataBreach::create(['title' => 'Kestrel laptop lost', 'discovered_at' => '2026-12-08 09:00:00', 'description' => 'X', 'status' => 'open', 'reported_by_id' => $other->id]);
+        RetentionRule::create(['record' => 'Kestrel contracts', 'category' => 'finance', 'keep_months' => 72, 'from_event' => 'the end of the contract', 'disposal' => 'shred']);
+        $named = WhistleblowingReport::create(['reference' => 'WB-KEST01', 'category' => 'safety', 'summary' => 'Kestrel ladder misuse', 'details' => 'X', 'reporter_id' => $staff->id, 'anonymous' => false, 'status' => 'received']);
+        WhistleblowingReport::create(['reference' => 'WB-KEST02', 'category' => 'fraud', 'summary' => 'Kestrel invoices', 'details' => 'X', 'anonymous' => true, 'status' => 'received']);
+        Complaint::create(['complainant' => 'Kestrel Foods', 'received_on' => '2026-12-02', 'channel' => 'email', 'category' => 'delivery', 'summary' => 'Late pallets', 'details' => 'X', 'status' => 'open']);
+        Audit::create(['title' => 'Kestrel site audit', 'planned_on' => '2027-01-15', 'status' => 'planned']);
+        LegalRequirement::create(['title' => 'Kestrel Act', 'area' => 'other', 'applies_how' => 'X', 'evaluate_every_months' => 12]);
+        ContinuityPlan::create(['title' => 'Kestrel outage', 'scenario' => 'X', 'recovery_hours' => 4, 'first_steps' => 'X', 'test_every_months' => 12]);
+
+        $groups = $this->actingAs($compliance)->getJson(route('find', ['q' => 'kestrel']))->assertOk()->json('groups');
+        $byLabel = collect($groups)->mapWithKeys(fn (array $group): array => [$group['label'] => array_column($group['items'], 'title')])->all();
+        $this->assertSame(['DSR-0001 · Kestrel Ward'], $byLabel['Data requests']);
+        $this->assertSame(['BR-0001 · Kestrel list emailed to the wrong person', 'BR-0002 · Kestrel laptop lost'], $byLabel['Data breaches']);
+        $this->assertSame(['Kestrel contracts'], $byLabel['Records retention']);
+        $this->assertSame(['WB-KEST02 · Kestrel invoices', 'WB-KEST01 · Kestrel ladder misuse'], $byLabel['Whistleblowing']);
+        $this->assertSame(['CMP-0001 · Late pallets'], $byLabel['Complaints']);
+        $this->assertSame(['Kestrel site audit'], $byLabel['Internal audits']);
+        $this->assertSame(['Kestrel Act'], $byLabel['Legal register']);
+        $this->assertSame(['Kestrel outage'], $byLabel['Continuity plans']);
+        $this->assertStringNotContainsString('Robin Hale', json_encode($groups));
+        $this->assertSame(['BR-0002 · Kestrel laptop lost'], array_column($this->getJson(route('find', ['q' => 'br-2']))->json('groups.0.items'), 'title'));
+
+        // Everyone else finds only the breaches and concerns they raised in their own name,
+        // and no data requests or complaints.
+        $groups = $this->actingAs($staff)->getJson(route('find', ['q' => 'kestrel']))->assertOk()->json('groups');
+        $urls = collect($groups)->mapWithKeys(fn (array $group): array => [$group['label'] => array_column($group['items'], 'url')])->all();
+        $this->assertArrayNotHasKey('Data requests', $urls);
+        $this->assertArrayNotHasKey('Complaints', $urls);
+        $this->assertSame([route('data-breaches.show', $mine)], $urls['Data breaches']);
+        $this->assertSame([route('whistleblowing.show', $named)], $urls['Whistleblowing']);
     }
 }

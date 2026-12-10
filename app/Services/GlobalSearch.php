@@ -6,13 +6,18 @@ use App\Http\Controllers\RightToWorkController;
 use App\Models\AfterHoursRequest;
 use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
+use App\Models\Audit;
 use App\Models\BuildingCertificate;
 use App\Models\CardTransaction;
 use App\Models\CctvRequest;
 use App\Models\CompanyEvent;
+use App\Models\Complaint;
+use App\Models\ContinuityPlan;
 use App\Models\ContractorVisit;
 use App\Models\CourierBooking;
 use App\Models\CustomerReturn;
+use App\Models\DataBreach;
+use App\Models\DataRequest;
 use App\Models\Defibrillator;
 use App\Models\DeliveryDiscrepancy;
 use App\Models\Desk;
@@ -29,6 +34,7 @@ use App\Models\InsurancePolicy;
 use App\Models\InterestDeclaration;
 use App\Models\KbArticle;
 use App\Models\Ladder;
+use App\Models\LegalRequirement;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\Locker;
@@ -43,6 +49,7 @@ use App\Models\Probation;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
+use App\Models\RetentionRule;
 use App\Models\SafetyRoleHolder;
 use App\Models\SafetyStation;
 use App\Models\SiteInduction;
@@ -59,6 +66,7 @@ use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WaterOutlet;
+use App\Models\WhistleblowingReport;
 use App\Models\WorkPermit;
 use App\Models\YardTrailer;
 use Illuminate\Database\Eloquent\Builder;
@@ -775,6 +783,113 @@ class GlobalSearch
                     'title' => "{$declaration->party} · {$declaration->kindLabel()}",
                     'detail' => ($declaration->user?->name ?? 'Unknown').' · '.($declaration->isCurrent() ? 'Current' : 'Ended').' · '.($declaration->isReviewed() ? 'Reviewed' : 'To review'),
                     'url' => route('interests.index', ['tab' => $manages ? ($declaration->isCurrent() ? 'current' : 'ended') : 'mine']),
+                ])];
+        }
+
+        // Governance registers; a number such as DSR-0004, BR-0002 or CMP-0012 finds that one.
+        $numbered = fn (string $prefix): ?int => preg_match('/^'.$prefix.'-?0*(\d+)$/i', $term, $match) ? (int) $match[1] : null;
+
+        if ($me->hasPermission('data_requests.view')) {
+            // Data requests by number, who made them or what they asked for.
+            $number = $numbered('dsr');
+            $groups[] = ['Data requests', route('data-requests.index'), DataRequest::query()
+                ->where(fn (Builder $builder) => $lower($lower($builder->when($number !== null, fn (Builder $byNumber) => $byNumber->orWhere('id', $number)), 'requester_name'), 'details'))
+                ->orderByDesc('received_on')->orderByDesc('id')->limit($perGroup)->get()
+                ->map(fn (DataRequest $request): array => [
+                    'title' => "{$request->reference()} · {$request->requester_name}",
+                    'detail' => $request->kindLabel().' · '.$request->statusLabel().($request->status === 'open' && $request->dueOn() ? ' · due '.$request->dueOn()->format('j M Y') : ''),
+                    'url' => route('data-requests.show', $request),
+                ])];
+        }
+
+        if ($me->hasPermission('breaches.view')) {
+            // Data breaches by number or title; people find the ones they reported.
+            $number = $numbered('br');
+            $manages = $me->hasPermission('breaches.manage');
+            $groups[] = ['Data breaches', route('data-breaches.index', ['tab' => $manages ? 'open' : 'mine']), DataBreach::query()
+                ->visibleTo($me)
+                ->where(fn (Builder $builder) => $lower($builder->when($number !== null, fn (Builder $byNumber) => $byNumber->orWhere('id', $number)), 'title'))
+                ->orderByDesc('discovered_at')->orderByDesc('id')->limit($perGroup)->get()
+                ->map(fn (DataBreach $breach): array => [
+                    'title' => "{$breach->reference()} · {$breach->title}",
+                    'detail' => 'Found '.$breach->discovered_at->format('j M Y').' · '.($breach->isOpen() ? 'Open' : 'Closed'),
+                    'url' => route('data-breaches.show', $breach),
+                ])];
+        }
+
+        if ($me->hasPermission('retention.view')) {
+            // Retention rules by the record or why it's kept.
+            $groups[] = ['Records retention', route('retention.index'), RetentionRule::query()
+                ->where(fn (Builder $builder) => $lower($lower($builder, 'record'), 'reason'))
+                ->orderBy('record')->limit($perGroup)->get()
+                ->map(fn (RetentionRule $rule): array => [
+                    'title' => $rule->record,
+                    'detail' => $rule->categoryLabel().' · '.$rule->keepLabel(),
+                    'url' => route('retention.show', $rule),
+                ])];
+        }
+
+        if ($me->hasPermission('whistleblowing.view')) {
+            // Concerns by reference or title, for those who handle them; anyone else
+            // only finds the ones they raised in their own name. Never by who raised it.
+            $handles = $me->hasPermission('whistleblowing.manage');
+            $groups[] = ['Whistleblowing', route('whistleblowing.index'), WhistleblowingReport::query()
+                ->when(! $handles, fn (Builder $mine) => $mine->where('reporter_id', $me->id)->where('anonymous', false))
+                ->where(fn (Builder $builder) => $lower($lower($builder, 'reference'), 'summary'))
+                ->orderByDesc('created_at')->orderByDesc('id')->limit($perGroup)->get()
+                ->map(fn (WhistleblowingReport $report): array => [
+                    'title' => "{$report->reference} · {$report->summary}",
+                    'detail' => $report->categoryLabel().' · '.$report->statusLabel(),
+                    'url' => route('whistleblowing.show', $report),
+                ])];
+        }
+
+        if ($me->hasPermission('complaints.view')) {
+            // Complaints by number, who complained or what about.
+            $number = $numbered('cmp');
+            $groups[] = ['Complaints', route('complaints.index'), Complaint::query()
+                ->where(fn (Builder $builder) => $lower($lower($builder->when($number !== null, fn (Builder $byNumber) => $byNumber->orWhere('id', $number)), 'complainant'), 'summary'))
+                ->orderByDesc('received_on')->orderByDesc('id')->limit($perGroup)->get()
+                ->map(fn (Complaint $complaint): array => [
+                    'title' => "{$complaint->reference()} · {$complaint->summary}",
+                    'detail' => $complaint->complainant.' · '.$complaint->statusLabel(),
+                    'url' => route('complaints.show', $complaint),
+                ])];
+        }
+
+        if ($me->hasPermission('audits.view')) {
+            // Internal audits by title, standard or scope.
+            $groups[] = ['Internal audits', route('audits.index'), Audit::query()
+                ->where(fn (Builder $builder) => $lower($lower($lower($builder, 'title'), 'standard'), 'scope'))
+                ->orderByDesc('planned_on')->orderByDesc('id')->limit($perGroup)->get()
+                ->map(fn (Audit $audit): array => [
+                    'title' => $audit->title,
+                    'detail' => $audit->statusLabel().' · '.($audit->done_on ?? $audit->planned_on)->format('j M Y'),
+                    'url' => route('audits.show', $audit),
+                ])];
+        }
+
+        if ($me->hasPermission('legal.view')) {
+            // Legal requirements by title or how they apply.
+            $groups[] = ['Legal register', route('legal.index'), LegalRequirement::query()->with('latestEvaluation')
+                ->where(fn (Builder $builder) => $lower($lower($builder, 'title'), 'applies_how'))
+                ->orderBy('title')->limit($perGroup)->get()
+                ->map(fn (LegalRequirement $requirement): array => [
+                    'title' => $requirement->title,
+                    'detail' => $requirement->areaLabel().' · '.($requirement->latestEvaluation?->resultLabel() ?? 'Not evaluated yet'),
+                    'url' => route('legal.show', $requirement),
+                ])];
+        }
+
+        if ($me->hasPermission('continuity.view')) {
+            // Continuity plans by title or scenario.
+            $groups[] = ['Continuity plans', route('continuity.index'), ContinuityPlan::query()->with('latestExercise')
+                ->where(fn (Builder $builder) => $lower($lower($builder, 'title'), 'scenario'))
+                ->orderBy('title')->limit($perGroup)->get()
+                ->map(fn (ContinuityPlan $plan): array => [
+                    'title' => $plan->title,
+                    'detail' => 'Back within '.$plan->recoveryLabel().' · '.($plan->isTestDue() ? 'test due' : 'next test by '.$plan->testDueOn()->format('j M Y')),
+                    'url' => route('continuity.show', $plan),
                 ])];
         }
 
