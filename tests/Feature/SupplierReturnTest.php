@@ -62,6 +62,32 @@ class SupplierReturnTest extends TestCase
         $this->post(route('supplier-returns.close', $return), ['outcome' => 'closed', 'note' => 'again'])->assertStatus(409);
     }
 
+    public function test_a_late_authorise_or_close_does_not_undo_what_someone_else_saved(): void
+    {
+        $this->actingAs(User::factory()->withPermissions('supplier_returns.view', 'supplier_returns.edit')->create());
+        $return = SupplierReturn::create(['supplier_id' => Supplier::factory()->create()->id, 'reason' => 'faulty', 'status' => 'requested']);
+
+        // Another request changes the row after this one has loaded it.
+        $meanwhile = function (array $changes) use ($return): void {
+            SupplierReturn::flushEventListeners();
+            $done = false;
+            SupplierReturn::retrieved(function (SupplierReturn $loaded) use (&$done, $changes, $return): void {
+                if (! $done && $loaded->id === $return->id) {
+                    $done = true;
+                    SupplierReturn::query()->whereKey($return->id)->toBase()->update($changes);
+                }
+            });
+        };
+
+        $meanwhile(['status' => 'sent', 'rma_reference' => 'RMA-1', 'authorised_on' => '2026-12-01', 'sent_on' => '2026-12-02']);
+        $this->post(route('supplier-returns.authorise', $return), ['rma_reference' => 'RMA-2'])->assertStatus(409);
+        $this->assertSame(['sent', 'RMA-1'], [$return->fresh()->status, $return->fresh()->rma_reference]);
+
+        $meanwhile(['status' => 'credited', 'credit_cents' => 4000, 'closed_on' => '2026-12-09']);
+        $this->post(route('supplier-returns.close', $return), ['outcome' => 'closed', 'note' => 'Replaced instead'])->assertStatus(409);
+        $this->assertSame(['credited', 4000, null], [$return->fresh()->status, $return->fresh()->credit_cents, $return->fresh()->notes]);
+    }
+
     public function test_people_who_only_follow_returns_cannot_change_them(): void
     {
         $return = SupplierReturn::create(['supplier_id' => Supplier::factory()->create()->id, 'reason' => 'surplus', 'status' => 'requested']);

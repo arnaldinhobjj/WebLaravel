@@ -149,7 +149,7 @@ class WhistleblowingController extends Controller
     public function acknowledge(WhistleblowingReport $whistleblowingReport): RedirectResponse
     {
         $me = CurrentUser::get();
-        abort_if($whistleblowingReport->reporter_id === $me->id, 403, 'Someone else has to handle a report you raised.');
+        abort_if($whistleblowingReport->wasRaisedBy($me), 403, 'Someone else has to handle a report you raised.');
 
         $changed = WhistleblowingReport::whereKey($whistleblowingReport->id)->where('status', 'received')
             ->update(['status' => 'investigating', 'acknowledged_at' => now(), 'handler_id' => $me->id, 'updated_at' => now()]);
@@ -163,7 +163,7 @@ class WhistleblowingController extends Controller
     public function close(Request $request, WhistleblowingReport $whistleblowingReport): RedirectResponse
     {
         $me = CurrentUser::get();
-        abort_if($whistleblowingReport->reporter_id === $me->id, 403, 'Someone else has to handle a report you raised.');
+        abort_if($whistleblowingReport->wasRaisedBy($me), 403, 'Someone else has to handle a report you raised.');
 
         $data = $request->validateWithBag('close', [
             'outcome' => ['required', 'string', 'max:5000'],

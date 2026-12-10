@@ -67,6 +67,18 @@ class CompanyCardTest extends TestCase
         $this->post(route('attachments.store', ['card_transaction', $hotel->id]), ['files' => [UploadedFile::fake()->createWithContent('more.pdf', "%PDF-1.4\n%more")]])->assertForbidden();
     }
 
+    public function test_identical_payments_on_one_statement_are_all_kept_and_not_added_again(): void
+    {
+        $finance = User::factory()->withPermissions('card_transactions.view', 'card_transactions.manage')->create();
+        $card = CompanyCard::create(['holder_id' => User::factory()->create()->id, 'name' => 'Visa', 'last_four' => '4421']);
+        $lines = fn (string $statement) => $this->actingAs($finance)->post(route('company-cards.lines.store'), ['company_card_id' => $card->id, 'statement' => $statement]);
+
+        $lines("06/12/2026, Costa, 3.20\n06/12/2026, Costa, 3.20")->assertSessionHas('status', 'Added 2 lines to Visa ·· 4421.');
+        $lines("06/12/2026, Costa, 3.20\n06/12/2026, Costa, 3.20")->assertSessionHas('status', 'Added 0 lines to Visa ·· 4421. Skipped 2 already there.');
+        $lines("06/12/2026, Costa, 3.20\n06/12/2026, Costa, 3.20\n06/12/2026, Costa, 3.20\n07/12/2026, Costa, 3.20")->assertSessionHas('status', 'Added 2 lines to Visa ·· 4421. Skipped 2 already there.');
+        $this->assertSame(['2026-12-06' => 3, '2026-12-07' => 1], CardTransaction::all()->countBy(fn (CardTransaction $line): string => $line->spent_on->toDateString())->sortKeys()->all());
+    }
+
     public function test_nobody_approves_a_payment_on_their_own_card(): void
     {
         $finance = User::factory()->withPermissions('card_transactions.view', 'card_transactions.manage')->create();

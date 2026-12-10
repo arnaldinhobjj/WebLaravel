@@ -109,10 +109,15 @@ class CompanyCardController extends Controller
             CompanyCard::whereKey($card->id)->lockForUpdate()->first();
             $added = 0;
             $skipped = 0;
+            // Two identical lines on a statement are two payments, so the
+            // n-th copy of a line is only skipped if n copies are already in.
+            $seen = [];
             foreach ($parsed['lines'] as $line) {
-                $exists = CardTransaction::where('company_card_id', $card->id)->whereDate('spent_on', $line['spent_on'])
-                    ->where('merchant', $line['merchant'])->where('amount_cents', $line['amount_cents'])->exists();
-                if ($exists) {
+                $key = $line['spent_on'].'|'.$line['merchant'].'|'.$line['amount_cents'];
+                $seen[$key] = ($seen[$key] ?? 0) + 1;
+                $already = CardTransaction::where('company_card_id', $card->id)->whereDate('spent_on', $line['spent_on'])
+                    ->where('merchant', $line['merchant'])->where('amount_cents', $line['amount_cents'])->count();
+                if ($already >= $seen[$key]) {
                     $skipped++;
 
                     continue;

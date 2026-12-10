@@ -87,7 +87,27 @@ class WhistleblowingTest extends TestCase
             ->assertRedirect(route('whistleblowing.show', $report));
         $this->get(route('whistleblowing.show', $report))->assertOk()->assertSeeInOrder(['You', 'It happened again today.']);
 
+        // The handler reads it in their own browser, without the code.
+        $this->flushSession();
         $this->actingAs($handler)->get(route('whistleblowing.show', $report))->assertSee('by someone anonymous')->assertSee('The person who raised it');
+    }
+
+    public function test_a_handler_who_raises_a_concern_anonymously_stays_anonymous(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $handler = User::factory()->withPermissions('whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage')->create(['name' => 'Hana Okoro']);
+        $colleague = User::factory()->withPermissions('whistleblowing.view', 'whistleblowing.manage')->create();
+
+        $this->actingAs($handler)->post(route('whistleblowing.store'), ['category' => 'fraud', 'summary' => 'Invoices split', 'details' => 'Invoices are split to stay under the approval limit.', 'anonymous' => '1']);
+        $report = WhistleblowingReport::sole();
+        $this->get(route('whistleblowing.show', $report))->assertOk()->assertDontSee('acknowledge by');
+        $this->post(route('whistleblowing.message', $report), ['body' => 'It happened again today.'])->assertSessionHas('status', 'Message sent.');
+        $this->assertSame([null, true], [WhistleblowingMessage::sole()->user_id, WhistleblowingMessage::sole()->from_reporter]);
+        $this->post(route('whistleblowing.acknowledge', $report))->assertForbidden();
+
+        $this->flushSession();
+        $this->actingAs($colleague)->get(route('whistleblowing.show', $report))->assertOk()
+            ->assertSee('acknowledge by 17 Dec')->assertSeeInOrder(['The person who raised it', 'It happened again today.'])->assertDontSee('Hana Okoro');
     }
 
     public function test_raising_concerns_needs_the_permission(): void

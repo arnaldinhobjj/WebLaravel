@@ -131,7 +131,9 @@ class SupplierReturnController extends Controller
             'rma_reference' => ['required', 'string', 'max:60'],
         ], ['rma_reference.required' => 'Give the supplier’s return number.']);
 
-        $supplierReturn->update(['status' => 'authorised', 'rma_reference' => trim($data['rma_reference']), 'authorised_on' => today()]);
+        $authorised = SupplierReturn::whereKey($supplierReturn->id)->where('status', 'requested')
+            ->update(['status' => 'authorised', 'rma_reference' => trim($data['rma_reference']), 'authorised_on' => today(), 'updated_at' => now()]);
+        abort_unless($authorised === 1, 409, 'This return has already been authorised.');
 
         return redirect()->route('supplier-returns.show', $supplierReturn)->with('status', 'Authorised. Send it back within '.SupplierReturn::SEND_WITHIN_DAYS.' days.');
     }
@@ -188,12 +190,14 @@ class SupplierReturnController extends Controller
         ]);
 
         $credited = $data['outcome'] === 'credited';
-        $supplierReturn->update([
+        $closed = SupplierReturn::whereKey($supplierReturn->id)->whereIn('status', SupplierReturn::OPEN_STATUSES)->update([
             'status' => $data['outcome'],
             'credit_cents' => $credited ? PurchaseOrder::parseCents($data['credit']) : null,
             'closed_on' => today(),
             'notes' => Str::limit(trim(implode("\n", array_filter([$supplierReturn->notes, $data['note'] ?? null]))), 1000, '') ?: null,
+            'updated_at' => now(),
         ]);
+        abort_unless($closed === 1, 409, 'This return is already closed.');
 
         return redirect()->route('supplier-returns.show', $supplierReturn)->with('status', $credited ? 'Credit recorded.' : 'Closed.');
     }

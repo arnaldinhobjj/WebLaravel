@@ -130,9 +130,17 @@ class WhistleblowingReport extends Model
      */
     public function isVisibleTo(User $user): bool
     {
-        if ($user->hasPermission('whistleblowing.manage')) {
-            return true;
-        }
+        return $user->hasPermission('whistleblowing.manage') || $this->wasRaisedBy($user);
+    }
+
+    /**
+     * Whether the user raised it: a named report is theirs, an anonymous one
+     * is whoever opened it in this browser session with its code. A handler
+     * who raises a concern anonymously stays the reporter here, so they never
+     * act on it, or appear in it, as themselves.
+     */
+    public function wasRaisedBy(User $user): bool
+    {
         if ($this->anonymous) {
             return in_array($this->id, (array) session(self::SESSION_KEY, []), true);
         }
@@ -146,7 +154,7 @@ class WhistleblowingReport extends Model
      */
     public function isReporterView(User $user): bool
     {
-        return ! $user->hasPermission('whistleblowing.manage') || $this->reporter_id === $user->id;
+        return ! $user->hasPermission('whistleblowing.manage') || $this->wasRaisedBy($user);
     }
 
     public function categoryLabel(): string
