@@ -22,6 +22,8 @@ use App\Models\CleaningLog;
 use App\Models\CompanyCard;
 use App\Models\CompanyEvent;
 use App\Models\Complaint;
+use App\Models\ContinuityExercise;
+use App\Models\ContinuityPlan;
 use App\Models\Contract;
 use App\Models\ContractorVisit;
 use App\Models\CorrectiveAction;
@@ -368,11 +370,12 @@ class DatabaseSeeder extends Seeder
         $this->seedComplaints($people);
         $this->seedAudits($people);
         $this->seedLegalRegister($people);
+        $this->seedContinuity($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
 
-        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit', 'whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage', 'complaints.view', 'complaints.create', 'complaints.edit', 'audits.view', 'audits.create', 'audits.edit', 'legal.view', 'legal.create', 'legal.edit']]);
+        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit', 'whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage', 'complaints.view', 'complaints.create', 'complaints.edit', 'audits.view', 'audits.create', 'audits.edit', 'legal.view', 'legal.create', 'legal.edit', 'continuity.view', 'continuity.create', 'continuity.edit']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
 
         $parser = app(WorkflowParser::class);
@@ -3623,6 +3626,23 @@ class DatabaseSeeder extends Seeder
             $requirement = LegalRequirement::forceCreate(['title' => $title, 'area' => $area, 'applies_how' => $how, 'owner_id' => $people[$owner]->id, 'evaluate_every_months' => $months, 'created_at' => today()->subDays(420), 'updated_at' => today()->subDays(420)]);
             foreach ($evaluations as [$daysAgo, $result, $note]) {
                 LegalEvaluation::create(['legal_requirement_id' => $requirement->id, 'evaluated_on' => today()->subDays($daysAgo), 'result' => $result, 'note' => $note, 'evaluated_by_id' => $derek]);
+            }
+        }
+    }
+
+    private function seedContinuity($people): void
+    {
+        // [title, scenario, owner, recovery hours, first steps, contacts, fallback, months, [[days ago, kind, result, recovered in, notes, lessons, tested by]]]
+        $plans = [
+            ['Loss of the warehouse management system', 'The WMS is down or unreachable: no picking lists, no stock locations, no dispatch labels.', 'Sam Okafor', 4, "1. Call the IT on-call number and log a P1 ticket.\n2. Switch picking to the printed location list from last night's export.\n3. Hand-write dispatch notes from the order book; key them in once the system is back.", 'IT on-call 0161 555 0100; WMS supplier support 0800 555 0199', 'Paper picking from the nightly export in the shift office.', 6, [[200, 'desk', 'passed', null, 'Talked through with both shift leads.', null, 'Sam Okafor'], [20, 'live', 'issues', 6, 'Ran a two-hour paper-picking drill on the late shift.', 'Last night’s export was missing aisle 14; add it to the export job.', 'Sam Okafor']]],
+            ['Fire or flood closes Building A', 'Building A can’t be used for a day or more after a fire, flood or structural problem.', 'Tom Achebe', 48, "1. Account for everyone at the assembly point.\n2. Tell customers with orders due in the next 48 hours.\n3. Move dispatch to Building C’s dock.", 'Facilities 0161 555 0123; insurer claims line 0800 555 0147', 'Building C dock and the overflow yard.', 12, [[300, 'walkthrough', 'passed', null, 'Walked the route to Building C with the dispatch team.', null, 'Tom Achebe']]],
+            ['Loss of mains power', 'A power cut longer than the UPS lasts, across the site.', 'Derek Lamar', 2, "1. Check the generator has started; if not, call the generator contractor.\n2. Shut down non-essential equipment.\n3. Move the chillers to generator supply.", 'DNO power cut line 105; generator contractor 0161 555 0177', 'Generator for the chillers, server room and emergency lighting.', 12, []],
+        ];
+
+        foreach ($plans as [$title, $scenario, $owner, $hours, $steps, $contacts, $fallback, $months, $exercises]) {
+            $plan = ContinuityPlan::forceCreate(['title' => $title, 'scenario' => $scenario, 'owner_id' => $people[$owner]->id, 'recovery_hours' => $hours, 'first_steps' => $steps, 'contacts' => $contacts, 'fallback' => $fallback, 'test_every_months' => $months, 'created_at' => today()->subDays(400), 'updated_at' => today()->subDays(400)]);
+            foreach ($exercises as [$daysAgo, $kind, $result, $recoveredIn, $notes, $lessons, $testedBy]) {
+                ContinuityExercise::create(['continuity_plan_id' => $plan->id, 'tested_on' => today()->subDays($daysAgo), 'kind' => $kind, 'result' => $result, 'recovered_in_hours' => $recoveredIn, 'notes' => $notes, 'lessons' => $lessons, 'tested_by_id' => $people[$testedBy]->id]);
             }
         }
     }

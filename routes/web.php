@@ -27,6 +27,7 @@ use App\Http\Controllers\CleaningController;
 use App\Http\Controllers\CompanyCardController;
 use App\Http\Controllers\ComplaintController;
 use App\Http\Controllers\ComplianceReportController;
+use App\Http\Controllers\ContinuityPlanController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\ContractorVisitController;
 use App\Http\Controllers\CorrectiveActionController;
@@ -1040,6 +1041,19 @@ Route::middleware('auth')->group(function () {
             Route::get('/edit', 'edit')->middleware('can:legal.edit')->name('edit');
             Route::put('/', 'update')->middleware('can:legal.edit')->name('update');
             Route::post('/evaluate', 'evaluate')->name('evaluate');
+        });
+    });
+
+    // Continuity plans: what to do when something big goes wrong, tested regularly.
+    Route::prefix('continuity')->name('continuity.')->middleware('can:continuity.view')->controller(ContinuityPlanController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:continuity.create')->name('create');
+        Route::post('/', 'store')->middleware('can:continuity.create')->name('store');
+        Route::prefix('{continuityPlan}')->whereNumber('continuityPlan')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:continuity.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:continuity.edit')->name('update');
+            Route::post('/tests', 'test')->name('test');
         });
     });
 

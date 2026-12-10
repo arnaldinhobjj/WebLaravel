@@ -75,6 +75,7 @@ class PagePermissions
         'complaints' => ['label' => 'Complaints', 'abilities' => ['view', 'create', 'edit']],
         'audits' => ['label' => 'Internal audits', 'abilities' => ['view', 'create', 'edit']],
         'legal' => ['label' => 'Legal register', 'abilities' => ['view', 'create', 'edit']],
+        'continuity' => ['label' => 'Continuity plans', 'abilities' => ['view', 'create', 'edit']],
         'docks' => ['label' => 'Loading docks', 'abilities' => ['view', 'create', 'edit']],
         'supplies' => ['label' => 'Supplies', 'abilities' => ['view', 'create', 'edit']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],
