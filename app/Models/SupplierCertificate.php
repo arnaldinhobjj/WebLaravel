@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -64,6 +65,17 @@ class SupplierCertificate extends Model
     public function scopeExpiring(Builder $query): void
     {
         $query->where('expires_on', '>=', today()->toDateString())->where('expires_on', '<', today()->addDays(self::WARN_DAYS + 1)->toDateString());
+    }
+
+    /**
+     * When the supplier's certificate of this type runs out, or null if it
+     * has none or it has already run out.
+     */
+    public static function inDateUntil(int $supplierId, string $type): ?CarbonImmutable
+    {
+        $certificate = self::where('supplier_id', $supplierId)->where('type', $type)->first();
+
+        return $certificate === null || $certificate->state() === 'expired' ? null : $certificate->expires_on->toImmutable();
     }
 
     public function typeLabel(): string

@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 /**
  * A contractor (and their team) signed in to work on site.
  */
-#[Fillable(['company', 'supplier_id', 'contact_name', 'phone', 'headcount', 'work', 'building_id', 'location', 'host_id', 'rams_checked', 'inducted', 'signed_in_at', 'expected_out_at', 'signed_out_at', 'signed_in_by_id', 'notes'])]
+#[Fillable(['company', 'supplier_id', 'contact_name', 'phone', 'headcount', 'work', 'building_id', 'location', 'host_id', 'rams_checked', 'inducted', 'insured_until', 'insurance_seen', 'signed_in_at', 'expected_out_at', 'signed_out_at', 'signed_in_by_id', 'notes'])]
 class ContractorVisit extends Model
 {
     public const TABS = ['on_site' => 'On site', 'today' => 'Today', 'all' => 'All visits'];
@@ -32,7 +32,7 @@ class ContractorVisit extends Model
     {
         return [
             'supplier_id' => 'integer', 'building_id' => 'integer', 'host_id' => 'integer', 'signed_in_by_id' => 'integer', 'headcount' => 'integer',
-            'rams_checked' => 'boolean', 'inducted' => 'boolean',
+            'rams_checked' => 'boolean', 'inducted' => 'boolean', 'insured_until' => 'date', 'insurance_seen' => 'boolean',
             'signed_in_at' => 'datetime', 'expected_out_at' => 'datetime', 'signed_out_at' => 'datetime',
         ];
     }

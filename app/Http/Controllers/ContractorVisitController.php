@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Building;
 use App\Models\ContractorVisit;
 use App\Models\Supplier;
+use App\Models\SupplierCertificate;
 use App\Models\User;
 use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
@@ -51,16 +52,19 @@ class ContractorVisitController extends Controller
     {
         $data = $this->validated($request);
         $onRecord = ContractorVisit::validInductions()->has(ContractorVisit::inductionKey($data['contact_name'], $data['company']));
+        $insuredUntil = isset($data['supplier_id']) ? SupplierCertificate::inDateUntil($data['supplier_id'], 'public_liability') : null;
         $request->validate([
             'rams_checked' => ['accepted'],
             'inducted' => [Rule::when(! $onRecord, 'accepted')],
+            'insurance_seen' => [Rule::when($insuredUntil === null, 'accepted')],
         ], [
             'rams_checked.accepted' => 'Check their risk assessment and method statement before they start.',
             'inducted.accepted' => 'There’s no in-date site induction on record for '.$data['contact_name'].', so induct them first.',
+            'insurance_seen.accepted' => 'There’s no in-date public liability insurance on record for '.$data['company'].', so see their certificate first.',
         ]);
 
         $me = CurrentUser::get();
-        $visit = ContractorVisit::create([...$data, 'rams_checked' => true, 'inducted' => true, 'signed_in_at' => now(), 'signed_in_by_id' => $me->id]);
+        $visit = ContractorVisit::create([...$data, 'rams_checked' => true, 'inducted' => true, 'insured_until' => $insuredUntil, 'insurance_seen' => $insuredUntil === null, 'signed_in_at' => now(), 'signed_in_by_id' => $me->id]);
 
         if ($visit->host && $visit->host->id !== $me->id) {
             $visit->host->notify(new DueDateReminder(

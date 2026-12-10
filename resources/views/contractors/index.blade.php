@@ -6,7 +6,7 @@
     <div class="page-head">
         <div>
             <h2 class="section-title">Contractors on site</h2>
-            <p class="page-sub">Sign contractors in once their risk assessment and method statement are checked and they’ve been inducted, and out when they leave, so there’s always a list of who’s working here.</p>
+            <p class="page-sub">Sign contractors in once their risk assessment and method statement are checked, their public liability insurance is in date and they’ve been inducted, and out when they leave, so there’s always a list of who’s working here.</p>
         </div>
         @can('contractors.create')
             <div class="page-head-actions">
@@ -45,7 +45,10 @@
                             <td>
                                 <strong>{{ $visit->company }}</strong>
                                 <div class="muted small">{{ $visit->contact_name }}@if ($visit->headcount > 1) + {{ $visit->headcount - 1 }}@endif @if ($visit->phone) · {{ $visit->phone }} @endif</div>
-                                <div class="muted small">{{ $induction ? 'Inducted until '.$induction->expires_on->format('j M Y') : 'Inducted on arrival' }}</div>
+                                <div class="muted small">
+                                    {{ $induction ? 'Inducted until '.$induction->expires_on->format('j M Y') : 'Inducted on arrival' }}
+                                    @if ($visit->insured_until) · Insured until {{ $visit->insured_until->format('j M Y') }} @elseif ($visit->insurance_seen) · Insurance seen on arrival @endif
+                                </div>
                             </td>
                             <td class="wide-cell">{{ $visit->work }} @if ($visit->building || $visit->location) <div class="muted small">{{ collect([$visit->building?->name, $visit->location])->filter()->implode(', ') }}</div> @endif</td>
                             <td>{{ $visit->host?->name ?? '—' }}</td>
