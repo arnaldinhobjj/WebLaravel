@@ -25,9 +25,12 @@
 
     <nav class="tabs" aria-label="Returns">
         @foreach (\App\Models\SupplierReturn::TABS as $key => $label)
-            <a href="{{ route('supplier-returns.index', ['tab' => $key]) }}" @class(['tab', 'is-active' => $tab === $key]) @if ($tab === $key) aria-current="page" @endif>{{ $label }}</a>
+            <a href="{{ route('supplier-returns.index', ['tab' => $key, 'supplier' => $supplier?->id]) }}" @class(['tab', 'is-active' => $tab === $key]) @if ($tab === $key) aria-current="page" @endif>{{ $label }}</a>
         @endforeach
     </nav>
+    @if ($supplier)
+        <p class="muted">Returns to {{ $supplier->name }} only. <a href="{{ route('supplier-returns.index', ['tab' => $tab]) }}">Show all suppliers</a></p>
+    @endif
 
     @if ($returns->isEmpty())
         <div class="empty-state"><p><strong>{{ $tab === 'open' ? 'Nothing on its way back.' : 'No returns here.' }}</strong></p></div>

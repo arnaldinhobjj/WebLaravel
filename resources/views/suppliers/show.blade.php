@@ -88,6 +88,48 @@
                     </table>
                 </div>
             @endif
+            @if ($discrepancies !== null && $discrepancies->isNotEmpty())
+                <h3 class="sub-title">Delivery problems @if ($open = $discrepancies->filter->isOpen()->count()) <span class="pill status-waiting">{{ $open }} open</span> @endif <a href="{{ route('discrepancies.index', ['tab' => 'all', 'supplier' => $supplier->id]) }}" class="link-btn small">All</a></h3>
+                <div class="card table-scroll">
+                    <table class="access-table">
+                        <thead><tr><th>Received</th><th>Item</th><th>Value</th><th>Status</th></tr></thead>
+                        <tbody>
+                            @foreach ($discrepancies as $discrepancy)
+                                <tr>
+                                    <td class="nowrap">{{ $discrepancy->received_on->format('j M Y') }}</td>
+                                    <td>{{ $discrepancy->item }} <div class="muted small">{{ \App\Models\DeliveryDiscrepancy::KINDS[$discrepancy->kind] }}</div></td>
+                                    <td class="nowrap">{{ $discrepancy->value_cents !== null ? \App\Models\PurchaseOrder::money($discrepancy->value_cents) : '—' }}</td>
+                                    <td>
+                                        <span @class(['pill', 'pill-pass' => $discrepancy->status === 'resolved', 'status-closed' => $discrepancy->status === 'written_off'])>{{ \App\Models\DeliveryDiscrepancy::STATUSES[$discrepancy->status] }}</span>
+                                        @if ($discrepancy->needsChasing()) <div class="due-badge is-overdue">raised {{ $discrepancy->raised_on->format('j M') }}</div> @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+            @if ($returns !== null && $returns->isNotEmpty())
+                <h3 class="sub-title">Returns @if ($open = $returns->filter->isOpen()->count()) <span class="pill status-waiting">{{ $open }} open</span> @endif <a href="{{ route('supplier-returns.index', ['tab' => 'all', 'supplier' => $supplier->id]) }}" class="link-btn small">All</a></h3>
+                <div class="card table-scroll">
+                    <table class="access-table">
+                        <thead><tr><th>Return</th><th>Items</th><th>Value</th><th>Status</th></tr></thead>
+                        <tbody>
+                            @foreach ($returns as $return)
+                                <tr>
+                                    <td class="nowrap"><a href="{{ route('supplier-returns.show', $return) }}">{{ $return->number() }}</a> <div class="muted small">{{ $return->created_at->format('j M Y') }}</div></td>
+                                    <td>{{ $return->lines->map(fn ($line) => "{$line->quantity} × {$line->description}")->implode(', ') }}</td>
+                                    <td class="nowrap">{{ $return->valueCents() > 0 ? \App\Models\PurchaseOrder::money($return->valueCents()) : '—' }}</td>
+                                    <td>
+                                        <span @class(['pill', 'pill-pass' => $return->status === 'credited', 'status-closed' => $return->status === 'closed'])>{{ \App\Models\SupplierReturn::STATUSES[$return->status] }}</span>
+                                        @if ($return->isLate()) <div class="due-badge is-overdue">late</div> @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
             @if ($ratings->isNotEmpty())
                 <h3 class="sub-title">Ratings</h3>
                 <div class="card table-scroll">

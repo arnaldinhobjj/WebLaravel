@@ -29,10 +29,14 @@ class SupplierReturnController extends Controller
         $tab = (string) $request->query('tab');
         $tab = array_key_exists($tab, SupplierReturn::TABS) ? $tab : 'open';
         $open = SupplierReturn::open()->get(['id', 'status', 'authorised_on', 'sent_on']);
+        $supplier = Supplier::find($request->integer('supplier') ?: null);
 
         return view('supplier-returns.index', [
-            'returns' => SupplierReturn::with(['supplier', 'lines'])->inTab($tab)->orderByDesc('id')->paginate(25)->withQueryString(),
+            'returns' => SupplierReturn::with(['supplier', 'lines'])->inTab($tab)
+                ->when($supplier, fn ($query) => $query->where('supplier_id', $supplier->id))
+                ->orderByDesc('id')->paginate(25)->withQueryString(),
             'tab' => $tab,
+            'supplier' => $supplier,
             'counts' => $open->countBy('status'),
             'late' => $open->filter->isLate()->count(),
             'creditedThisYearCents' => (int) SupplierReturn::query()->where('status', 'credited')->whereYear('closed_on', today()->year)->sum('credit_cents'),
