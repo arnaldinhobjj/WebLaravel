@@ -18,6 +18,7 @@ use App\Models\CleaningArea;
 use App\Models\CleaningLog;
 use App\Models\CompanyEvent;
 use App\Models\Contract;
+use App\Models\ContractorVisit;
 use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
 use App\Models\Defibrillator;
@@ -312,6 +313,7 @@ class DatabaseSeeder extends Seeder
         $this->seedLockups($people);
         $this->seedAlarmActivations($people);
         $this->seedCctvRequests($people);
+        $this->seedContractorVisits($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -3088,6 +3090,22 @@ class DatabaseSeeder extends Seeder
         CctvRequest::create([
             'requested_by_id' => $people['Tom Achebe']->id, 'reason' => 'incident', 'cameras' => 'Goods in, dock 2',
             'footage_from' => now()->subDays(2)->setTime(14, 0), 'footage_to' => now()->subDays(2)->setTime(14, 30), 'details' => 'A pallet came off the forklift at dock 2. We need to see how it was loaded.', 'status' => 'pending',
+        ]);
+    }
+
+    private function seedContractorVisits($people): void
+    {
+        // CleanCo are on site now; Jo's electricians were here yesterday.
+        $reception = Tag::where('name', 'Reception')->first();
+        $reception?->update(['permissions' => array_values(array_unique([...$reception->permissions ?? [], 'contractors.view', 'contractors.create']))]);
+        $alex = $people['Alex Morgan']->id;
+        ContractorVisit::create([
+            'company' => 'Sparks Electrical', 'contact_name' => 'Jo Price', 'headcount' => 2, 'work' => 'Replacing emergency lights on the stairs', 'building_id' => Building::where('name', 'Building C')->value('id'),
+            'host_id' => $people['Derek Lamar']->id, 'rams_checked' => true, 'inducted' => true, 'signed_in_at' => now()->subDay()->setTime(8, 5), 'expected_out_at' => now()->subDay()->setTime(16, 0), 'signed_out_at' => now()->subDay()->setTime(15, 40), 'signed_in_by_id' => $alex,
+        ]);
+        ContractorVisit::create([
+            'company' => 'CleanCo Facilities', 'supplier_id' => Supplier::where('name', 'CleanCo Facilities')->value('id'), 'contact_name' => 'Ellie Shaw', 'headcount' => 3, 'work' => 'Deep clean of the canteen kitchen',
+            'location' => 'Canteen', 'host_id' => $people['Priya Natarajan']->id, 'rams_checked' => true, 'inducted' => true, 'signed_in_at' => now()->subHours(2), 'expected_out_at' => now()->addHours(4), 'signed_in_by_id' => $alex,
         ]);
     }
 }

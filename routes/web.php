@@ -24,6 +24,7 @@ use App\Http\Controllers\CctvController;
 use App\Http\Controllers\CleaningController;
 use App\Http\Controllers\ComplianceReportController;
 use App\Http\Controllers\ContractController;
+use App\Http\Controllers\ContractorVisitController;
 use App\Http\Controllers\CorrectiveActionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
@@ -768,6 +769,18 @@ Route::middleware('auth')->group(function () {
             Route::post('/decide', 'decide')->middleware('can:cctv.manage')->name('decide');
             Route::post('/release', 'release')->middleware('can:cctv.manage')->name('release');
             Route::post('/copy-deleted', 'deleteCopy')->middleware('can:cctv.manage')->name('delete-copy');
+        });
+    });
+
+    // Contractors on site: signing them in and out once their paperwork is checked.
+    Route::prefix('contractors')->name('contractors.')->middleware('can:contractors.view')->controller(ContractorVisitController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/sign-in', 'create')->middleware('can:contractors.create')->name('create');
+        Route::post('/', 'store')->middleware('can:contractors.create')->name('store');
+        Route::prefix('{contractorVisit}')->whereNumber('contractorVisit')->group(function () {
+            Route::post('/sign-out', 'signOut')->middleware('can:contractors.create')->name('sign-out');
+            Route::get('/edit', 'edit')->middleware('can:contractors.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:contractors.edit')->name('update');
         });
     });
 

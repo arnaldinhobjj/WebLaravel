@@ -1,0 +1,72 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Building;
+use App\Models\ContractorVisit;
+use App\Models\SiteInduction;
+use App\Models\Supplier;
+use App\Models\Tag;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class ContractorVisitTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_contractors_are_signed_in_once_checked_and_signed_out(): void
+    {
+        $this->travelTo('2026-12-10 08:00:00');
+        $reception = User::factory()->withPermissions('contractors.view', 'contractors.create')->create(['name' => 'Alex Morgan']);
+        $host = User::factory()->create(['name' => 'Sam Okafor']);
+        $supplier = Supplier::factory()->create(['name' => 'Northgate Heating']);
+        $plant = Building::factory()->create(['name' => 'Power house']);
+        SiteInduction::create(['contractor_name' => 'Jo Price', 'company' => 'Northgate Heating', 'inducted_on' => '2026-06-01', 'expires_on' => '2027-06-01']);
+        $visit = ['supplier_id' => $supplier->id, 'contact_name' => 'jo price', 'headcount' => 3, 'work' => 'Servicing the boilers', 'building_id' => $plant->id, 'location' => 'Plant room', 'host_id' => $host->id, 'expected_out_at' => '2026-12-10 16:00'];
+
+        $this->actingAs($reception)->post(route('contractors.store'), $visit)
+            ->assertSessionHasErrors(['rams_checked' => 'Check their risk assessment and method statement before they start.'])->assertSessionDoesntHaveErrors('inducted');
+        $this->post(route('contractors.store'), [...$visit, 'contact_name' => 'Lee Ward', 'rams_checked' => 1])
+            ->assertSessionHasErrors(['inducted' => 'There’s no in-date site induction on record for Lee Ward, so induct them first.']);
+        $this->post(route('contractors.store'), [...$visit, 'supplier_id' => '', 'rams_checked' => 1])->assertSessionHasErrors(['company' => 'Say which company they’re from, or pick the supplier.']);
+        $this->post(route('contractors.store'), [...$visit, 'rams_checked' => 1])->assertSessionHas('status', 'Signed in jo price from Northgate Heating.');
+        $this->post(route('contractors.store'), ['company' => 'Bright Sparks Ltd', 'contact_name' => 'Lee Ward', 'headcount' => 1, 'work' => 'Fitting new lights', 'host_id' => $reception->id, 'rams_checked' => 1, 'inducted' => 1])->assertSessionHas('status');
+
+        $this->assertSame(['Contractor here: Northgate Heating — jo price and 2 others for Servicing the boilers.'], $host->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all());
+        $this->assertCount(0, $reception->notifications);
+
+        $this->travelTo('2026-12-10 17:00:00');
+        $this->get(route('contractors.index'))->assertOk()
+            ->assertSeeInOrder(['On site now', '4 people', 'Past the time they said they’d leave', '1'])
+            ->assertSeeInOrder(['Bright Sparks Ltd', 'Inducted on arrival', 'Northgate Heating', 'jo price + 2', 'Inducted until 1 Jun 2027', 'Servicing the boilers', 'Power house, Plant room', 'Sam Okafor', '08:00', 'Due out 16:00']);
+
+        $heating = ContractorVisit::where('company', 'Northgate Heating')->first();
+        $this->post(route('contractors.sign-out', $heating))->assertSessionHas('status', 'Signed out jo price from Northgate Heating.');
+        $this->post(route('contractors.sign-out', $heating))->assertStatus(409);
+        $this->get(route('contractors.index'))->assertSee('1 person')->assertDontSee('Servicing the boilers');
+        $this->get(route('contractors.index', ['tab' => 'today']))->assertSeeInOrder(['Servicing the boilers', '08:00', '17:00']);
+    }
+
+    public function test_only_reception_signs_in_and_only_editors_correct_records(): void
+    {
+        Tag::everyone()->update(['permissions' => []]);
+        $viewer = User::factory()->withPermissions('contractors.view')->create();
+        $reception = User::factory()->withPermissions('contractors.view', 'contractors.create')->create();
+        $editor = User::factory()->withPermissions('contractors.view', 'contractors.edit')->create();
+        $visit = ContractorVisit::create(['company' => 'Acme', 'contact_name' => 'Pat', 'work' => 'Roof', 'host_id' => $viewer->id, 'signed_in_at' => now()->subHours(3), 'rams_checked' => true, 'inducted' => true]);
+        $fields = ['company' => 'Acme Roofing', 'contact_name' => 'Pat', 'headcount' => 1, 'work' => 'Roof', 'host_id' => $viewer->id];
+
+        $this->actingAs(User::factory()->create())->get(route('contractors.index'))->assertForbidden();
+        $this->actingAs($viewer)->get(route('contractors.index'))->assertOk()->assertDontSee(route('contractors.create'));
+        $this->post(route('contractors.sign-out', $visit))->assertForbidden();
+        $this->actingAs($reception)->put(route('contractors.update', $visit), [...$fields, 'signed_in_at' => now()->subHours(3)->format('Y-m-d H:i')])->assertForbidden();
+
+        $this->actingAs($editor)->put(route('contractors.update', $visit), [...$fields, 'signed_in_at' => now()->subHours(3)->format('Y-m-d H:i'), 'signed_out_at' => now()->subHours(4)->format('Y-m-d H:i')])
+            ->assertSessionHasErrors(['signed_out_at' => 'They can’t have left before they arrived.']);
+        $this->put(route('contractors.update', $visit), [...$fields, 'signed_in_at' => now()->subHours(3)->format('Y-m-d H:i'), 'expected_out_at' => now()->subHour()->format('Y-m-d H:i'), 'signed_out_at' => now()->subHour()->format('Y-m-d H:i')])
+            ->assertSessionHas('status', 'Saved.');
+        $this->assertSame('Acme Roofing', $visit->fresh()->company);
+        $this->assertNotNull($visit->fresh()->signed_out_at);
+    }
+}
