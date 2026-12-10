@@ -109,6 +109,8 @@ use App\Models\PulseSubmission;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
+use App\Models\RetentionDisposal;
+use App\Models\RetentionRule;
 use App\Models\RightToWorkCheck;
 use App\Models\Risk;
 use App\Models\RollCall;
@@ -353,11 +355,12 @@ class DatabaseSeeder extends Seeder
         $this->seedInterests($people);
         $this->seedDataRequests($people);
         $this->seedDataBreaches($people);
+        $this->seedRetention($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
 
-        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage']]);
+        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
 
         $parser = app(WorkflowParser::class);
@@ -3486,5 +3489,40 @@ class DatabaseSeeder extends Seeder
             'contained_at' => today()->subDays(9)->setTime(10, 30), 'status' => 'open', 'reported_by_id' => $people['Sam Okafor']->id, 'handled_by_id' => $handler,
             'created_at' => today()->subDays(9)->setTime(10, 15), 'updated_at' => today()->subDays(9)->setTime(11, 0),
         ]);
+    }
+
+    private function seedRetention($people): void
+    {
+        // [records, area, months, from, why, disposal, every months, owner, reviewed days ago]
+        $rules = [
+            ['Payroll records', 'finance', 72, 'the end of the tax year they relate to', 'HMRC can ask for records going back six years.', 'shred', 12, 'Helena Brandt', 200],
+            ['Invoices and purchase orders', 'finance', 72, 'the end of the financial year', 'Companies Act and VAT rules.', 'shred', 12, 'Priya Natarajan', 120],
+            ['Personnel files', 'employment', 72, 'the person leaving', 'Long enough to defend a tribunal or contract claim.', 'shred', null, 'Helena Brandt', 400],
+            ['Unsuccessful job applications', 'employment', 6, 'the decision being sent', 'Covers the window for a discrimination claim.', 'delete', 6, 'Helena Brandt', 90],
+            ['Accident book entries', 'health_safety', 36, 'the date of the entry', 'RIDDOR and personal injury claims.', 'shred', null, 'Derek Lamar', 60],
+            ['CCTV footage', 'security', 1, 'recording', 'Long enough to investigate an incident; kept longer only when it’s evidence.', 'delete', 1, 'Tom Achebe', 30],
+            ['Visitor sign-in records', 'security', 12, 'the visit', null, 'delete', 12, 'Tom Achebe', 380],
+        ];
+
+        foreach ($rules as [$record, $category, $months, $from, $reason, $disposal, $every, $owner, $reviewedDaysAgo]) {
+            RetentionRule::forceCreate([
+                'record' => $record, 'category' => $category, 'keep_months' => $months, 'from_event' => $from, 'reason' => $reason, 'disposal' => $disposal,
+                'dispose_every_months' => $every, 'owner_id' => $people[$owner]->id, 'last_reviewed_on' => today()->subDays($reviewedDaysAgo),
+                'created_at' => today()->subDays(420), 'updated_at' => today()->subDays($reviewedDaysAgo),
+            ]);
+        }
+
+        $rule = fn (string $record): int => RetentionRule::where('record', $record)->value('id');
+        foreach ([
+            ['Payroll records', 300, 'Payroll 2018–19', 'shred', 'SH-77310', 'Helena Brandt', 'Derek Lamar'],
+            ['Invoices and purchase orders', 250, 'Purchase ledger 2018–19', 'shred', 'SH-77544', 'Priya Natarajan', null],
+            ['Unsuccessful job applications', 200, 'Applications for roles closed before last spring', 'delete', null, 'Helena Brandt', null],
+            ['CCTV footage', 40, 'Footage older than 30 days from all cameras', 'delete', null, 'Tom Achebe', null],
+        ] as [$record, $daysAgo, $what, $method, $certificate, $by, $witness]) {
+            RetentionDisposal::create([
+                'retention_rule_id' => $rule($record), 'disposed_on' => today()->subDays($daysAgo), 'what' => $what, 'method' => $method, 'certificate_reference' => $certificate,
+                'disposed_by_id' => $people[$by]->id, 'witnessed_by_id' => $witness === null ? null : $people[$witness]->id,
+            ]);
+        }
     }
 }

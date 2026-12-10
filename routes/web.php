@@ -115,6 +115,7 @@ use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\RackingController;
 use App\Http\Controllers\ReorderController;
+use App\Http\Controllers\RetentionController;
 use App\Http\Controllers\ReturnToWorkController;
 use App\Http\Controllers\RightToWorkController;
 use App\Http\Controllers\RiskController;
@@ -962,6 +963,20 @@ Route::middleware('auth')->group(function () {
                 Route::post('/tell', 'tell')->name('tell');
                 Route::post('/close', 'close')->name('close');
             });
+        });
+    });
+
+    // Records retention: the schedule, reviewed yearly, and a log of disposals.
+    Route::prefix('retention')->name('retention.')->middleware('can:retention.view')->controller(RetentionController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:retention.create')->name('create');
+        Route::post('/', 'store')->middleware('can:retention.create')->name('store');
+        Route::prefix('{retentionRule}')->whereNumber('retentionRule')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:retention.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:retention.edit')->name('update');
+            Route::post('/review', 'review')->middleware('can:retention.edit')->name('review');
+            Route::post('/dispose', 'dispose')->name('dispose');
         });
     });
 
