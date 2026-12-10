@@ -31,6 +31,7 @@ use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
 use App\Http\Controllers\DefaultDashboardController;
 use App\Http\Controllers\DefibrillatorController;
+use App\Http\Controllers\DeliveryDiscrepancyController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DeskController;
 use App\Http\Controllers\DirectoryController;
@@ -816,6 +817,15 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->middleware('can:penalty_charges.create')->name('store');
         Route::get('/{penaltyCharge}/edit', 'edit')->whereNumber('penaltyCharge')->middleware('can:penalty_charges.edit')->name('edit');
         Route::put('/{penaltyCharge}', 'update')->whereNumber('penaltyCharge')->middleware('can:penalty_charges.edit')->name('update');
+    });
+
+    // Delivery discrepancies: goods that arrived short, over, damaged or wrong.
+    Route::prefix('discrepancies')->name('discrepancies.')->middleware('can:discrepancies.view')->controller(DeliveryDiscrepancyController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:discrepancies.create')->name('create');
+        Route::post('/', 'store')->middleware('can:discrepancies.create')->name('store');
+        Route::get('/{discrepancy}/edit', 'edit')->whereNumber('discrepancy')->middleware('can:discrepancies.edit')->name('edit');
+        Route::put('/{discrepancy}', 'update')->whereNumber('discrepancy')->middleware('can:discrepancies.edit')->name('update');
     });
 
     // Access control: badges, keys and fobs, what they open and whether they came back.

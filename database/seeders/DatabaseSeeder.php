@@ -22,6 +22,7 @@ use App\Models\ContractorVisit;
 use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
 use App\Models\Defibrillator;
+use App\Models\DeliveryDiscrepancy;
 use App\Models\Department;
 use App\Models\Desk;
 use App\Models\DeskBooking;
@@ -320,6 +321,7 @@ class DatabaseSeeder extends Seeder
         $this->seedRollCalls($people);
         $this->seedEvCharging($people);
         $this->seedPenaltyCharges($people);
+        $this->seedDiscrepancies($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -683,7 +685,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -3151,6 +3153,26 @@ class DatabaseSeeder extends Seeder
             'vehicle_id' => Vehicle::where('registration', 'YD68TRG')->value('id'), 'registration' => 'YD68TRG', 'kind' => 'toll', 'issuer' => 'Transport for London', 'reference' => 'ULEZ-889120', 'issued_on' => today()->subDays(40),
             'offence' => 'Unpaid ULEZ charge', 'amount_cents' => 18000, 'discounted_cents' => 9000, 'discount_until' => today()->subDays(26), 'driver_id' => $people['Sam Okafor']->id,
             'status' => 'paid', 'paid_on' => today()->subDays(30), 'paid_cents' => 9000, 'recharged' => true, 'notes' => 'Sam forgot to pay the daily charge; deducted from expenses.', 'recorded_by_id' => $people['Derek Lamar']->id,
+        ]);
+    }
+
+    private function seedDiscrepancies($people): void
+    {
+        // Short bolts raised with Nordic ten days ago and not answered; damaged gloves credited.
+        $nordic = Supplier::where('name', 'Nordic Fixings')->first();
+        DeliveryDiscrepancy::create([
+            'supplier_id' => $nordic?->id, 'purchase_order_id' => PurchaseOrder::where('supplier_id', $nordic?->id)->value('id'), 'received_on' => today()->subDays(12),
+            'kind' => 'short', 'item' => 'M10 anchor bolts, box of 50', 'quantity_expected' => 10, 'quantity_received' => 8, 'value_cents' => 4550,
+            'status' => 'raised', 'raised_on' => today()->subDays(10), 'supplier_reference' => 'NF-CASE-118', 'recorded_by_id' => $people['Tom Achebe']->id,
+        ]);
+        DeliveryDiscrepancy::create([
+            'supplier_id' => Supplier::where('name', 'SafeGuard Supplies')->value('id'), 'received_on' => today()->subDays(30), 'kind' => 'damaged',
+            'item' => 'Cut-resistant gloves, size 9', 'quantity_expected' => 40, 'quantity_received' => 40, 'value_cents' => 6400, 'details' => 'Two cartons crushed; 16 pairs torn.',
+            'status' => 'resolved', 'raised_on' => today()->subDays(29), 'outcome' => 'credit', 'credit_cents' => 2560, 'resolved_on' => today()->subDays(20), 'recorded_by_id' => $people['Sam Okafor']->id,
+        ]);
+        DeliveryDiscrepancy::create([
+            'supplier_id' => Supplier::where('name', 'CleanCo Facilities')->value('id'), 'received_on' => today()->subDay(), 'kind' => 'paperwork',
+            'item' => 'Floor cleaner, 5 litre', 'details' => 'No delivery note with the pallet.', 'status' => 'open', 'recorded_by_id' => $people['Tom Achebe']->id,
         ]);
     }
 }

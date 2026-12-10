@@ -67,6 +67,7 @@ class PagePermissions
         'docks' => ['label' => 'Loading docks', 'abilities' => ['view', 'create', 'edit']],
         'supplies' => ['label' => 'Supplies', 'abilities' => ['view', 'create', 'edit']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'discrepancies' => ['label' => 'Delivery discrepancies', 'abilities' => ['view', 'create', 'edit']],
         'stock' => [
             'label' => 'Warehouses and stock',
             'abilities' => ['view', 'create', 'edit', 'delete'],
