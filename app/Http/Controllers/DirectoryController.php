@@ -7,6 +7,7 @@ use App\Models\EmergencyContact;
 use App\Models\Shift;
 use App\Models\User;
 use App\Services\OrgChart;
+use App\Services\PersonChecks;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -86,6 +87,7 @@ class DirectoryController extends Controller
             'emergencyContacts' => $me->is($person) || $me->can('emergency_contacts.view') ? EmergencyContact::where('user_id', $person->id)->orderBy('position')->get() : null,
             'teams' => $me->can('teams.view') ? $person->teams()->get(['teams.id', 'teams.name']) : collect(),
             'training' => $me->can('training.view') ? TrainingController::latestRecords([$person->id])->sortBy(fn ($record) => mb_strtolower($record->course->name))->values() : null,
+            'checks' => (new PersonChecks($person, $me))->rows(),
             'trainingHistory' => $me->can('training.view') ? $person->trainingRecords()->with('course')->orderByDesc('completed_on')->orderByDesc('id')->get() : collect(),
             'colleagues' => $person->department_id === null
                 ? collect()

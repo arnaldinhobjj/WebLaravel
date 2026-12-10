@@ -103,6 +103,23 @@
         @endcan
     @endif
 
+    @if ($checks !== [])
+        <h3 class="sub-title" id="checks">Checks</h3>
+        <div class="card table-scroll">
+            <table class="access-table person-checks">
+                <thead><tr><th>Check</th><th>Where it stands</th></tr></thead>
+                <tbody>
+                    @foreach ($checks as $check)
+                        <tr>
+                            <td>@if ($check['url'])<a href="{{ $check['url'] }}">{{ $check['label'] }}</a>@else{{ $check['label'] }}@endif</td>
+                            <td><span @class(['due-badge', 'is-overdue' => $check['state'] === 'bad', 'is-due-today' => $check['state'] === 'warn', 'is-ok' => $check['state'] === 'ok'])>{{ $check['detail'] }}</span></td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
     @if ($training !== null)
         <h3 class="sub-title" id="training">Training</h3>
         @if ($training->isEmpty())
