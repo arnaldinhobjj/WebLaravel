@@ -9,6 +9,7 @@ use App\Support\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -160,11 +161,17 @@ class DataBreachController extends Controller
             'lessons' => ['required', 'string', 'max:1000'],
         ], ['lessons.required' => 'Say what was learnt and what changes, so it doesn’t happen again.']);
 
-        if ($dataBreach->stillToDo() !== []) {
-            throw ValidationException::withMessages(['lessons' => 'Before closing it: '.lcfirst(implode(' ', $dataBreach->stillToDo()))])->errorBag('close');
-        }
+        // Checked with it locked, so a reassessment saved at the same moment
+        // can't let it close without the report or the people being told.
+        DB::connection($dataBreach->getConnectionName())->transaction(function () use ($dataBreach, $data): void {
+            $current = DataBreach::whereKey($dataBreach->id)->lockForUpdate()->firstOrFail();
+            abort_unless($current->status === 'open', 409, 'This breach has been closed; reload the page.');
+            if ($current->stillToDo() !== []) {
+                throw ValidationException::withMessages(['lessons' => 'Before closing it: '.lcfirst(implode(' ', $current->stillToDo()))])->errorBag('close');
+            }
 
-        $this->updateWhileOpen($dataBreach, ['status' => 'closed', 'closed_on' => today(), 'lessons' => trim($data['lessons'])]);
+            $this->updateWhileOpen($dataBreach, ['status' => 'closed', 'closed_on' => today(), 'lessons' => trim($data['lessons'])]);
+        });
 
         return redirect()->route('data-breaches.show', $dataBreach)->with('status', 'Closed.');
     }

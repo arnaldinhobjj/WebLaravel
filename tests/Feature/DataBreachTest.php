@@ -65,6 +65,27 @@ class DataBreachTest extends TestCase
         $this->post(route('data-breaches.close', $breach), ['lessons' => 'Book now goes in the drawer.'])->assertSessionHas('status', 'Closed.');
     }
 
+    public function test_a_breach_reassessed_while_it_is_being_closed_stays_open(): void
+    {
+        $this->travelTo('2026-12-07 09:00:00');
+        $handler = User::factory()->withPermissions('breaches.view', 'breaches.manage')->create();
+        $breach = DataBreach::create(['title' => 'Payslips emailed to the wrong team', 'discovered_at' => now()->subHour(), 'description' => 'Sent to the whole warehouse list.', 'status' => 'open',
+            'risk' => 'unlikely', 'risk_reason' => 'Recalled before anyone opened it.', 'contained_at' => now()->subMinutes(30)]);
+        // Another handler finds it was opened and reassesses it as high risk just after this request loads it.
+        $reassessed = false;
+        DataBreach::retrieved(function (DataBreach $loaded) use (&$reassessed): void {
+            if (! $reassessed) {
+                $reassessed = true;
+                DataBreach::whereKey($loaded->id)->toBase()->update(['risk' => 'high', 'risk_reason' => null]);
+            }
+        });
+
+        $this->actingAs($handler)->post(route('data-breaches.close', $breach), ['lessons' => 'Check the list before sending.'])
+            ->assertSessionHasErrors(['lessons' => 'Before closing it: report it to the regulator. Tell the people affected.'], errorBag: 'close');
+        $this->assertTrue($reassessed);
+        $this->assertSame(['open', 'high'], [$breach->fresh()->status, $breach->fresh()->risk]);
+    }
+
     public function test_reporting_breaches_needs_the_permission(): void
     {
         Tag::everyone()->update(['permissions' => []]);
