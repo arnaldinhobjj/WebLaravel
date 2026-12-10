@@ -43,7 +43,9 @@ use App\Models\Inspection;
 use App\Models\InspectionTemplate;
 use App\Models\Invoice;
 use App\Models\Ladder;
+use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
+use App\Models\LeaverTask;
 use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
 use App\Models\Locker;
@@ -261,6 +263,7 @@ class DatabaseSeeder extends Seeder
         $this->seedLadders($people);
         $this->seedDefibrillators($people);
         $this->seedSafetyStations($people);
+        $this->seedLeavers($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1651,6 +1654,25 @@ class DatabaseSeeder extends Seeder
         foreach ($tasks as $position => $title) {
             $done = $position < 6 && $position !== 2;
             $checklist->items()->create(['title' => $title, 'position' => $position, 'done_by_id' => $done ? $helena->id : null, 'done_at' => $done ? today()->subDays(6 - $position)->setTime(10, 0) : null]);
+        }
+    }
+
+    /**
+     * The standard leaver list, and Derek's checklist for his last day next
+     * week.
+     */
+    private function seedLeavers($people): void
+    {
+        $tasks = ['Agree the last day and confirm it in writing', 'Hand over open work and tickets', 'Book an exit interview', 'Collect keys, badge and fobs', 'Collect equipment, laptop and phone', 'Empty and free the locker', 'End the parking permit', 'Close accounts and forward email', 'Send final pay details to payroll', 'Remove from the on-call rota and rotas'];
+        foreach ($tasks as $position => $title) {
+            LeaverTask::create(['title' => $title, 'position' => $position]);
+        }
+
+        $helena = $people['Helena Brandt'];
+        $checklist = LeaverChecklist::create(['user_id' => $people['Derek Lamar']->id, 'leaves_on' => today()->addDays(9), 'created_by_id' => $helena->id]);
+        foreach ($tasks as $position => $title) {
+            $done = $position < 3;
+            $checklist->items()->create(['title' => $title, 'position' => $position, 'done_by_id' => $done ? $helena->id : null, 'done_at' => $done ? today()->subDays(3 - $position)->setTime(11, 0) : null]);
         }
     }
 

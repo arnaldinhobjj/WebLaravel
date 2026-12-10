@@ -57,6 +57,7 @@ use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LadderController;
 use App\Http\Controllers\LeaveController;
+use App\Http\Controllers\LeaverController;
 use App\Http\Controllers\LiftingEquipmentController;
 use App\Http\Controllers\LockerController;
 use App\Http\Controllers\LoginController;
@@ -984,6 +985,17 @@ Route::middleware('auth')->group(function () {
 
     // Onboarding: new starter checklists from a standard task list.
     Route::prefix('onboarding')->name('onboarding.')->middleware('can:onboarding.view')->controller(OnboardingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:onboarding.edit')->name('store');
+        Route::post('/tasks', 'storeTask')->middleware('can:onboarding.edit')->name('tasks.store');
+        Route::delete('/tasks/{task}', 'destroyTask')->whereNumber('task')->middleware('can:onboarding.edit')->name('tasks.destroy');
+        Route::get('/{checklist}', 'show')->whereNumber('checklist')->name('show');
+        Route::post('/{checklist}/items/{item}', 'toggle')->whereNumber(['checklist', 'item'])->middleware('can:onboarding.edit')->name('toggle');
+        Route::delete('/{checklist}', 'destroy')->whereNumber('checklist')->middleware('can:onboarding.edit')->name('destroy');
+    });
+
+    // Leavers: a checklist per leaver and what they still have to hand back.
+    Route::prefix('leavers')->name('leavers.')->middleware('can:onboarding.view')->controller(LeaverController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->middleware('can:onboarding.edit')->name('store');
         Route::post('/tasks', 'storeTask')->middleware('can:onboarding.edit')->name('tasks.store');

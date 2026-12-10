@@ -119,7 +119,7 @@ class PagePermissions
         'tags' => ['label' => 'Tags', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'departments' => ['label' => 'Departments', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'people' => ['label' => 'People', 'abilities' => ['view', 'create', 'edit']],
-        'onboarding' => ['label' => 'Onboarding', 'abilities' => ['view', 'edit']],
+        'onboarding' => ['label' => 'Onboarding and leavers', 'abilities' => ['view', 'edit']],
         'petty_cash' => ['label' => 'Petty cash', 'abilities' => ['view', 'edit']],
         'emergency_contacts' => ['label' => 'Emergency contacts', 'abilities' => ['view']],
         'pulse' => ['label' => 'Pulse survey', 'abilities' => ['view'], 'extras' => ['results' => 'See results']],
