@@ -84,6 +84,11 @@ class PagePermissions
             'abilities' => ['view', 'create', 'edit', 'delete'],
             'extras' => ['approve' => 'Approve or reject other people’s orders'],
         ],
+        'purchase_requests' => [
+            'label' => 'Purchase requests',
+            'abilities' => ['view', 'create'],
+            'extras' => ['manage' => 'Order or decline requests, and see everyone’s'],
+        ],
         'maintenance' => ['label' => 'Maintenance', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'incidents' => [
             'label' => 'Incidents',

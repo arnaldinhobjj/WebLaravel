@@ -99,6 +99,7 @@ use App\Models\Probation;
 use App\Models\PulseAnswer;
 use App\Models\PulseSubmission;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
 use App\Models\RightToWorkCheck;
 use App\Models\Risk;
@@ -335,6 +336,7 @@ class DatabaseSeeder extends Seeder
         $this->seedYard($people);
         $this->seedStockBatches($people);
         $this->seedCustomerReturns($people);
+        $this->seedPurchaseRequests($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -698,7 +700,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit', 'packaging.view', 'packaging.create', 'packaging.edit', 'customer_returns.view', 'customer_returns.create', 'customer_returns.edit']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit', 'packaging.view', 'packaging.create', 'packaging.edit', 'customer_returns.view', 'customer_returns.create', 'customer_returns.edit', 'purchase_requests.manage']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -3293,5 +3295,17 @@ class DatabaseSeeder extends Seeder
         CustomerReturn::create(['customer' => 'Greenway Builders', 'order_reference' => 'SO-10442', 'contact' => 'orders@greenway.example', 'reason' => 'wrong', 'item' => 'M12 anchor bolt (BOLT-M12)', 'stock_item_id' => $bolts?->id, 'quantity' => 40, 'details' => 'They ordered M10.', 'status' => 'expected', 'created_by_id' => $by]);
         CustomerReturn::create(['customer' => 'Hillside Clinic', 'reason' => 'faulty', 'item' => 'Air handling filter F7 (FILTER-F7)', 'stock_item_id' => $filter?->id, 'quantity' => 1, 'details' => 'Seal split along one edge.', 'status' => 'received', 'received_on' => today()->subDays(5), 'created_by_id' => $by]);
         CustomerReturn::create(['customer' => 'Riverside Café', 'order_reference' => 'SO-10391', 'reason' => 'unwanted', 'item' => 'Nitrile gloves, large (GLOVE-L)', 'stock_item_id' => $gloves?->id, 'quantity' => 2, 'status' => 'closed', 'received_on' => today()->subDays(20), 'condition' => 'resaleable', 'outcome' => 'refund', 'refund_cents' => 1798, 'restocked_warehouse_id' => Warehouse::where('code', 'MAIN')->value('id'), 'closed_on' => today()->subDays(19), 'created_by_id' => $by, 'inspected_by_id' => $people['Tom Achebe']->id]);
+    }
+
+    private function seedPurchaseRequests($people): void
+    {
+        // A label printer waiting for purchasing, chairs already ordered,
+        // and a coffee machine declined.
+        $nordic = Supplier::where('name', 'Nordic Fixings')->first();
+        PurchaseRequest::create(['requested_by_id' => $people['Tom Achebe']->id, 'item' => 'Thermal label printer', 'quantity' => 1, 'estimate_cents' => 18900, 'needed_by' => today()->addDays(10), 'reason' => 'Goods in still writes pallet labels by hand.', 'link' => 'https://shop.example/label-printer', 'status' => 'pending'])
+            ->forceFill(['created_at' => now()->subWeekdays(4)])->save();
+        $order = PurchaseOrder::where('status', 'approved')->first();
+        PurchaseRequest::create(['requested_by_id' => $people['Sam Okafor']->id, 'item' => 'Ergonomic office chair', 'quantity' => 2, 'estimate_cents' => 46000, 'reason' => 'Two chairs in accounts are broken.', 'supplier_id' => $nordic?->id, 'status' => 'ordered', 'decided_by_id' => $people['Priya Natarajan']->id, 'decided_at' => now()->subDays(6), 'purchase_order_id' => $order?->id]);
+        PurchaseRequest::create(['requested_by_id' => $people['Tom Achebe']->id, 'item' => 'Bean-to-cup coffee machine', 'quantity' => 1, 'estimate_cents' => 120000, 'reason' => 'For the warehouse break room.', 'status' => 'declined', 'decided_by_id' => $people['Priya Natarajan']->id, 'decided_at' => now()->subDays(12), 'decision_note' => 'Not in this year’s budget; ask again in April.']);
     }
 }

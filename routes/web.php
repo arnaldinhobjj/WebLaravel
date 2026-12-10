@@ -105,6 +105,7 @@ use App\Http\Controllers\PpeController;
 use App\Http\Controllers\ProbationController;
 use App\Http\Controllers\PulseController;
 use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\RackingController;
 use App\Http\Controllers\ReorderController;
 use App\Http\Controllers\ReturnToWorkController;
@@ -887,6 +888,18 @@ Route::middleware('auth')->group(function () {
             Route::post('/receive', 'receive')->middleware('can:customer_returns.edit')->name('receive');
             Route::post('/settle', 'settle')->middleware('can:customer_returns.edit')->name('settle');
             Route::post('/cancel', 'cancel')->middleware('can:customer_returns.edit')->name('cancel');
+        });
+    });
+
+    // Purchase requests: anyone asks for something to be bought; purchasing order it or decline it.
+    Route::prefix('purchase-requests')->name('purchase-requests.')->middleware('can:purchase_requests.view')->controller(PurchaseRequestController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:purchase_requests.create')->name('store');
+        Route::prefix('{purchaseRequest}')->whereNumber('purchaseRequest')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/order', 'order')->middleware('can:purchase_requests.manage')->name('order');
+            Route::post('/decline', 'decline')->middleware('can:purchase_requests.manage')->name('decline');
+            Route::post('/withdraw', 'withdraw')->name('withdraw');
         });
     });
 
