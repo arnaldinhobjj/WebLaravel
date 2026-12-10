@@ -64,6 +64,7 @@ use App\Http\Controllers\FirstAidController;
 use App\Http\Controllers\ForkliftController;
 use App\Http\Controllers\FridgeController;
 use App\Http\Controllers\FuelFillUpController;
+use App\Http\Controllers\GiftController;
 use App\Http\Controllers\GrittingController;
 use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\HealthSurveillanceController;
@@ -903,6 +904,18 @@ Route::middleware('auth')->group(function () {
             Route::get('/', 'show')->name('show');
             Route::post('/order', 'order')->middleware('can:purchase_requests.manage')->name('order');
             Route::post('/decline', 'decline')->middleware('can:purchase_requests.manage')->name('decline');
+            Route::post('/withdraw', 'withdraw')->name('withdraw');
+        });
+    });
+
+    // Gifts and hospitality: everyone declares, managers decide on the bigger ones.
+    Route::prefix('gifts')->name('gifts.')->middleware('can:gifts.view')->controller(GiftController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:gifts.create')->name('store');
+        Route::prefix('{gift}')->whereNumber('gift')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/decide', 'decide')->middleware('can:gifts.manage')->name('decide');
+            Route::post('/given-back', 'giveBack')->name('give-back');
             Route::post('/withdraw', 'withdraw')->name('withdraw');
         });
     });

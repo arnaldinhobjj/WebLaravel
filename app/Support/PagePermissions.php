@@ -66,6 +66,7 @@ class PagePermissions
         'contracts' => ['label' => 'Contracts', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'subscriptions' => ['label' => 'Software subscriptions', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'insurance' => ['label' => 'Insurance', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'gifts' => ['label' => 'Gifts and hospitality', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'See everyone’s declarations and approve or decline them']],
         'docks' => ['label' => 'Loading docks', 'abilities' => ['view', 'create', 'edit']],
         'supplies' => ['label' => 'Supplies', 'abilities' => ['view', 'create', 'edit']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],

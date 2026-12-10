@@ -51,6 +51,7 @@ use App\Models\Forklift;
 use App\Models\ForkliftOperator;
 use App\Models\Fridge;
 use App\Models\FuelFillUp;
+use App\Models\Gift;
 use App\Models\GrittingArea;
 use App\Models\GrittingRun;
 use App\Models\HandoverNote;
@@ -344,6 +345,7 @@ class DatabaseSeeder extends Seeder
         $this->seedCompanyCards($people);
         $this->seedSubscriptions($people);
         $this->seedInsurance($people);
+        $this->seedGifts($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -707,7 +709,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit', 'packaging.view', 'packaging.create', 'packaging.edit', 'customer_returns.view', 'customer_returns.create', 'customer_returns.edit', 'purchase_requests.manage', 'card_transactions.manage', 'subscriptions.view', 'subscriptions.create', 'subscriptions.edit', 'insurance.view', 'insurance.create', 'insurance.edit']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit', 'packaging.view', 'packaging.create', 'packaging.edit', 'customer_returns.view', 'customer_returns.create', 'customer_returns.edit', 'purchase_requests.manage', 'card_transactions.manage', 'gifts.manage', 'subscriptions.view', 'subscriptions.create', 'subscriptions.edit', 'insurance.view', 'insurance.create', 'insurance.edit']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -3374,5 +3376,33 @@ class DatabaseSeeder extends Seeder
 
         $property->claims()->create(['incident_on' => today()->subDays(52), 'description' => 'Burst pipe in the Building C store flooded two pallets of filters.', 'estimate_cents' => 420000, 'status' => 'submitted', 'claim_reference' => 'HMC-88120', 'submitted_on' => today()->subDays(48), 'recorded_by_id' => $owner]);
         $fleet->claims()->create(['incident_on' => today()->subMonths(3), 'description' => 'Van reversed into a bollard at the Hull depot.', 'estimate_cents' => 180000, 'status' => 'settled', 'claim_reference' => 'RW-C-4471', 'submitted_on' => today()->subMonths(3)->addDays(2), 'settled_cents' => 131000, 'closed_on' => today()->subMonths(2), 'recorded_by_id' => $owner]);
+    }
+
+    /**
+     * Gifts and hospitality: chocolates just noted, cup final tickets
+     * waiting, a declined bottle of whisky not yet given back, and an
+     * approved supplier dinner.
+     */
+    private function seedGifts($people): void
+    {
+        $supplier = fn (string $name): ?int => Supplier::where('name', $name)->value('id');
+        $decider = $people['Alex Morgan']->id;
+        // [person, direction, kind, counterparty, supplier, description, pence, days ago, status, decided days ago, note]
+        $gifts = [
+            ['Tom Achebe', 'received', 'gift', 'CleanCo Facilities, site team', 'CleanCo Facilities', 'Box of chocolates at Christmas', 2500, 3, 'noted', null, null],
+            ['Sam Okafor', 'received', 'hospitality', 'Nordic Fixings, Jo Hale', 'Nordic Fixings', 'Two tickets to the cup final', 18000, 2, 'pending', null, null],
+            ['Derek Lamar', 'received', 'gift', 'Brightline IT', 'Brightline IT', 'Bottle of single malt', 7000, 14, 'declined', 10, 'They’re bidding for the laptop refresh; please send it back with thanks.'],
+            ['Priya Natarajan', 'received', 'hospitality', 'Brightline IT, account manager', 'Brightline IT', 'Dinner after the quarterly review', 9000, 40, 'approved', 38, null],
+            ['Helena Brandt', 'given', 'hospitality', 'SafeGuard Supplies', 'SafeGuard Supplies', 'Lunch for their auditors on the site visit', 4500, 20, 'noted', null, null],
+        ];
+
+        foreach ($gifts as [$person, $direction, $kind, $counterparty, $from, $description, $pence, $daysAgo, $status, $decidedDaysAgo, $note]) {
+            Gift::forceCreate([
+                'user_id' => $people[$person]->id, 'direction' => $direction, 'kind' => $kind, 'counterparty' => $counterparty, 'supplier_id' => $supplier($from),
+                'description' => $description, 'value_cents' => $pence, 'occurred_on' => today()->subDays($daysAgo), 'status' => $status,
+                'decided_by_id' => $decidedDaysAgo === null ? null : $decider, 'decided_at' => $decidedDaysAgo === null ? null : today()->subDays($decidedDaysAgo)->setTime(11, 0), 'decision_note' => $note,
+                'created_at' => today()->subDays($daysAgo)->setTime(16, 0),
+            ]);
+        }
     }
 }
