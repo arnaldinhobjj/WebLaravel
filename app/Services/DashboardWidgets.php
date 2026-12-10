@@ -8,19 +8,26 @@ use App\Enums\TicketStatus;
 use App\Enums\WidgetScope;
 use App\Http\Controllers\WhereaboutsController;
 use App\Models\AsbestosItem;
+use App\Models\BuildingCertificate;
 use App\Models\CorrectiveAction;
 use App\Models\DashboardWidget;
 use App\Models\Defibrillator;
 use App\Models\EmergencyLight;
+use App\Models\EvacuationPlan;
 use App\Models\FireDoor;
 use App\Models\FireExtinguisher;
+use App\Models\FireRiskAssessment;
+use App\Models\Forklift;
+use App\Models\ForkliftOperator;
 use App\Models\Fridge;
 use App\Models\KeyIssue;
 use App\Models\Ladder;
+use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\Parcel;
 use App\Models\PatAppliance;
 use App\Models\PolicyDocument;
+use App\Models\RackingRun;
 use App\Models\RoomBooking;
 use App\Models\SafetyStation;
 use App\Models\Shift;
@@ -348,6 +355,42 @@ class DashboardWidgets
         if ($this->viewer->can('safety_stations.view')) {
             $states = SafetyStation::inUse()->with('lastCheck')->get()->countBy(fn (SafetyStation $station): string => $station->status());
             $rows[] = ['label' => 'Eyewash and spill kits', 'url' => route('safety-stations.index'), 'late' => ($states['failed'] ?? 0) + ($states['expired'] ?? 0) + ($states['never'] ?? 0) + ($states['overdue'] ?? 0), 'lateLabel' => 'failed, expired or overdue', 'soon' => ($states['due'] ?? 0) + ($states['expiring'] ?? 0), 'soonLabel' => 'due soon or expiring'];
+        }
+
+        if ($this->viewer->can('fire_safety.view')) {
+            $assessments = FireRiskAssessment::currentByBuilding();
+            $rows[] = ['label' => 'Fire risk assessments', 'url' => route('fire-risk.index'), 'late' => $assessments->filter(fn (FireRiskAssessment $assessment): bool => $assessment->reviewStatus() === 'overdue' || $assessment->overdueActionCount() > 0)->count(), 'lateLabel' => 'review or actions overdue', 'soon' => $assessments->filter(fn (FireRiskAssessment $assessment): bool => $assessment->reviewStatus() === 'due')->count(), 'soonLabel' => 'review due in '.FireRiskAssessment::DUE_SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('building_certificates.view')) {
+            $states = BuildingCertificate::current()->countBy(fn (BuildingCertificate $certificate): string => $certificate->status());
+            $rows[] = ['label' => 'Building certificates', 'url' => route('building-certificates.index'), 'late' => ($states['expired'] ?? 0) + ($states['unsatisfactory'] ?? 0), 'lateLabel' => 'expired or unsatisfactory', 'soon' => $states['expiring'] ?? 0, 'soonLabel' => 'expiring in '.BuildingCertificate::EXPIRING_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('racking.view')) {
+            $states = RackingRun::inUse()->with(['lastInspection', 'lastExpertInspection', 'openDamages'])->get()->countBy(fn (RackingRun $run): string => $run->status());
+            $rows[] = ['label' => 'Racking', 'url' => route('racking.index'), 'late' => ($states['red'] ?? 0) + ($states['never'] ?? 0) + ($states['overdue'] ?? 0), 'lateLabel' => 'red damage or inspection overdue', 'soon' => $states['amber'] ?? 0, 'soonLabel' => 'amber damage to repair'];
+        }
+
+        if ($this->viewer->can('forklifts.view')) {
+            $states = Forklift::inUse()->with('lastCheck')->get()->countBy(fn (Forklift $truck): string => $truck->status());
+            $licences = ForkliftOperator::all()->countBy(fn (ForkliftOperator $operator): string => $operator->status());
+            $rows[] = ['label' => 'Forklifts', 'url' => route('forklifts.index'), 'late' => ($states['failed'] ?? 0) + ($licences['expired'] ?? 0), 'lateLabel' => 'off road or licence expired', 'soon' => $states['unchecked'] ?? 0, 'soonLabel' => 'not checked today'];
+        }
+
+        if ($this->viewer->can('lev.view')) {
+            $states = LevSystem::inUse()->with('lastExamination')->get()->countBy(fn (LevSystem $system): string => $system->status());
+            $rows[] = ['label' => 'Extraction (LEV)', 'url' => route('lev.index'), 'late' => ($states['failed'] ?? 0) + ($states['never'] ?? 0) + ($states['overdue'] ?? 0), 'lateLabel' => 'failed or overdue', 'soon' => $states['due'] ?? 0, 'soonLabel' => 'due in '.LevSystem::DUE_SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('peeps.view_all')) {
+            $states = EvacuationPlan::all()->countBy(fn (EvacuationPlan $plan): string => $plan->status());
+            $rows[] = ['label' => 'Evacuation plans', 'url' => route('peeps.index'), 'late' => ($states['overdue'] ?? 0) + ($states['ended'] ?? 0), 'lateLabel' => 'review overdue or ended', 'soon' => $states['due'] ?? 0, 'soonLabel' => 'review due in '.EvacuationPlan::DUE_SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('safety_roles.view')) {
+            $cover = SafetyCover::rows();
+            $rows[] = ['label' => 'Safety roles', 'url' => route('safety-roles.index'), 'late' => $cover->where('short', true)->count(), 'lateLabel' => 'short of cover today', 'soon' => $cover->sum(fn (array $row): int => $row['holders']->where('qualification', 'expiring')->count()), 'soonLabel' => 'certificates running out'];
         }
 
         if ($this->viewer->can('fridges.view')) {

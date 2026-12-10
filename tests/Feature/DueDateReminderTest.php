@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\AfterHoursRequest;
 use App\Models\AsbestosItem;
+use App\Models\Building;
+use App\Models\BuildingCertificate;
 use App\Models\CleaningArea;
 use App\Models\CleaningLog;
 use App\Models\Contract;
@@ -14,14 +16,19 @@ use App\Models\DseAssessment;
 use App\Models\EmergencyLight;
 use App\Models\Equipment;
 use App\Models\EquipmentCalibration;
+use App\Models\EvacuationPlan;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireDoor;
 use App\Models\FireExtinguisher;
+use App\Models\FireRiskAssessment;
+use App\Models\Forklift;
+use App\Models\ForkliftOperator;
 use App\Models\Fridge;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
+use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
 use App\Models\LoneWorkSession;
@@ -32,6 +39,8 @@ use App\Models\PatAppliance;
 use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PpeIssue;
+use App\Models\RackingRun;
+use App\Models\SafetyRole;
 use App\Models\SafetyStation;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
@@ -401,5 +410,55 @@ class DueDateReminderTest extends TestCase
         $this->travelTo('2026-12-13 07:00:00');
         $this->artisan('reminders:send');
         $this->assertSame('Tom Achebe’s last day is today', $hr->fresh()->notifications()->latest('id')->first()->data['title']);
+    }
+
+    public function test_the_newer_safety_registers_remind_whoever_looks_after_them(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $building = Building::factory()->create(['name' => 'Building C']);
+        $fireSafety = User::factory()->withPermissions('fire_safety.edit', 'peeps.edit')->create();
+        $facilities = User::factory()->withPermissions('building_certificates.edit', 'lev.edit', 'safety_roles.edit')->create();
+        $warehouse = User::factory()->withPermissions('racking.edit', 'forklifts.edit')->create();
+
+        $assessment = FireRiskAssessment::create(['building_id' => $building->id, 'assessed_on' => '2025-06-01', 'assessor' => 'J. Reid', 'risk_level' => 'moderate', 'review_months' => 12]);
+        $assessment->actions()->create(['description' => 'Replace the stair 2 door closer', 'priority' => 'high', 'due_on' => '2025-06-08']);
+        BuildingCertificate::create(['building_id' => $building->id, 'kind' => 'gas_safety', 'issued_on' => '2025-11-01', 'expires_on' => '2026-11-01', 'satisfactory' => true]);
+        $run = RackingRun::create(['reference' => 'AISLE 4']);
+        $run->inspections()->create(['inspected_on' => '2026-12-01', 'kind' => 'expert', 'inspector' => 'R. Patel']);
+        $run->damages()->create(['found_on' => '2026-12-09', 'position' => 'Bay 5', 'severity' => 'red', 'description' => 'Beam dropped']);
+        $truck = Forklift::create(['reference' => 'FLT 2', 'kind' => 'counterbalance']);
+        $truck->checks()->create(['checked_on' => '2026-12-09', 'passed' => false, 'faults' => ['brakes'], 'notes' => 'Soft brakes']);
+        $driver = User::factory()->create(['name' => 'Derek Lamar']);
+        ForkliftOperator::create(['user_id' => $driver->id, 'kinds' => ['counterbalance'], 'trained_on' => '2023-11-01', 'expires_on' => '2026-11-20']);
+        $hood = LevSystem::create(['reference' => 'LEV 2', 'name' => 'Dust extractor', 'controls' => 'Wood dust', 'exam_months' => 14]);
+        $hood->examinations()->create(['examined_on' => '2026-12-01', 'examiner' => 'AirSafe', 'passed' => false, 'findings' => 'Split duct']);
+        EvacuationPlan::create(['user_id' => User::factory()->create(['name' => 'Sam Okafor'])->id, 'needs' => ['mobility'], 'route' => 'Ground floor door', 'temporary_until' => '2026-12-01', 'reviewed_on' => '2026-11-01']);
+        $role = SafetyRole::create(['name' => 'Fire marshal']);
+        $role->targets()->create(['building_id' => $building->id, 'needed' => 1]);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertEqualsCanonicalizing([
+            '1 fire risk assessment to review or act on — 1 with overdue actions. First: Building C.',
+            '1 evacuation plan to review — 1 temporary and now ended. First: Sam Okafor.',
+        ], $bells($fireSafety));
+        $this->assertEqualsCanonicalizing([
+            '1 building certificate to renew or put right — 1 expired or unsatisfactory. First: Building C Gas safety.',
+            '1 extraction system to examine or repair — 1 failed. First: LEV 2.',
+            '1 safety role short of cover today — First: Building C Fire marshal.',
+        ], $bells($facilities));
+        $this->assertEqualsCanonicalizing([
+            '1 racking run to inspect or repair — 1 with red damage, to keep out of use. First: AISLE 4.',
+            '1 forklift off the road after a failed check — First: FLT 2.',
+            '1 forklift licence expired or due for a refresher — 1 expired. First: Derek Lamar.',
+        ], $bells($warehouse));
+
+        // Weekly, except safety role cover, which is checked each day.
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+        $this->travelTo('2026-12-11 07:00:00');
+        $this->artisan('reminders:send');
+        $this->assertCount(4, $bells($facilities));
+        $this->assertCount(3, $bells($warehouse));
     }
 }

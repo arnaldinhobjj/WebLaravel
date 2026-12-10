@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\AfterHoursRequest;
 use App\Models\AsbestosItem;
+use App\Models\BuildingCertificate;
 use App\Models\CleaningArea;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
@@ -12,13 +13,18 @@ use App\Models\DockBooking;
 use App\Models\DseAssessment;
 use App\Models\EmergencyLight;
 use App\Models\Equipment;
+use App\Models\EvacuationPlan;
 use App\Models\FireAlarmTest;
 use App\Models\FireDoor;
 use App\Models\FireExtinguisher;
+use App\Models\FireRiskAssessment;
+use App\Models\Forklift;
+use App\Models\ForkliftOperator;
 use App\Models\Fridge;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
+use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\LoneWorkSession;
 use App\Models\MeetingAction;
@@ -28,6 +34,7 @@ use App\Models\PatAppliance;
 use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PpeIssue;
+use App\Models\RackingRun;
 use App\Models\SafetyStation;
 use App\Models\SiteInduction;
 use App\Models\Substance;
@@ -38,6 +45,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WaterOutlet;
 use App\Notifications\DueDateReminder;
+use App\Services\SafetyCover;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -136,7 +144,7 @@ class SendDueDateReminders extends Command
             + $this->remindAboutLoneWorkers() + $this->remindAboutOnCall() + $this->remindAboutWaitingSupplies() + $this->remindAboutPestVisit()
             + $this->remindAboutMeetingActions() + $this->remindAboutPatRetests() + $this->remindAboutDse() + $this->remindAboutDocksTomorrow()
             + $this->remindAboutReturnToWork() + $this->remindAboutAsbestos() + $this->remindAboutLiftingEquipment() + $this->remindAboutOutOfHours()
-            + $this->remindAboutSafetyChecks() + $this->remindAboutLeavers();
+            + $this->remindAboutSafetyChecks() + $this->remindAboutSafetyRegisters() + $this->remindAboutLeavers();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -871,6 +879,74 @@ class SendDueDateReminders extends Command
                 new DueDateReminder(
                     "{$count} ".($count === 1 ? $one : $many)." {$todo}",
                     ($bad ? "{$bad} {$worstLabel}. " : '').'First: '.$due->take(3)->pluck('reference')->implode(', ').'.',
+                    route($page, [], false),
+                ),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * The fire risk, certificate, racking, forklift, LEV, evacuation plan
+     * and safety role registers: one bell per register to those who look
+     * after it while anything needs action, sent again each week (each day
+     * for safety role cover, which changes with leave) or when the list
+     * changes.
+     */
+    private function remindAboutSafetyRegisters(): int
+    {
+        $week = today()->format('o-W');
+        $assessments = FireRiskAssessment::currentByBuilding()->load('building')
+            ->filter(fn (FireRiskAssessment $assessment): bool => $assessment->reviewStatus() !== 'ok' || $assessment->overdueActionCount() > 0);
+        $certificates = BuildingCertificate::current()->filter(fn (BuildingCertificate $certificate): bool => $certificate->status() !== 'ok');
+        $racking = RackingRun::inUse()->with(['lastInspection', 'lastExpertInspection', 'openDamages'])->orderBy('reference')->get()
+            ->filter(fn (RackingRun $run): bool => $run->status() !== 'ok');
+        $trucks = Forklift::inUse()->with('lastCheck')->orderBy('reference')->get()->filter(fn (Forklift $truck): bool => $truck->status() === 'failed');
+        $licences = ForkliftOperator::with('user')->orderBy('expires_on')->get()->filter(fn (ForkliftOperator $operator): bool => $operator->status() !== 'ok');
+        $extraction = LevSystem::inUse()->with('lastExamination')->orderBy('reference')->get()->filter(fn (LevSystem $system): bool => $system->status() !== 'ok');
+        $plans = EvacuationPlan::with('user')->get()->filter(fn (EvacuationPlan $plan): bool => $plan->status() !== 'ok');
+        $shortfalls = SafetyCover::shortfalls();
+
+        // [key, period, what needs action (id => label), how many are worst, who looks after it, one, many, what to do, what to call the worst, page]
+        $registers = [
+            ['fire-risk', $week, $assessments->mapWithKeys(fn (FireRiskAssessment $assessment): array => [$assessment->id => $assessment->building->name]),
+                $assessments->filter(fn (FireRiskAssessment $assessment): bool => $assessment->overdueActionCount() > 0)->count(),
+                'fire_safety.edit', 'fire risk assessment', 'fire risk assessments', 'to review or act on', 'with overdue actions', 'fire-risk.index'],
+            ['building-certificates', $week, $certificates->mapWithKeys(fn (BuildingCertificate $certificate): array => [$certificate->id => "{$certificate->building->name} {$certificate->label()}"]),
+                $certificates->filter(fn (BuildingCertificate $certificate): bool => $certificate->status() !== 'expiring')->count(),
+                'building_certificates.edit', 'building certificate', 'building certificates', 'to renew or put right', 'expired or unsatisfactory', 'building-certificates.index'],
+            ['racking', $week, $racking->mapWithKeys(fn (RackingRun $run): array => [$run->id => $run->reference]),
+                $racking->filter(fn (RackingRun $run): bool => $run->status() === 'red')->count(),
+                'racking.edit', 'racking run', 'racking runs', 'to inspect or repair', 'with red damage, to keep out of use', 'racking.index'],
+            ['forklifts', $week, $trucks->mapWithKeys(fn (Forklift $truck): array => [$truck->id => $truck->reference]), 0,
+                'forklifts.edit', 'forklift', 'forklifts', 'off the road after a failed check', '', 'forklifts.index'],
+            ['forklift-licences', $week, $licences->mapWithKeys(fn (ForkliftOperator $operator): array => [$operator->id => $operator->user->name]),
+                $licences->filter(fn (ForkliftOperator $operator): bool => $operator->status() === 'expired')->count(),
+                'forklifts.edit', 'forklift licence', 'forklift licences', 'expired or due for a refresher', 'expired', 'forklifts.index'],
+            ['lev', $week, $extraction->mapWithKeys(fn (LevSystem $system): array => [$system->id => $system->reference]),
+                $extraction->filter(fn (LevSystem $system): bool => $system->status() === 'failed')->count(),
+                'lev.edit', 'extraction system', 'extraction systems', 'to examine or repair', 'failed', 'lev.index'],
+            ['evacuation-plans', $week, $plans->mapWithKeys(fn (EvacuationPlan $plan): array => [$plan->id => $plan->user->name]),
+                $plans->filter(fn (EvacuationPlan $plan): bool => $plan->status() === 'ended')->count(),
+                'peeps.edit', 'evacuation plan', 'evacuation plans', 'to review', 'temporary and now ended', 'peeps.index'],
+            ['safety-cover', today()->toDateString(), $shortfalls->mapWithKeys(fn (array $row): array => [$row['building']->id.'-'.$row['role']->id => "{$row['building']->name} {$row['role']->name}"]), 0,
+                'safety_roles.edit', 'safety role', 'safety roles', 'short of cover today', '', 'safety-roles.index'],
+        ];
+
+        $sent = 0;
+        foreach ($registers as [$key, $period, $due, $bad, $permission, $one, $many, $todo, $badLabel, $page]) {
+            if ($due->isEmpty()) {
+                continue;
+            }
+
+            $count = $due->count();
+            $sent += $this->sendOnce(
+                "{$key}-due:{$period}:".$due->keys()->sort()->implode(','),
+                $this->peopleWhoCan($permission),
+                new DueDateReminder(
+                    "{$count} ".($count === 1 ? $one : $many)." {$todo}",
+                    ($bad ? "{$bad} {$badLabel}. " : '').'First: '.$due->take(3)->implode(', ').'.',
                     route($page, [], false),
                 ),
             );

@@ -17,7 +17,7 @@ enum DashboardWidgetType: string
     case ChecksDue = 'checks_due';
 
     /** Any one of these lets someone add the Checks due widget. */
-    public const CHECKS_DUE_PERMISSIONS = ['pat.view', 'fire_safety.view', 'asbestos.view', 'lifting.view', 'fridges.view', 'ladders.view', 'defibrillators.view', 'safety_stations.view'];
+    public const CHECKS_DUE_PERMISSIONS = ['pat.view', 'fire_safety.view', 'asbestos.view', 'lifting.view', 'fridges.view', 'ladders.view', 'defibrillators.view', 'safety_stations.view', 'building_certificates.view', 'racking.view', 'forklifts.view', 'lev.view', 'peeps.view_all', 'safety_roles.view'];
 
     public function label(): string
     {
@@ -49,7 +49,7 @@ enum DashboardWidgetType: string
             self::Table => 'Rows from a table you choose, with your own columns and filters.',
             self::MyDay => 'Your shift and room bookings today, actions due, keys you hold and policies to confirm.',
             self::WhosIn => 'Today’s in/out board: how many people are in the office, on site, at home or away, and who is in.',
-            self::ChecksDue => 'Safety checks overdue or due soon: PAT retests, extinguisher services, emergency lighting tests, fire door inspections, asbestos re-inspections, lifting equipment examinations, ladders, defibrillators, eyewash stations and spill kits, and fridges not read today.',
+            self::ChecksDue => 'Safety checks overdue or due soon: PAT retests, extinguisher services, emergency lighting tests, fire door inspections, asbestos re-inspections, lifting equipment examinations, ladders, defibrillators, eyewash stations and spill kits, fire risk assessments, building certificates, racking, forklifts, extraction (LEV), evacuation plans, safety role cover, and fridges not read today.',
         };
     }
 
