@@ -73,6 +73,7 @@ class PagePermissions
         'retention' => ['label' => 'Records retention', 'abilities' => ['view', 'create', 'edit']],
         'whistleblowing' => ['label' => 'Whistleblowing', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'Receive, investigate and close reports']],
         'complaints' => ['label' => 'Complaints', 'abilities' => ['view', 'create', 'edit']],
+        'audits' => ['label' => 'Internal audits', 'abilities' => ['view', 'create', 'edit']],
         'docks' => ['label' => 'Loading docks', 'abilities' => ['view', 'create', 'edit']],
         'supplies' => ['label' => 'Supplies', 'abilities' => ['view', 'create', 'edit']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],

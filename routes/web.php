@@ -15,6 +15,7 @@ use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AsbestosController;
 use App\Http\Controllers\AssetReportController;
 use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\AuditController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\BudgetReportController;
 use App\Http\Controllers\BuildingCertificateController;
@@ -1010,6 +1011,21 @@ Route::middleware('auth')->group(function () {
                 Route::post('/resolve', 'resolve')->name('resolve');
                 Route::post('/escalate', 'escalate')->name('escalate');
             });
+        });
+    });
+
+    // Internal audits: the programme, each audit's findings, and closing them.
+    Route::prefix('audits')->name('audits.')->middleware('can:audits.view')->controller(AuditController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:audits.create')->name('store');
+        Route::prefix('{audit}')->whereNumber('audit')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:audits.edit')->group(function () {
+                Route::post('/complete', 'complete')->name('complete');
+                Route::post('/cancel', 'cancel')->name('cancel');
+                Route::post('/findings', 'addFinding')->name('findings.store');
+            });
+            Route::post('/findings/{finding}/close', 'closeFinding')->whereNumber('finding')->name('findings.close');
         });
     });
 

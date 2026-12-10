@@ -10,6 +10,8 @@ use App\Models\AfterHoursRequest;
 use App\Models\AlarmActivation;
 use App\Models\Announcement;
 use App\Models\AsbestosItem;
+use App\Models\Audit;
+use App\Models\AuditFinding;
 use App\Models\Budget;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
@@ -362,11 +364,12 @@ class DatabaseSeeder extends Seeder
         $this->seedRetention($people);
         $this->seedWhistleblowing($people);
         $this->seedComplaints($people);
+        $this->seedAudits($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
 
-        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit', 'whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage', 'complaints.view', 'complaints.create', 'complaints.edit']]);
+        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit', 'whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage', 'complaints.view', 'complaints.create', 'complaints.edit', 'audits.view', 'audits.create', 'audits.edit']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
 
         $parser = app(WorkflowParser::class);
@@ -3572,6 +3575,31 @@ class DatabaseSeeder extends Seeder
                 'outcome' => $outcome, 'response' => $response, 'remedy_cents' => $remedy, 'resolved_on' => $resolvedDaysAgo === null ? null : today()->subDays($resolvedDaysAgo),
                 'logged_by_id' => $people['Tom Achebe']->id, 'created_at' => today()->subDays($receivedDaysAgo)->setTime(10, 0), 'updated_at' => today()->subDays($receivedDaysAgo)->setTime(10, 0),
             ]);
+        }
+    }
+
+    private function seedAudits($people): void
+    {
+        $lead = $people['Derek Lamar']->id;
+        $goodsIn = Audit::forceCreate([
+            'title' => 'Goods-in and receiving', 'standard' => 'ISO 9001 clause 8.6', 'scope' => 'Booking in, checks against the purchase order, and recording discrepancies.',
+            'lead_auditor_id' => $lead, 'planned_on' => today()->subDays(35), 'done_on' => today()->subDays(34), 'status' => 'done',
+            'summary' => 'Sampled 20 deliveries across both warehouses. Checks were done well on the day shift; nights skipped them twice.',
+        ]);
+        foreach ([
+            ['major', 'Two deliveries on nights were booked in without checking them against the order.', 'Priya Natarajan', 10, null, null],
+            ['minor', 'The discrepancy form wasn’t used for a short delivery; it was noted on the paperwork instead.', 'Sam Okafor', -7, 5, 'Sam briefed the night team; the form is now on the goods-in desk.'],
+            ['opportunity', 'Photos of damaged goods could go straight onto the delivery record.', null, null, null, null],
+        ] as [$kind, $description, $owner, $dueInDays, $closedDaysAgo, $note]) {
+            AuditFinding::create([
+                'audit_id' => $goodsIn->id, 'kind' => $kind, 'description' => $description, 'owner_id' => $owner === null ? null : $people[$owner]->id,
+                'due_on' => $dueInDays === null ? null : today()->addDays($dueInDays), 'closed_on' => $closedDaysAgo === null ? null : today()->subDays($closedDaysAgo),
+                'closure_note' => $note, 'closed_by_id' => $closedDaysAgo === null ? null : $people[$owner]->id,
+            ]);
+        }
+
+        foreach ([['Key register and access cards', 'Site security procedure', 12], ['Training records for forklift drivers', 'ISO 45001 clause 7.2', 40], ['Purchasing approvals', 'Finance procedure FP-03', -3]] as [$title, $standard, $inDays]) {
+            Audit::forceCreate(['title' => $title, 'standard' => $standard, 'lead_auditor_id' => $lead, 'planned_on' => today()->addDays($inDays), 'status' => 'planned']);
         }
     }
 }
