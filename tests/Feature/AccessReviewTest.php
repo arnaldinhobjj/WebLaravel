@@ -48,10 +48,21 @@ class AccessReviewTest extends TestCase
         $this->post(route('access-reviews.decide', $review), ['decisions' => [$serviceEntry->id => 'keep']])->assertSessionHas('status', 'Saved 1 decision.');
 
         $this->actingAs($it)->get(route('access-reviews.index'))->assertSeeInOrder(['Removals and changes to make', '2', 'Payroll', 'Helena Brandt', '3', '24 Dec 2026', '3 of 3 decided', '2 to make']);
-        $this->post(route('access-reviews.action', [$review, $tomEntry]))->assertSessionHas('status', 'Removal for tom.achebe marked as done.');
-        $this->post(route('access-reviews.action', [$review, $tomEntry]))->assertStatus(409);
-        $this->post(route('access-reviews.action', [$review, $priyaEntry]))->assertSessionHas('status', 'Change for PRIYA@fortvale.test marked as done.');
-        $this->post(route('access-reviews.action', [$review, $serviceEntry]))->assertStatus(409);
+        // What the Removed and Changed buttons send: the decision shown and when it was made.
+        $shown = fn (AccessReviewEntry $entry): array => ['decision' => $entry->fresh()->decision, 'decided_at' => $entry->fresh()->decided_at?->format('Y-m-d H:i:s')];
+        $this->get(route('access-reviews.show', $review))->assertSee('name="decision" value="remove"', false)->assertSee('name="decided_at" value="2026-12-10 10:00:00"', false);
+        $this->post(route('access-reviews.action', [$review, $tomEntry]), $shown($tomEntry))->assertSessionHas('status', 'Removal for tom.achebe marked as done.');
+        $this->post(route('access-reviews.action', [$review, $tomEntry]), $shown($tomEntry))->assertStatus(409);
+
+        // IT opened the page before the reviewer changed what to do for Priya, so that click doesn't mark the new instructions done.
+        $seen = $shown($priyaEntry);
+        $this->travel(1)->minutes();
+        $this->actingAs($reviewer)->post(route('access-reviews.decide', $review), ['decisions' => [$priyaEntry->id => 'change'], 'notes' => [$priyaEntry->id => 'Remove the Admin role only']])
+            ->assertSessionHas('status', 'Saved 1 decision.');
+        $this->actingAs($it)->post(route('access-reviews.action', [$review, $priyaEntry]), $seen)->assertStatus(409);
+        $this->assertNull($priyaEntry->fresh()->actioned_at);
+        $this->post(route('access-reviews.action', [$review, $priyaEntry]), $shown($priyaEntry))->assertSessionHas('status', 'Change for PRIYA@fortvale.test marked as done.');
+        $this->post(route('access-reviews.action', [$review, $serviceEntry]), $shown($serviceEntry))->assertStatus(409);
 
         // A removal already made can't be undone by a later decision.
         $this->actingAs($reviewer)->post(route('access-reviews.decide', $review), ['decisions' => [$tomEntry->id => 'keep']])->assertSessionHas('status', 'Nothing changed.');

@@ -77,6 +77,8 @@
                                 @if ($entry->needsAction())
                                     <form method="POST" action="{{ route('access-reviews.action', [$review, $entry]) }}">
                                         @csrf
+                                        <input type="hidden" name="decision" value="{{ $entry->decision }}">
+                                        <input type="hidden" name="decided_at" value="{{ $entry->decided_at?->format('Y-m-d H:i:s') }}">
                                         <button type="submit" class="btn btn-sm">{{ $entry->decision === 'remove' ? 'Removed' : 'Changed' }}</button>
                                     </form>
                                 @endif

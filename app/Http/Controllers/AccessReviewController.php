@@ -134,15 +134,23 @@ class AccessReviewController extends Controller
     }
 
     /**
-     * IT marks a removal or change as made.
+     * IT marks a removal or change as made. The form carries the decision
+     * IT was shown and when it was made, so instructions the reviewer has
+     * changed since can't be marked done by mistake.
      */
-    public function action(AccessReview $accessReview, AccessReviewEntry $entry): RedirectResponse
+    public function action(Request $request, AccessReview $accessReview, AccessReviewEntry $entry): RedirectResponse
     {
         abort_unless($entry->access_review_id === $accessReview->id, 404);
-        $changed = AccessReviewEntry::whereKey($entry->id)->whereIn('decision', ['remove', 'change'])->whereNull('actioned_at')
-            ->whereIn('access_review_id', AccessReview::whereKey($accessReview->id)->where('status', 'open')->select('id'))
-            ->update(['actioned_at' => now(), 'actioned_by_id' => CurrentUser::get()->id, 'updated_at' => now()]);
-        abort_unless($changed === 1, 409, 'That has already been done, or the decision changed; reload the page.');
+        $entry = DB::connection(config('fortvale.connections.people'))->transaction(function () use ($request, $accessReview, $entry): AccessReviewEntry {
+            $current = AccessReviewEntry::whereKey($entry->id)->lockForUpdate()->firstOrFail();
+            $asShown = $current->decision === $request->input('decision') && $current->decided_at?->format('Y-m-d H:i:s') === $request->input('decided_at');
+            $changed = $asShown ? AccessReviewEntry::whereKey($current->id)->whereIn('decision', ['remove', 'change'])->whereNull('actioned_at')
+                ->whereIn('access_review_id', AccessReview::whereKey($accessReview->id)->where('status', 'open')->select('id'))
+                ->update(['actioned_at' => now(), 'actioned_by_id' => CurrentUser::get()->id, 'updated_at' => now()]) : 0;
+            abort_unless($changed === 1, 409, 'That has already been done, or the decision changed; reload the page.');
+
+            return $current;
+        });
 
         return redirect()->route('access-reviews.show', $accessReview)->with('status', ($entry->decision === 'remove' ? 'Removal' : 'Change').' for '.$entry->account.' marked as done.');
     }
