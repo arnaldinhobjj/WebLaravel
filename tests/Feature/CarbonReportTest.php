@@ -70,4 +70,21 @@ class CarbonReportTest extends TestCase
 
         $this->actingAs(User::factory()->create())->get(route('reports.carbon'))->assertForbidden();
     }
+
+    public function test_gas_metered_in_kwh_and_cubic_metres_stays_on_separate_rows(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $reader = User::factory()->withPermissions('reports.carbon')->create();
+        foreach (['Boiler A' => ['kWh', 100], 'Boiler B' => ['m³', 10]] as $name => [$unit, $used]) {
+            $meter = Meter::create(['name' => $name, 'utility' => 'gas', 'unit' => $unit, 'read_every_days' => 30]);
+            $meter->readings()->create(['read_on' => '2026-11-01', 'value' => 0]);
+            $meter->readings()->create(['read_on' => '2026-12-01', 'value' => $used]);
+        }
+
+        $csv = $this->actingAs($reader)->get(route('reports.carbon.export'))->assertOk()->streamedContent();
+        $this->assertStringContainsString("1,Gas,10,m³,2.04542,0.02\n", $csv);
+        $this->assertStringContainsString("1,Gas,100,kWh,0.1829,0.018\n", $csv);
+        $this->assertStringNotContainsString('1,Gas,110,', $csv);
+    }
 }

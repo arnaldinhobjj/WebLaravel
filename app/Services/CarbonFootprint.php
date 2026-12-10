@@ -183,16 +183,19 @@ class CarbonFootprint
 
     /**
      * Adds an amount of activity on a date, converted with a factor from
-     * config (or a given one, for refrigerant's GWP).
+     * config (or a given one, for refrigerant's GWP). Activity only adds up
+     * within one source, unit and factor, so gas metered in kWh and in m³
+     * (or one refrigerant at two GWPs) stay on separate rows.
      */
     private function add(CarbonInterface $on, float $amount, int $scope, string $source, string $unit, ?string $key, ?float $factor = null): void
     {
         $factor ??= $this->factors[$key] ?? 0.0;
         $kg = $amount * $factor;
-        $row = $this->rows[$source] ?? ['scope' => $scope, 'source' => $source, 'amount' => 0.0, 'unit' => $unit, 'factor' => $factor, 'kg' => 0.0];
+        $rowKey = "{$source}|{$unit}|{$factor}";
+        $row = $this->rows[$rowKey] ?? ['scope' => $scope, 'source' => $source, 'amount' => 0.0, 'unit' => $unit, 'factor' => $factor, 'kg' => 0.0];
         $row['amount'] += $amount;
         $row['kg'] += $kg;
-        $this->rows[$source] = $row;
+        $this->rows[$rowKey] = $row;
 
         $month = $on->format('Y-m');
         if (isset($this->months[$month])) {
