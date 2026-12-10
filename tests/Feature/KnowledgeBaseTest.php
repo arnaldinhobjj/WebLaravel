@@ -59,6 +59,14 @@ class KnowledgeBaseTest extends TestCase
         $this->getJson(route('kb.suggest', ['q' => 'help with this']))->assertOk()->assertExactJson([]);
         $this->getJson(route('kb.suggest', ['q' => '100%_ printer']))->assertOk()->assertJsonCount(3);
 
+        // The best match still wins when many popular articles share only a common word.
+        foreach (range(1, 55) as $n) {
+            KbArticle::create(['title' => "Mailbox tip {$n}", 'category' => 'IT', 'body' => 'Check your email first.', 'is_published' => true]);
+        }
+        KbArticle::where('title', 'like', 'Mailbox tip%')->update(['view_count' => 90]);
+        $this->getJson(route('kb.suggest', ['q' => 'Printer jams when I print an email']))->assertOk()->assertJsonCount(5)
+            ->assertJsonPath('0.title', 'Printer jams on floor two')->assertJsonPath('1.title', 'Printer on the second floor')->assertJsonPath('2.title', 'Ordering toner');
+
         Tag::everyone()->update(['permissions' => ['tickets.view', 'tickets.create']]);
         $other = User::factory()->create();
         $this->actingAs($other)->get(route('tickets.create'))->assertOk()->assertDontSee('data-kb-suggest', false);

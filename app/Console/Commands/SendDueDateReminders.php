@@ -1930,11 +1930,6 @@ class SendDueDateReminders extends Command
     }
 
     /**
-     * Everyone with a permission.
-     *
-     * @return Collection<int, User>
-     */
-    /**
      * Last week's safety summary, in the bell of everyone who reads the
      * compliance report, on the first run of each week. Each person's line
      * counts only the registers they may see.
@@ -1944,10 +1939,10 @@ class SendDueDateReminders extends Command
         $lastWeek = CarbonImmutable::today()->subWeek();
         $sent = 0;
         foreach ($this->peopleWhoCan('reports.compliance') as $user) {
-            $week = new SafetyWeek($user, $lastWeek);
             if (! SafetyWeek::isVisibleTo($user)) {
                 continue;
             }
+            $week = new SafetyWeek($user, $lastWeek);
             $sent += $this->sendOnce(
                 "safety-week:{$week->start->toDateString()}:{$user->id}",
                 collect([$user]),
@@ -1958,6 +1953,11 @@ class SendDueDateReminders extends Command
         return $sent;
     }
 
+    /**
+     * Everyone with a permission.
+     *
+     * @return Collection<int, User>
+     */
     private function peopleWhoCan(string $permission): Collection
     {
         return User::with(['tags', 'department.tags'])->get()->filter(fn (User $user): bool => $user->hasPermission($permission))->values();

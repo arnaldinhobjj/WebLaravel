@@ -80,4 +80,31 @@ class ContractorVisitTest extends TestCase
         $this->assertSame('Acme Roofing', $visit->fresh()->company);
         $this->assertNotNull($visit->fresh()->signed_out_at);
     }
+
+    public function test_changing_the_supplier_on_a_visit_looks_up_their_insurance_again(): void
+    {
+        $this->travelTo('2026-12-10 08:00:00');
+        $editor = User::factory()->withPermissions('contractors.view', 'contractors.edit')->create();
+        $insured = Supplier::factory()->create(['name' => 'Northgate Heating']);
+        $other = Supplier::factory()->create(['name' => 'Southside Gas']);
+        SupplierCertificate::create(['supplier_id' => $insured->id, 'type' => 'public_liability', 'expires_on' => '2027-03-31']);
+        SupplierCertificate::create(['supplier_id' => $other->id, 'type' => 'public_liability', 'expires_on' => '2027-05-31']);
+        $visit = ContractorVisit::create(['supplier_id' => $insured->id, 'company' => 'Northgate Heating', 'contact_name' => 'Jo', 'work' => 'Boilers', 'host_id' => $editor->id, 'signed_in_at' => now()->subHour(), 'rams_checked' => true, 'inducted' => true, 'insured_until' => '2027-03-31']);
+        $fields = ['contact_name' => 'Jo', 'headcount' => 1, 'work' => 'Boilers', 'host_id' => $editor->id, 'signed_in_at' => '2026-12-10 07:00'];
+        $insurance = fn (): array => [$visit->fresh()->company, $visit->fresh()->insured_until?->toDateString(), $visit->fresh()->insurance_seen];
+
+        // A typed-in company has nothing on record, so someone has to have seen their certificate.
+        $this->actingAs($editor)->put(route('contractors.update', $visit), [...$fields, 'company' => 'Cowboy Builders'])
+            ->assertSessionHasErrors(['insurance_seen' => 'There’s no in-date public liability insurance on record for Cowboy Builders, so see their certificate first.']);
+        $this->assertSame(['Northgate Heating', '2027-03-31', false], $insurance());
+        $this->put(route('contractors.update', $visit), [...$fields, 'company' => 'Cowboy Builders', 'insurance_seen' => 1])->assertSessionHas('status', 'Saved.');
+        $this->assertSame(['Cowboy Builders', null, true], $insurance());
+
+        $this->put(route('contractors.update', $visit), [...$fields, 'supplier_id' => $other->id, 'company' => ''])->assertSessionHas('status', 'Saved.');
+        $this->assertSame(['Southside Gas', '2027-05-31', false], $insurance());
+
+        // Correcting other details keeps what was checked.
+        $this->put(route('contractors.update', $visit), [...$fields, 'supplier_id' => $other->id, 'company' => '', 'work' => 'Gas meters'])->assertSessionHas('status', 'Saved.');
+        $this->assertSame(['Southside Gas', '2027-05-31', false], $insurance());
+    }
 }

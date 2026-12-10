@@ -75,6 +75,11 @@ class PenaltyChargeTest extends TestCase
         $this->actingAs($sam)->get(route('fleet.show', $van))->assertOk()->assertSee('Bus lane')->assertDontSee('Loading bay');
         Tag::everyone()->update(['permissions' => ['fleet.view']]);
         $this->actingAs($tom)->get(route('fleet.show', $van))->assertOk()->assertDontSee('Penalty charges')->assertDontSee('Loading bay');
+
+        // Someone who can't open the fleet pages can't use the filter to read a registration.
+        Tag::everyone()->update(['permissions' => ['penalty_charges.view']]);
+        $this->actingAs($sam->fresh())->get(route('penalty-charges.index', ['tab' => 'all', 'vehicle' => $car->id]))->assertOk()
+            ->assertDontSee('Charges for FV70CAR only.')->assertSee('Bus lane')->assertSee('Yellow line');
     }
 
     public function test_only_fleet_records_and_edits_charges(): void

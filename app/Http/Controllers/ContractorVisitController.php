@@ -90,6 +90,11 @@ class ContractorVisitController extends Controller
         return view('contractors.form', ['visit' => $contractorVisit, ...$this->choices()]);
     }
 
+    /**
+     * Corrects a visit. Picking a different supplier looks their insurance
+     * up again, and without an in-date certificate on record the person
+     * correcting it has to have seen one, as at sign-in.
+     */
     public function update(Request $request, ContractorVisit $contractorVisit): RedirectResponse
     {
         $data = $this->validated($request, signingIn: false);
@@ -98,7 +103,17 @@ class ContractorVisitController extends Controller
             'signed_out_at' => ['nullable', 'date', 'after:signed_in_at', 'before_or_equal:now'],
         ], ['signed_out_at.after' => 'They can’t have left before they arrived.']);
 
-        $contractorVisit->update([...$data, 'signed_in_at' => $times['signed_in_at'], 'signed_out_at' => $times['signed_out_at'] ?? null]);
+        $insurance = [];
+        if ($data['supplier_id'] !== $contractorVisit->supplier_id) {
+            $insuredUntil = $data['supplier_id'] !== null ? SupplierCertificate::inDateUntil($data['supplier_id'], 'public_liability') : null;
+            $request->validate(
+                ['insurance_seen' => [Rule::when($insuredUntil === null, 'accepted')]],
+                ['insurance_seen.accepted' => 'There’s no in-date public liability insurance on record for '.$data['company'].', so see their certificate first.'],
+            );
+            $insurance = ['insured_until' => $insuredUntil, 'insurance_seen' => $insuredUntil === null];
+        }
+
+        $contractorVisit->update([...$data, ...$insurance, 'signed_in_at' => $times['signed_in_at'], 'signed_out_at' => $times['signed_out_at'] ?? null]);
 
         return redirect()->route('contractors.index', ['tab' => 'all'])->with('status', 'Saved.');
     }

@@ -92,8 +92,15 @@ class SafetyDocumentFilesTest extends TestCase
         $this->assertSame(route('lev.show', $arms).'#examinations', Attachables::url('lev_examination', (string) $exam->id));
 
         $viewer = User::factory()->withPermissions('lev.view')->create();
-        $this->actingAs($viewer)->get(route('lev.show', $arms))->assertSee('lev-report.pdf')->assertDontSee('Add report');
+        $this->actingAs($viewer)->get(route('lev.show', $arms))->assertSee('lev-report.pdf')->assertDontSee('Add report')->assertDontSee('Remove “lev-report.pdf”?');
         $this->post(route('attachments.store', ['lev_examination', $exam->id]), ['files' => [$this->pdf('x.pdf')]])->assertForbidden();
+
+        // A wrong report can be taken off again by someone who edits the register.
+        $report = StoredFile::where('name', 'lev-report.pdf')->sole();
+        $this->delete(route('files.destroy', $report))->assertForbidden();
+        $this->actingAs($editor)->get(route('lev.show', $arms))->assertSee('Remove “lev-report.pdf”?');
+        $this->delete(route('files.destroy', $report))->assertSessionHas('status', '“lev-report.pdf” moved to the trash.');
+        $this->get(route('lev.show', $arms))->assertDontSee(route('files.preview', $report));
     }
 
     public function test_a_program_is_refused_as_an_examination_report_and_nothing_is_saved(): void

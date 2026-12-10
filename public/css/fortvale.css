@@ -2558,6 +2558,7 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .round-list { max-height: 280px; overflow-y: auto; }
 
 /* Examination report files: a small "Add report" form under the date. */
+.exam-report { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 4px; white-space: normal; }
 .exam-report-add { margin-top: 4px; white-space: normal; }
 .exam-report-add form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
 .exam-report-add input[type="file"] { max-width: 200px; font-size: 12px; }

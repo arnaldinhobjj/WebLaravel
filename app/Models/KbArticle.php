@@ -67,7 +67,9 @@ class KbArticle extends Model
     /**
      * Published articles that may answer a ticket about $text: those sharing
      * the most of its words, counting a word in the title most, then the
-     * summary, then the text; the most read first when they tie.
+     * summary, then the text; the most read first when they tie. The score
+     * is worked out in the query, so the best match isn't lost behind
+     * popular articles that only share a common word.
      *
      * @return Collection<int, KbArticle>
      */
@@ -81,29 +83,20 @@ class KbArticle extends Model
             return collect();
         }
 
-        return self::published()
-            ->where(function (Builder $query) use ($words): void {
-                foreach ($words as $word) {
-                    $like = '%'.addcslashes($word, '%_\\').'%';
-                    $query->orWhereRaw('lower(title) like ?', [$like])->orWhereRaw('lower(summary) like ?', [$like])->orWhereRaw('lower(body) like ?', [$like]);
-                }
-            })
-            ->orderByDesc('view_count')->limit(50)->get()
-            ->map(function (KbArticle $article) use ($words): KbArticle {
-                $title = mb_strtolower($article->title);
-                $summary = mb_strtolower((string) $article->summary);
-                $body = mb_strtolower($article->body);
-                $article->setAttribute('suggestion_score', $words->sum(fn (string $word): int => match (true) {
-                    str_contains($title, $word) => 3,
-                    str_contains($summary, $word) => 2,
-                    str_contains($body, $word) => 1,
-                    default => 0,
-                }));
+        $score = [];
+        $bindings = [];
+        foreach ($words as $word) {
+            $like = '%'.addcslashes($word, '%_\\').'%';
+            $score[] = '(case when lower(title) like ? then 3 when lower(summary) like ? then 2 when lower(body) like ? then 1 else 0 end)';
+            array_push($bindings, $like, $like, $like);
+        }
+        $score = implode(' + ', $score);
 
-                return $article;
-            })
-            ->sortBy([['suggestion_score', 'desc'], ['view_count', 'desc'], ['title', 'asc']])
-            ->take($limit)->values();
+        return self::published()
+            ->select((new self)->getTable().'.*')->selectRaw("{$score} as suggestion_score", $bindings)
+            ->whereRaw("{$score} > 0", $bindings)
+            ->orderByRaw("{$score} desc", $bindings)->orderByDesc('view_count')->orderBy('title')
+            ->limit($limit)->get();
     }
 
     /**

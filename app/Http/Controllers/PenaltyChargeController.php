@@ -27,7 +27,7 @@ class PenaltyChargeController extends Controller
         $tab = (string) $request->query('tab');
         $tab = array_key_exists($tab, PenaltyCharge::TABS) ? $tab : 'open';
         $open = PenaltyCharge::visibleTo($me)->where('status', 'open')->get();
-        $vehicle = Vehicle::find($request->integer('vehicle') ?: null);
+        $vehicle = $me->hasPermission('fleet.view') ? Vehicle::find($request->integer('vehicle') ?: null) : null;
 
         return view('penalty-charges.index', [
             'charges' => PenaltyCharge::with(['vehicle', 'driver'])->visibleTo($me)->inTab($tab)

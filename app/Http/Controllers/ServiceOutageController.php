@@ -10,6 +10,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -106,8 +107,10 @@ class ServiceOutageController extends Controller
             'impact' => ['required', Rule::in(array_keys(ServiceOutage::IMPACTS))],
         ], ['body.required' => 'Say what’s happening.']);
 
-        $this->transition($serviceOutage, ['impact' => $data['impact']]);
-        $serviceOutage->updates()->create(['body' => trim($data['body']), 'impact' => $data['impact'], 'posted_by_id' => $me->id]);
+        DB::connection($serviceOutage->getConnectionName())->transaction(function () use ($serviceOutage, $data, $me): void {
+            $this->transition($serviceOutage, ['impact' => $data['impact']]);
+            $serviceOutage->updates()->create(['body' => trim($data['body']), 'impact' => $data['impact'], 'posted_by_id' => $me->id]);
+        });
         $this->tellReporter($serviceOutage->refresh(), $me, 'Update on '.$serviceOutage->service, trim($data['body']));
 
         return redirect()->route('outages.show', $serviceOutage)->with('status', 'Update posted.');

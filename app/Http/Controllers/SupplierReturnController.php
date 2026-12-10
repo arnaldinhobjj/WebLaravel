@@ -29,7 +29,7 @@ class SupplierReturnController extends Controller
         $tab = (string) $request->query('tab');
         $tab = array_key_exists($tab, SupplierReturn::TABS) ? $tab : 'open';
         $open = SupplierReturn::open()->get(['id', 'status', 'authorised_on', 'sent_on']);
-        $supplier = Supplier::find($request->integer('supplier') ?: null);
+        $supplier = CurrentUser::get()->hasPermission('suppliers.view') ? Supplier::find($request->integer('supplier') ?: null) : null;
 
         return view('supplier-returns.index', [
             'returns' => SupplierReturn::with(['supplier', 'lines'])->inTab($tab)

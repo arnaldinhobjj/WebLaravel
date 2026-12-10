@@ -65,6 +65,11 @@ class SupplierTest extends TestCase
 
         $this->actingAs(User::factory()->create())->get(route('suppliers.show', $nordic))->assertOk()
             ->assertDontSee('Delivery problems')->assertDontSee('Wall plugs')->assertDontSee($return->number());
+
+        // Without the supplier pages the filter is ignored.
+        Tag::everyone()->update(['permissions' => []]);
+        $this->actingAs($buyer->fresh())->get(route('supplier-returns.index', ['tab' => 'all', 'supplier' => $nordic->id]))->assertOk()
+            ->assertDontSee('Returns to Nordic Fixings only.')->assertSee($return->number())->assertSee($kestrelReturn->number());
     }
 
     public function test_everyone_may_look_suppliers_up_but_not_change_them(): void
