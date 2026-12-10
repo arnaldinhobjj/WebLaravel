@@ -92,6 +92,7 @@ class PagePermissions
         'keys' => ['label' => 'Keys', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'parking' => ['label' => 'Parking', 'abilities' => ['view', 'create', 'edit']],
         'fleet' => ['label' => 'Fleet', 'abilities' => ['view', 'create', 'edit', 'delete'], 'extras' => ['check' => 'Do walkaround checks of vehicles', 'book' => 'Book pool vehicles']],
+        'driving_licences' => ['label' => 'Driver checks', 'abilities' => ['view', 'edit']],
         'fire_safety' => ['label' => 'Fire safety', 'abilities' => ['view', 'edit']],
         'peeps' => ['label' => 'Evacuation plans (PEEPs)', 'abilities' => ['view', 'edit'], 'extras' => ['view_all' => 'See everyone’s plan (fire wardens)']],
         'safety_roles' => ['label' => 'Safety roles', 'abilities' => ['view', 'edit']],

@@ -134,6 +134,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Their most recent driving licence check.
+     *
+     * @return HasOne<DrivingLicenceCheck, $this>
+     */
+    public function lastDrivingLicenceCheck(): HasOne
+    {
+        return $this->hasOne(DrivingLicenceCheck::class)->ofMany(['checked_on' => 'max', 'id' => 'max']);
+    }
+
+    /**
      * Their most recent right-to-work check.
      *
      * @return HasOne<RightToWorkCheck, $this>

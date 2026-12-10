@@ -31,6 +31,7 @@ use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DeskController;
 use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\DockController;
+use App\Http\Controllers\DrivingLicenceController;
 use App\Http\Controllers\DseController;
 use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailSettingsController;
@@ -1081,6 +1082,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/{checklist}', 'show')->whereNumber('checklist')->name('show');
         Route::post('/{checklist}/items/{item}', 'toggle')->whereNumber(['checklist', 'item'])->middleware('can:onboarding.edit')->name('toggle');
         Route::delete('/{checklist}', 'destroy')->whereNumber('checklist')->middleware('can:onboarding.edit')->name('destroy');
+    });
+
+    // Driver checks: DVLA licence checks for people who drive for work.
+    Route::prefix('driver-checks')->name('driving-licences.')->middleware('can:driving_licences.view')->controller(DrivingLicenceController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{person}', 'show')->whereNumber('person')->name('show');
+        Route::post('/{person}', 'store')->whereNumber('person')->middleware('can:driving_licences.edit')->name('store');
     });
 
     // Right to work: checks on file and follow-ups for time-limited permission. HR only.

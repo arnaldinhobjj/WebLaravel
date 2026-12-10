@@ -21,6 +21,7 @@ use App\Models\Defibrillator;
 use App\Models\Department;
 use App\Models\Desk;
 use App\Models\DeskBooking;
+use App\Models\DrivingLicenceCheck;
 use App\Models\DseAssessment;
 use App\Models\EmergencyContact;
 use App\Models\EmergencyLight;
@@ -282,6 +283,7 @@ class DatabaseSeeder extends Seeder
         $this->seedSafetyRoles($people);
         $this->seedStartDatesAndManagers($people);
         $this->seedRightToWork($people);
+        $this->seedDrivingLicences($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2789,6 +2791,24 @@ class DatabaseSeeder extends Seeder
             RightToWorkCheck::create([
                 'user_id' => $people[$name]->id, 'checked_on' => today()->subDays($daysAgo), 'method' => $method, 'document' => $document,
                 'expires_on' => $expiresIn === null ? null : today()->addDays($expiresIn), 'checked_by_id' => $people['Alex Morgan']->id,
+            ]);
+        }
+    }
+
+    private function seedDrivingLicences($people): void
+    {
+        $fleet = Tag::where('name', 'Purchasing')->first();
+        $fleet?->update(['permissions' => array_values(array_unique([...$fleet->permissions ?? [], 'driving_licences.view', 'driving_licences.edit']))]);
+
+        // [person, checked days ago, valid, categories, points, photocard expires in days, notes]
+        foreach ([
+            ['Derek Lamar', 150, true, 'B, BE, C1', 0, 2400, null],
+            ['Tom Achebe', 80, true, 'B', 6, 1800, 'Two speeding offences; checks every 3 months.'],
+            ['Priya Natarajan', 200, true, 'B', 3, 900, null],
+        ] as [$name, $daysAgo, $valid, $categories, $points, $expiresIn, $notes]) {
+            DrivingLicenceCheck::create([
+                'user_id' => $people[$name]->id, 'checked_on' => today()->subDays($daysAgo), 'valid' => $valid, 'categories' => $categories,
+                'points' => $points, 'licence_expires_on' => today()->addDays($expiresIn), 'notes' => $notes, 'checked_by_id' => $people['Alex Morgan']->id,
             ]);
         }
     }
