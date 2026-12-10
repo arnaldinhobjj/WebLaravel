@@ -81,6 +81,7 @@ use App\Models\PulseAnswer;
 use App\Models\PulseSubmission;
 use App\Models\PurchaseOrder;
 use App\Models\RackingRun;
+use App\Models\RightToWorkCheck;
 use App\Models\Risk;
 use App\Models\Room;
 use App\Models\SafetyRole;
@@ -280,6 +281,7 @@ class DatabaseSeeder extends Seeder
         $this->seedEvacuationPlans($people);
         $this->seedSafetyRoles($people);
         $this->seedStartDatesAndManagers($people);
+        $this->seedRightToWork($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2771,6 +2773,23 @@ class DatabaseSeeder extends Seeder
             ['Sam Okafor', 75, 'Priya Natarajan'],
         ] as [$name, $daysAgo, $manager]) {
             $people[$name]->update(['started_on' => today()->subDays($daysAgo), 'manager_id' => $manager === null ? null : $people[$manager]->id]);
+        }
+    }
+
+    private function seedRightToWork($people): void
+    {
+        // [person, checked days ago, method, document, expires in days]; Tom has no check on file.
+        foreach ([
+            ['Alex Morgan', 2905, 'manual', 'passport_uk', null],
+            ['Helena Brandt', 2205, 'online', 'evisa', null],
+            ['Derek Lamar', 1835, 'manual', 'birth_certificate', null],
+            ['Priya Natarajan', 400, 'online', 'evisa', 45],
+            ['Sam Okafor', 80, 'idvt', 'passport_uk', null],
+        ] as [$name, $daysAgo, $method, $document, $expiresIn]) {
+            RightToWorkCheck::create([
+                'user_id' => $people[$name]->id, 'checked_on' => today()->subDays($daysAgo), 'method' => $method, 'document' => $document,
+                'expires_on' => $expiresIn === null ? null : today()->addDays($expiresIn), 'checked_by_id' => $people['Alex Morgan']->id,
+            ]);
         }
     }
 }

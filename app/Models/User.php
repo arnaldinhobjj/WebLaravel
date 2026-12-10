@@ -134,6 +134,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Their most recent right-to-work check.
+     *
+     * @return HasOne<RightToWorkCheck, $this>
+     */
+    public function lastRightToWorkCheck(): HasOne
+    {
+        return $this->hasOne(RightToWorkCheck::class)->ofMany(['checked_on' => 'max', 'id' => 'max']);
+    }
+
+    /**
      * Their personal emergency evacuation plan, if they need one.
      *
      * @return HasOne<EvacuationPlan, $this>

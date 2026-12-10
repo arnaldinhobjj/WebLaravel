@@ -91,6 +91,7 @@ use App\Http\Controllers\PulseController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\RackingController;
 use App\Http\Controllers\ReturnToWorkController;
+use App\Http\Controllers\RightToWorkController;
 use App\Http\Controllers\RiskController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\SafetyRoleController;
@@ -1080,6 +1081,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/{checklist}', 'show')->whereNumber('checklist')->name('show');
         Route::post('/{checklist}/items/{item}', 'toggle')->whereNumber(['checklist', 'item'])->middleware('can:onboarding.edit')->name('toggle');
         Route::delete('/{checklist}', 'destroy')->whereNumber('checklist')->middleware('can:onboarding.edit')->name('destroy');
+    });
+
+    // Right to work: checks on file and follow-ups for time-limited permission. HR only.
+    Route::prefix('right-to-work')->name('right-to-work.')->middleware('can:right_to_work.view')->controller(RightToWorkController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{person}', 'show')->whereNumber('person')->name('show');
+        Route::post('/{person}', 'store')->whereNumber('person')->middleware('can:right_to_work.edit')->name('store');
     });
 
     // Leavers: a checklist per leaver and what they still have to hand back.
