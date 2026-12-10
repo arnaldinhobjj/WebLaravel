@@ -2561,3 +2561,25 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .exam-report-add { margin-top: 4px; white-space: normal; }
 .exam-report-add form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
 .exam-report-add input[type="file"] { max-width: 200px; font-size: 12px; }
+
+/* ---------- Printing ---------- */
+
+.tick-cell { width: 32px; }
+.tick-box { display: inline-block; width: 16px; height: 16px; border: 1.5px solid var(--text); border-radius: 3px; vertical-align: middle; }
+.roll-sheet { margin-bottom: 16px; }
+.roll-sheet-sign { display: flex; gap: 32px; margin-top: 24px; }
+.roll-sheet-sign span { flex: 1; padding-bottom: 28px; border-bottom: 1px solid var(--border-strong); color: var(--text-muted); font-size: 13px; }
+
+@media print {
+    :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+        --bg: #fff; --surface: #fff; --surface-2: #fff; --border: #999; --border-strong: #555;
+        --text: #000; --text-muted: #444; --accent: #000; --shadow: none;
+        color-scheme: light;
+    }
+    .sidebar, .titlebar, .toast, .ai-tasks, .no-print { display: none !important; }
+    html, body, .window, .main, .content { display: block; height: auto; overflow: visible; background: #fff; }
+    .content { padding: 0; }
+    .card { box-shadow: none; }
+    tr { break-inside: avoid; }
+    a { color: inherit; text-decoration: none; }
+}

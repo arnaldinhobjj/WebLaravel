@@ -8,6 +8,9 @@
             <h2 class="section-title">Fire roll call</h2>
             <p class="page-sub">When the alarm sounds, start a roll call on your phone. It lists everyone who may be on site: staff in the office or who haven’t said where they are today, and the visitors and contractors signed in. Tick people off at the assembly point.</p>
         </div>
+        @can('roll_call.create')
+            <a href="{{ route('roll-call.sheet') }}" class="btn"><x-icon name="printer" :size="16" /> Print who may be on site</a>
+        @endcan
     </div>
 
     @if ($open)

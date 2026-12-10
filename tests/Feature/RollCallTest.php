@@ -76,6 +76,36 @@ class RollCallTest extends TestCase
             ->post(route('roll-call.mark', [$other, $entry]), ['status' => 'safe'])->assertNotFound();
     }
 
+    public function test_wardens_print_who_may_be_on_site_and_anyone_who_sees_a_roll_call_prints_it(): void
+    {
+        Tag::everyone()->update(['permissions' => []]);
+        $this->travelTo('2026-12-10 11:00:00');
+        $warden = User::factory()->withPermissions('roll_call.view', 'roll_call.create')->create(['name' => 'Alex Morgan']);
+        $viewer = User::factory()->withPermissions('roll_call.view')->create(['name' => 'Viewer Only']);
+        Whereabouts::create(['user_id' => $warden->id, 'on_date' => '2026-12-10', 'status' => 'office']);
+        Whereabouts::create(['user_id' => $viewer->id, 'on_date' => '2026-12-10', 'status' => 'home']);
+        Visitor::create(['name' => 'Ruth Gale', 'company' => 'Acme', 'arrived_at' => now()->subHour()]);
+        ContractorVisit::create(['company' => 'CleanCo', 'contact_name' => 'Ellie Shaw', 'headcount' => 1, 'work' => 'Kitchen', 'location' => 'Canteen', 'signed_in_at' => now()->subHours(2), 'rams_checked' => true, 'inducted' => true]);
+
+        $this->actingAs($warden)->get(route('roll-call.index'))->assertSee(route('roll-call.sheet'));
+        $this->get(route('roll-call.sheet'))->assertOk()
+            ->assertSeeInOrder(['Who may be on site', 'Printed Thu 10 Dec 2026, 11:00', 'Visitors (1)', 'Ruth Gale', 'Acme', 'Contractors (1)', 'Ellie Shaw', 'CleanCo, Canteen', 'Staff (1)', 'Alex Morgan', 'In the office', 'Warden'])
+            ->assertDontSee('Viewer Only')->assertDontSee('<th>Status</th>', false);
+        $this->assertSame(0, RollCall::count());
+
+        $rollCall = RollCall::create(['kind' => 'real', 'started_by_id' => $warden->id, 'started_at' => now()]);
+        $rollCall->entries()->create(['kind' => 'staff', 'name' => 'Alex Morgan', 'status' => 'safe', 'marked_at' => now()]);
+        $rollCall->entries()->create(['kind' => 'visitor', 'name' => 'Ruth Gale']);
+        $rollCall->entries()->create(['kind' => 'other', 'name' => 'Dan the driver', 'status' => 'safe', 'marked_at' => now()]);
+
+        $this->actingAs($viewer)->get(route('roll-call.index'))->assertDontSee(route('roll-call.sheet'));
+        $this->get(route('roll-call.sheet'))->assertForbidden();
+        $this->get(route('roll-call.show', $rollCall))->assertSee(route('roll-call.print', $rollCall));
+        $this->get(route('roll-call.print', $rollCall))->assertOk()
+            ->assertSeeInOrder(['Real alarm roll call', 'Started Thu 10 Dec 2026, 11:00 by Alex Morgan.', 'Visitors (1)', 'Ruth Gale', 'Staff (1)', 'Alex Morgan', 'Safe', 'Added at the assembly point (1)', 'Dan the driver', 'Safe']);
+        $this->actingAs(User::factory()->create())->get(route('roll-call.print', $rollCall))->assertForbidden();
+    }
+
     public function test_two_wardens_starting_at_once_share_one_roll_call(): void
     {
         $warden = User::factory()->withPermissions('roll_call.view', 'roll_call.create')->create();

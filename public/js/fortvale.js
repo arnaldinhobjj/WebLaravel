@@ -303,6 +303,11 @@
         findInput.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
     }
 
+    // Print buttons.
+    document.querySelectorAll('[data-print]').forEach((button) => {
+        button.addEventListener('click', () => window.print());
+    });
+
     // Dialogs.
     document.querySelectorAll('[data-dialog-open]').forEach((button) => {
         button.addEventListener('click', () => document.getElementById(button.dataset.dialogOpen)?.showModal());

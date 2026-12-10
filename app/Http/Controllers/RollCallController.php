@@ -13,6 +13,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
@@ -80,6 +81,38 @@ class RollCallController extends Controller
     }
 
     /**
+     * A roll call on paper, for when phones are flat or there is no signal at
+     * the assembly point: everyone on the list, with a box to tick.
+     */
+    public function print(RollCall $rollCall): View
+    {
+        $rollCall->load('startedBy');
+
+        return view('roll-call.print', [
+            'title' => RollCall::KINDS[$rollCall->kind].' roll call',
+            'subtitle' => 'Started '.$rollCall->started_at->format('D j M Y, H:i').' by '.($rollCall->startedBy?->name ?? 'someone who has left').'.'.($rollCall->isOpen() ? '' : " Finished after {$rollCall->minutes()} min."),
+            'groups' => $this->byKind($rollCall->entries()->orderBy('name')->get()),
+            'withStatus' => true,
+            'back' => route('roll-call.show', $rollCall),
+        ]);
+    }
+
+    /**
+     * Who may be on site right now, on paper, without starting a roll call:
+     * for the fire box at reception or a warden without a phone.
+     */
+    public function sheet(): View
+    {
+        return view('roll-call.print', [
+            'title' => 'Who may be on site',
+            'subtitle' => 'Staff in the office or who haven’t said where they are today, and the visitors and contractors signed in.',
+            'groups' => $this->byKind(collect($this->whoMayBeOnSite())->map(fn (array $row): RollCallEntry => new RollCallEntry($row))->sortBy('name')),
+            'withStatus' => false,
+            'back' => route('roll-call.index'),
+        ]);
+    }
+
+    /**
      * Marks someone safe or not on site, or back to not accounted for.
      */
     public function mark(Request $request, RollCall $rollCall, RollCallEntry $entry): RedirectResponse
@@ -120,6 +153,20 @@ class RollCallController extends Controller
         $rollCall->update(['finished_at' => now(), 'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null]);
 
         return redirect()->route('roll-call.show', $rollCall)->with('status', "Finished after {$rollCall->minutes()} min".($missing > 0 ? " with {$missing} not accounted for." : '. Everyone was accounted for.'));
+    }
+
+    /**
+     * Entries grouped in the order of RollCallEntry::KINDS.
+     *
+     * @param  Collection<int, RollCallEntry>  $entries
+     * @return Collection<string, Collection<int, RollCallEntry>>
+     */
+    private function byKind(Collection $entries): Collection
+    {
+        $groups = $entries->groupBy('kind');
+
+        return collect(RollCallEntry::KINDS)->keys()->filter(fn (string $kind): bool => $groups->has($kind))
+            ->mapWithKeys(fn (string $kind): array => [$kind => $groups[$kind]->values()]);
     }
 
     /**

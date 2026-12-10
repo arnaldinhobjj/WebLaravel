@@ -13,6 +13,7 @@
                 @if ($rollCall->isOpen()) Running for {{ $rollCall->minutes() }} min. @else Finished after {{ $rollCall->minutes() }} min. @endif
             </p>
         </div>
+        <a href="{{ route('roll-call.print', $rollCall) }}" class="btn"><x-icon name="printer" :size="16" /> Print</a>
     </div>
 
     @php $missingCount = $missing->flatten()->count(); @endphp

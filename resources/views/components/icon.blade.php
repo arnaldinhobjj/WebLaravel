@@ -208,6 +208,9 @@
     @case('download')
         <path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>
         @break
+    @case('printer')
+        <path d="M6 9V3h12v6"/><rect x="2" y="9" width="20" height="9" rx="2"/><path d="M6 14h12v7H6z"/>
+        @break
     @case('clock')
         <circle cx="12" cy="12" r="9.5"/><path d="M12 7v5l3 2"/>
         @break

@@ -825,8 +825,10 @@ Route::middleware('auth')->group(function () {
     Route::prefix('roll-call')->name('roll-call.')->middleware('can:roll_call.view')->controller(RollCallController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->middleware('can:roll_call.create')->name('store');
+        Route::get('/sheet', 'sheet')->middleware('can:roll_call.create')->name('sheet');
         Route::prefix('{rollCall}')->whereNumber('rollCall')->group(function () {
             Route::get('/', 'show')->name('show');
+            Route::get('/print', 'print')->name('print');
             Route::post('/entries/{entry}', 'mark')->whereNumber('entry')->middleware('can:roll_call.create')->name('mark');
             Route::post('/add', 'add')->middleware('can:roll_call.create')->name('add');
             Route::post('/finish', 'finish')->middleware('can:roll_call.create')->name('finish');
