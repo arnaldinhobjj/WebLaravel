@@ -86,6 +86,7 @@ class PagePermissions
         ],
         'patrols' => ['label' => 'Patrols', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'lockups' => ['label' => 'Lock-up checks', 'abilities' => ['view', 'create', 'edit']],
+        'alarms' => ['label' => 'Alarm activations', 'abilities' => ['view', 'create', 'edit']],
         'access' => ['label' => 'Access control', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'visitors' => ['label' => 'Visitors', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'lost_property' => ['label' => 'Lost property', 'abilities' => ['view', 'create', 'edit', 'delete']],

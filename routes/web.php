@@ -8,6 +8,7 @@ use App\Http\Controllers\AfterHoursController;
 use App\Http\Controllers\AiController;
 use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
+use App\Http\Controllers\AlarmController;
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\AppraisalController;
 use App\Http\Controllers\ApprovalController;
@@ -745,6 +746,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/{building}/check', 'create')->whereNumber('building')->middleware('can:lockups.create')->name('create');
         Route::post('/{building}/check', 'store')->whereNumber('building')->middleware('can:lockups.create')->name('store');
         Route::get('/checks/{lockupCheck}', 'show')->whereNumber('lockupCheck')->name('show');
+    });
+
+    // Alarm activations: each time an intruder alarm went off, why, and who attended.
+    Route::prefix('alarms')->name('alarms.')->middleware('can:alarms.view')->controller(AlarmController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:alarms.create')->name('create');
+        Route::post('/', 'store')->middleware('can:alarms.create')->name('store');
+        Route::get('/{alarmActivation}/edit', 'edit')->whereNumber('alarmActivation')->name('edit');
+        Route::put('/{alarmActivation}', 'update')->whereNumber('alarmActivation')->name('update');
     });
 
     // Access control: badges, keys and fobs, what they open and whether they came back.

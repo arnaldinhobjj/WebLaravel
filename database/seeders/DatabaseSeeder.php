@@ -7,6 +7,7 @@ use App\Enums\DashboardWidgetType;
 use App\Enums\WidgetScope;
 use App\Models\AccessCredential;
 use App\Models\AfterHoursRequest;
+use App\Models\AlarmActivation;
 use App\Models\Announcement;
 use App\Models\AsbestosItem;
 use App\Models\Budget;
@@ -308,6 +309,7 @@ class DatabaseSeeder extends Seeder
         $this->seedKnowledgeBase($people);
         $this->seedSkills($people);
         $this->seedLockups($people);
+        $this->seedAlarmActivations($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -3058,5 +3060,17 @@ class DatabaseSeeder extends Seeder
                 ])->items()->createMany($items->all());
             }
         }
+    }
+
+    private function seedAlarmActivations($people): void
+    {
+        // Warehouse B has had two false alarms this year: the page warns about police response.
+        $security = Tag::where('name', 'Security')->first();
+        $security?->update(['permissions' => array_values(array_unique([...$security->permissions ?? [], 'alarms.view', 'alarms.create']))]);
+        $warehouse = Building::where('name', 'Warehouse B')->value('id');
+        $tom = $people['Tom Achebe']->id;
+        AlarmActivation::create(['building_id' => $warehouse, 'activated_at' => now()->subMonths(5)->setTime(2, 14), 'zone' => 'Zone 2, racking', 'cause' => 'fault', 'attended_by_id' => $tom, 'attended_at' => now()->subMonths(5)->setTime(2, 41), 'reset_at' => now()->subMonths(5)->setTime(2, 55), 'notes' => 'Detector head failing; replaced the next day.', 'recorded_by_id' => $tom]);
+        AlarmActivation::create(['building_id' => $warehouse, 'activated_at' => now()->subDays(12)->setTime(23, 5), 'zone' => 'Zone 4, goods in', 'cause' => 'false_alarm', 'attended_by_id' => $tom, 'attended_at' => now()->subDays(12)->setTime(23, 30), 'police_called' => true, 'police_reference' => 'CAD 1187', 'reset_at' => now()->subDays(12)->setTime(23, 48), 'notes' => 'Balloon from the staff party drifting past the sensor.', 'recorded_by_id' => $tom]);
+        AlarmActivation::create(['building_id' => Building::where('name', 'Building C')->value('id'), 'activated_at' => now()->subDays(2)->setTime(6, 2), 'cause' => 'unknown', 'recorded_by_id' => $tom]);
     }
 }
