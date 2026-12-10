@@ -119,6 +119,7 @@ use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\SicknessController;
 use App\Http\Controllers\SiteKeyController;
 use App\Http\Controllers\SkillController;
+use App\Http\Controllers\SpaceReportController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\SubstanceController;
@@ -885,6 +886,12 @@ Route::middleware('auth')->group(function () {
     Route::prefix('reports')->name('reports.')->middleware('can:reports.assets')->controller(AssetReportController::class)->group(function () {
         Route::get('/assets', 'index')->name('assets');
         Route::get('/assets/export', 'export')->name('assets.export');
+    });
+
+    // Reports: how much of the office is used, desks, rooms and days in.
+    Route::prefix('reports')->name('reports.')->middleware('can:reports.space')->controller(SpaceReportController::class)->group(function () {
+        Route::get('/space', 'index')->name('space');
+        Route::get('/space/export', 'export')->name('space.export');
     });
 
     // Docks: hauliers' slots on the loading docks.
