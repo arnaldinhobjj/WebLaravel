@@ -74,6 +74,8 @@ use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
 use App\Models\LeaverTask;
+use App\Models\LegalEvaluation;
+use App\Models\LegalRequirement;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
@@ -365,11 +367,12 @@ class DatabaseSeeder extends Seeder
         $this->seedWhistleblowing($people);
         $this->seedComplaints($people);
         $this->seedAudits($people);
+        $this->seedLegalRegister($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
 
-        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit', 'whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage', 'complaints.view', 'complaints.create', 'complaints.edit', 'audits.view', 'audits.create', 'audits.edit']]);
+        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit', 'whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage', 'complaints.view', 'complaints.create', 'complaints.edit', 'audits.view', 'audits.create', 'audits.edit', 'legal.view', 'legal.create', 'legal.edit']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
 
         $parser = app(WorkflowParser::class);
@@ -3600,6 +3603,27 @@ class DatabaseSeeder extends Seeder
 
         foreach ([['Key register and access cards', 'Site security procedure', 12], ['Training records for forklift drivers', 'ISO 45001 clause 7.2', 40], ['Purchasing approvals', 'Finance procedure FP-03', -3]] as [$title, $standard, $inDays]) {
             Audit::forceCreate(['title' => $title, 'standard' => $standard, 'lead_auditor_id' => $lead, 'planned_on' => today()->addDays($inDays), 'status' => 'planned']);
+        }
+    }
+
+    private function seedLegalRegister($people): void
+    {
+        $derek = $people['Derek Lamar']->id;
+        // [title, area, how it applies, owner, months, [[days ago, result, note]]]
+        $requirements = [
+            ['Health and Safety at Work etc. Act 1974', 'health_safety', 'General duties to staff, contractors and visitors: risk assessments, training, safe equipment and consultation.', 'Derek Lamar', 12, [[400, 'compliant', null], [35, 'compliant', 'Reviewed against the audit programme and incident log.']]],
+            ['Regulatory Reform (Fire Safety) Order 2005', 'fire', 'Fire risk assessments for each building, alarms, emergency lighting, fire doors, drills and trained wardens.', 'Tom Achebe', 12, [[90, 'partly', 'Two fire doors in Building C failed inspection; repairs booked.']]],
+            ['Control of Substances Hazardous to Health Regulations 2002', 'health_safety', 'Cleaning chemicals, diesel and battery acid: assessments, data sheets, PPE and health surveillance.', 'Derek Lamar', 12, [[380, 'compliant', null]]],
+            ['Lifting Operations and Lifting Equipment Regulations 1998', 'health_safety', 'Forklifts, pallet trucks and the dock leveller: thorough examinations every 6 or 12 months.', 'Sam Okafor', 6, [[60, 'compliant', 'All examination reports in date.']]],
+            ['UK GDPR and the Data Protection Act 2018', 'data', 'Staff, visitor and customer data: privacy notices, data requests within a month, breaches reported within 72 hours.', 'Derek Lamar', 12, []],
+            ['Working Time Regulations 1998', 'employment', 'Rest breaks, the 48-hour average week and night work for shift staff.', 'Helena Brandt', 12, [[200, 'compliant', null]]],
+        ];
+
+        foreach ($requirements as [$title, $area, $how, $owner, $months, $evaluations]) {
+            $requirement = LegalRequirement::forceCreate(['title' => $title, 'area' => $area, 'applies_how' => $how, 'owner_id' => $people[$owner]->id, 'evaluate_every_months' => $months, 'created_at' => today()->subDays(420), 'updated_at' => today()->subDays(420)]);
+            foreach ($evaluations as [$daysAgo, $result, $note]) {
+                LegalEvaluation::create(['legal_requirement_id' => $requirement->id, 'evaluated_on' => today()->subDays($daysAgo), 'result' => $result, 'note' => $note, 'evaluated_by_id' => $derek]);
+            }
         }
     }
 }

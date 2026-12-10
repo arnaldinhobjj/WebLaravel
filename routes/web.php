@@ -83,6 +83,7 @@ use App\Http\Controllers\KnowledgeBaseController;
 use App\Http\Controllers\LadderController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LeaverController;
+use App\Http\Controllers\LegalRegisterController;
 use App\Http\Controllers\LevController;
 use App\Http\Controllers\LiftingEquipmentController;
 use App\Http\Controllers\LockerController;
@@ -1026,6 +1027,19 @@ Route::middleware('auth')->group(function () {
                 Route::post('/findings', 'addFinding')->name('findings.store');
             });
             Route::post('/findings/{finding}/close', 'closeFinding')->whereNumber('finding')->name('findings.close');
+        });
+    });
+
+    // Legal register: what applies, how, and regular compliance evaluations.
+    Route::prefix('legal')->name('legal.')->middleware('can:legal.view')->controller(LegalRegisterController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:legal.create')->name('create');
+        Route::post('/', 'store')->middleware('can:legal.create')->name('store');
+        Route::prefix('{legalRequirement}')->whereNumber('legalRequirement')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:legal.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:legal.edit')->name('update');
+            Route::post('/evaluate', 'evaluate')->name('evaluate');
         });
     });
 
