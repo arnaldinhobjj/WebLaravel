@@ -16,6 +16,7 @@ use App\Http\Controllers\AsbestosController;
 use App\Http\Controllers\AssetReportController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\BudgetController;
+use App\Http\Controllers\BudgetReportController;
 use App\Http\Controllers\BuildingCertificateController;
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
@@ -1017,6 +1018,12 @@ Route::middleware('auth')->group(function () {
     Route::prefix('reports')->name('reports.')->middleware('can:reports.assets')->controller(AssetReportController::class)->group(function () {
         Route::get('/assets', 'index')->name('assets');
         Route::get('/assets/export', 'export')->name('assets.export');
+    });
+
+    // Reports: each department's budget against its approved orders, month by month.
+    Route::prefix('reports')->name('reports.')->middleware('can:budgets.view')->controller(BudgetReportController::class)->group(function () {
+        Route::get('/budget', 'index')->name('budget');
+        Route::get('/budget/export', 'export')->name('budget.export');
     });
 
     // Reports: how much of the office is used, desks, rooms and days in.
