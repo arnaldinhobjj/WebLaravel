@@ -7,6 +7,7 @@ use App\Models\AfterHoursRequest;
 use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
 use App\Models\BuildingCertificate;
+use App\Models\CardTransaction;
 use App\Models\CctvRequest;
 use App\Models\CompanyEvent;
 use App\Models\ContractorVisit;
@@ -21,8 +22,11 @@ use App\Models\FireDoor;
 use App\Models\FireRiskAssessment;
 use App\Models\Forklift;
 use App\Models\Fridge;
+use App\Models\Gift;
 use App\Models\HealthSurveillanceCheck;
 use App\Models\HealthSurveillanceEnrolment;
+use App\Models\InsurancePolicy;
+use App\Models\InterestDeclaration;
 use App\Models\KbArticle;
 use App\Models\Ladder;
 use App\Models\LevSystem;
@@ -37,11 +41,13 @@ use App\Models\PestSighting;
 use App\Models\PolicyDocument;
 use App\Models\Probation;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
 use App\Models\SafetyRoleHolder;
 use App\Models\SafetyStation;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
+use App\Models\SoftwareSubscription;
 use App\Models\StockBatch;
 use App\Models\Substance;
 use App\Models\Suggestion;
@@ -690,6 +696,85 @@ class GlobalSearch
                     'title' => "Lot {$batch->lot_number} · {$batch->item->name}",
                     'detail' => "{$batch->quantity} left in {$batch->warehouse->name} · expires ".$batch->expires_on->format('j M Y'),
                     'url' => route('stock.show', $batch->item),
+                ])];
+        }
+
+        if ($me->hasPermission('purchase_requests.view')) {
+            // Purchase requests by number, item or what it's for; people find their own.
+            $number = preg_match('/^req-?0*(\d+)$/i', $term, $match) ? (int) $match[1] : null;
+            $groups[] = ['Purchase requests', route('purchase-requests.index', ['tab' => $me->hasPermission('purchase_requests.manage') ? 'all' : 'mine']), PurchaseRequest::query()->with('requestedBy')
+                ->visibleTo($me)
+                ->where(fn (Builder $builder) => $lower($lower($builder->when($number !== null, fn (Builder $byNumber) => $byNumber->orWhere('id', $number)), 'item'), 'reason'))
+                ->orderByDesc('id')->limit($perGroup)->get()
+                ->map(fn (PurchaseRequest $purchase): array => [
+                    'title' => "{$purchase->number()} · {$purchase->item}",
+                    'detail' => ($purchase->requestedBy?->name ?? 'Unknown').' · '.PurchaseRequest::STATUSES[$purchase->status],
+                    'url' => route('purchase-requests.show', $purchase),
+                ])];
+        }
+
+        if ($me->hasPermission('card_transactions.view')) {
+            // Company card lines by merchant or what they were for; holders find their own.
+            $groups[] = ['Card payments', route('company-cards.index', ['tab' => 'all']), CardTransaction::query()->with('card')
+                ->visibleTo($me)
+                ->where(fn (Builder $builder) => $lower($lower($builder, 'merchant'), 'purpose'))
+                ->orderByDesc('spent_on')->limit($perGroup)->get()
+                ->map(fn (CardTransaction $line): array => [
+                    'title' => "{$line->merchant} · {$line->amount()}",
+                    'detail' => ($line->card?->label() ?? 'Card').' · '.$line->spent_on->format('j M Y').' · '.CardTransaction::STATUSES[$line->status],
+                    'url' => route('company-cards.lines.show', $line),
+                ])];
+        }
+
+        if ($me->hasPermission('subscriptions.view')) {
+            // Software subscriptions by name or vendor.
+            $groups[] = ['Subscriptions', route('subscriptions.index'), SoftwareSubscription::query()
+                ->where(fn (Builder $builder) => $lower($lower($builder, 'name'), 'vendor'))
+                ->orderBy('name')->limit($perGroup)->get()
+                ->map(fn (SoftwareSubscription $subscription): array => [
+                    'title' => $subscription->name.($subscription->vendor ? " · {$subscription->vendor}" : ''),
+                    'detail' => $subscription->status === 'active' ? 'Renews '.$subscription->nextRenewal()->format('j M Y') : 'Cancelled',
+                    'url' => $me->hasPermission('subscriptions.edit') ? route('subscriptions.edit', $subscription) : route('subscriptions.index', ['tab' => $subscription->status]),
+                ])];
+        }
+
+        if ($me->hasPermission('insurance.view')) {
+            // Policies by insurer, broker, policy number or cover, or a claim's reference or description.
+            $groups[] = ['Insurance', route('insurance.index'), InsurancePolicy::query()
+                ->where(fn (Builder $builder) => $lower($lower($lower($lower($builder, 'insurer'), 'broker'), 'policy_number'), 'cover')
+                    ->orWhereHas('claims', fn (Builder $claims) => $claims->where(fn (Builder $match) => $lower($lower($match, 'claim_reference'), 'description'))))
+                ->orderBy('ends_on')->limit($perGroup)->get()
+                ->map(fn (InsurancePolicy $policy): array => [
+                    'title' => $policy->label(),
+                    'detail' => $policy->policy_number.' · '.($policy->isExpired() ? 'Ended ' : 'Renews ').$policy->ends_on->format('j M Y'),
+                    'url' => route('insurance.show', $policy),
+                ])];
+        }
+
+        if ($me->hasPermission('gifts.view')) {
+            // Gifts and hospitality by who they were from or for, or what they were; people find their own.
+            $groups[] = ['Gifts and hospitality', route('gifts.index', ['tab' => $me->hasPermission('gifts.manage') ? 'all' : 'mine']), Gift::query()->with('user')
+                ->visibleTo($me)
+                ->where(fn (Builder $builder) => $lower($lower($builder, 'counterparty'), 'description'))
+                ->orderByDesc('occurred_on')->limit($perGroup)->get()
+                ->map(fn (Gift $gift): array => [
+                    'title' => $gift->title(),
+                    'detail' => ($gift->user?->name ?? 'Unknown').' · '.$gift->occurred_on->format('j M Y').' · '.$gift->statusLabel(),
+                    'url' => route('gifts.show', $gift),
+                ])];
+        }
+
+        if ($me->hasPermission('interests.view')) {
+            // Declarations of interest by who they're with or the details; people find their own.
+            $manages = $me->hasPermission('interests.manage');
+            $groups[] = ['Declarations of interest', route('interests.index', ['tab' => $manages ? 'current' : 'mine']), InterestDeclaration::query()->with('user')
+                ->visibleTo($me)
+                ->where(fn (Builder $builder) => $lower($lower($builder, 'party'), 'details'))
+                ->orderByDesc('id')->limit($perGroup)->get()
+                ->map(fn (InterestDeclaration $declaration): array => [
+                    'title' => "{$declaration->party} · {$declaration->kindLabel()}",
+                    'detail' => ($declaration->user?->name ?? 'Unknown').' · '.($declaration->isCurrent() ? 'Current' : 'Ended').' · '.($declaration->isReviewed() ? 'Reviewed' : 'To review'),
+                    'url' => route('interests.index', ['tab' => $manages ? ($declaration->isCurrent() ? 'current' : 'ended') : 'mine']),
                 ])];
         }
 

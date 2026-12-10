@@ -7,7 +7,9 @@ use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
+use App\Models\CardTransaction;
 use App\Models\CctvRequest;
+use App\Models\CompanyCard;
 use App\Models\CompanyEvent;
 use App\Models\ContractorVisit;
 use App\Models\CourierBooking;
@@ -23,7 +25,10 @@ use App\Models\FireDoor;
 use App\Models\FireRiskAssessment;
 use App\Models\Forklift;
 use App\Models\Fridge;
+use App\Models\Gift;
 use App\Models\HealthSurveillanceEnrolment;
+use App\Models\InsurancePolicy;
+use App\Models\InterestDeclaration;
 use App\Models\KbArticle;
 use App\Models\Ladder;
 use App\Models\LevSystem;
@@ -39,11 +44,13 @@ use App\Models\PenaltyCharge;
 use App\Models\PestSighting;
 use App\Models\PolicyDocument;
 use App\Models\Probation;
+use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
 use App\Models\SafetyRole;
 use App\Models\SafetyStation;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
+use App\Models\SoftwareSubscription;
 use App\Models\StockBatch;
 use App\Models\StockItem;
 use App\Models\Substance;
@@ -379,5 +386,39 @@ class GlobalSearchTest extends TestCase
         // Everyone can see stock, and their own courier bookings.
         $this->assertSame(['Couriers', 'Stock batches'], array_column($groups, 'label'));
         $this->assertSame(['CB-0002 · Kestrel Law'], array_column($groups[0]['items'], 'title'));
+    }
+
+    public function test_search_finds_the_new_finance_registers_only_where_the_searcher_may_look(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $finance = User::factory()->withPermissions('purchase_requests.view', 'purchase_requests.manage', 'card_transactions.view', 'card_transactions.manage', 'subscriptions.view', 'insurance.view', 'gifts.view', 'gifts.manage', 'interests.view', 'interests.manage')->create();
+        $other = User::factory()->create(['name' => 'Sam Okafor']);
+        $ladder = PurchaseRequest::create(['requested_by_id' => $other->id, 'item' => 'Kestrel ladder', 'quantity' => 1, 'reason' => 'Loft', 'status' => 'pending']);
+        PurchaseRequest::create(['requested_by_id' => $finance->id, 'item' => 'Gloves', 'quantity' => 5, 'reason' => 'For the Kestrel job', 'status' => 'ordered']);
+        $card = CompanyCard::create(['holder_id' => $other->id, 'name' => 'Visa', 'last_four' => '4421']);
+        $line = CardTransaction::create(['company_card_id' => $card->id, 'spent_on' => '2026-12-08', 'merchant' => 'Kestrel Tools', 'amount_cents' => 4500, 'category' => 'equipment', 'status' => 'unexplained']);
+        SoftwareSubscription::create(['name' => 'Kestrel CAD', 'vendor' => 'Kestrel Software', 'category' => 'design', 'billing' => 'yearly', 'cost_cents' => 120000, 'renews_on' => '2027-03-01', 'notice_days' => 30, 'status' => 'active']);
+        $policy = InsurancePolicy::create(['kind' => 'motor', 'insurer' => 'Roadwise', 'policy_number' => 'RW-1', 'starts_on' => '2026-06-01', 'ends_on' => '2027-05-31', 'premium_cents' => 90000]);
+        $policy->claims()->create(['incident_on' => '2026-11-01', 'description' => 'Van hit a bollard at Kestrel Road', 'status' => 'open']);
+        $gift = Gift::create(['user_id' => $other->id, 'direction' => 'received', 'kind' => 'gift', 'counterparty' => 'Kestrel Fixings', 'description' => 'Hamper', 'value_cents' => 4000, 'occurred_on' => '2026-12-01', 'status' => 'noted']);
+        InterestDeclaration::create(['user_id' => $other->id, 'kind' => 'family', 'party' => 'Kestrel Holdings', 'details' => 'My sister is a director.']);
+
+        $groups = $this->actingAs($finance)->getJson(route('find', ['q' => 'kestrel']))->assertOk()->json('groups');
+        $byLabel = collect($groups)->mapWithKeys(fn (array $group): array => [$group['label'] => array_column($group['items'], 'title')])->all();
+        $this->assertSame(['REQ-0002 · Gloves', 'REQ-0001 · Kestrel ladder'], $byLabel['Purchase requests']);
+        $this->assertSame(['Kestrel Tools · £45.00'], $byLabel['Card payments']);
+        $this->assertSame(['Kestrel CAD · Kestrel Software'], $byLabel['Subscriptions']);
+        $this->assertSame([$policy->label()], $byLabel['Insurance']);
+        $this->assertSame(['Gift from Kestrel Fixings'], $byLabel['Gifts and hospitality']);
+        $this->assertSame(['Kestrel Holdings · Family or close friend there'], $byLabel['Declarations of interest']);
+        $this->assertSame(['REQ-0001 · Kestrel ladder'], array_column($this->getJson(route('find', ['q' => 'req-1']))->json('groups.0.items'), 'title'));
+
+        $groups = $this->actingAs($other)->getJson(route('find', ['q' => 'kestrel']))->json('groups');
+        $byLabel = collect($groups)->mapWithKeys(fn (array $group): array => [$group['label'] => array_column($group['items'], 'url')])->all();
+        $this->assertSame(['Purchase requests', 'Card payments', 'Gifts and hospitality', 'Declarations of interest'], array_keys($byLabel));
+        $this->assertSame([route('purchase-requests.show', $ladder)], $byLabel['Purchase requests']);
+        $this->assertSame([route('company-cards.lines.show', $line)], $byLabel['Card payments']);
+        $this->assertSame([route('gifts.show', $gift)], $byLabel['Gifts and hospitality']);
+        $this->assertSame([route('interests.index', ['tab' => 'mine'])], $byLabel['Declarations of interest']);
     }
 }
