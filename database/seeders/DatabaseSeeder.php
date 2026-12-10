@@ -152,6 +152,8 @@ use App\Models\Warehouse;
 use App\Models\WasteCollection;
 use App\Models\WaterOutlet;
 use App\Models\Whereabouts;
+use App\Models\WhistleblowingMessage;
+use App\Models\WhistleblowingReport;
 use App\Models\WorkOrder;
 use App\Models\WorkPermit;
 use App\Models\YardTrailer;
@@ -163,6 +165,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
@@ -356,11 +359,12 @@ class DatabaseSeeder extends Seeder
         $this->seedDataRequests($people);
         $this->seedDataBreaches($people);
         $this->seedRetention($people);
+        $this->seedWhistleblowing($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
 
-        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit']]);
+        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit', 'whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
 
         $parser = app(WorkflowParser::class);
@@ -3524,5 +3528,26 @@ class DatabaseSeeder extends Seeder
                 'disposed_by_id' => $people[$by]->id, 'witnessed_by_id' => $witness === null ? null : $people[$witness]->id,
             ]);
         }
+    }
+
+    private function seedWhistleblowing($people): void
+    {
+        $handler = $people['Derek Lamar']->id;
+        $named = WhistleblowingReport::forceCreate([
+            'reference' => 'WB-K7Q2MX', 'category' => 'fraud', 'summary' => 'Fuel card used at weekends',
+            'details' => 'The yard van’s fuel card has been used on most Saturdays this autumn while the van was parked up in the yard.',
+            'reporter_id' => $people['Sam Okafor']->id, 'anonymous' => false, 'status' => 'investigating', 'acknowledged_at' => today()->subDays(18)->setTime(9, 15), 'handler_id' => $handler,
+            'created_at' => today()->subDays(20)->setTime(16, 40), 'updated_at' => today()->subDays(18)->setTime(9, 15),
+        ]);
+        WhistleblowingMessage::forceCreate(['whistleblowing_report_id' => $named->id, 'from_reporter' => false, 'user_id' => $handler, 'body' => 'Thank you for raising this. Do you remember roughly which Saturdays?', 'created_at' => today()->subDays(18)->setTime(9, 20), 'updated_at' => today()->subDays(18)->setTime(9, 20)]);
+        WhistleblowingMessage::forceCreate(['whistleblowing_report_id' => $named->id, 'from_reporter' => true, 'user_id' => $people['Sam Okafor']->id, 'body' => 'At least the last three in October, and the first one in November.', 'created_at' => today()->subDays(17)->setTime(12, 5), 'updated_at' => today()->subDays(17)->setTime(12, 5)]);
+
+        // Anonymous: no reporter and a code nobody here knows, so it can only be read by handlers.
+        WhistleblowingReport::forceCreate([
+            'reference' => 'WB-3HV9TN', 'category' => 'safety', 'summary' => 'Guard taken off the cut-off saw',
+            'details' => 'The guard on the cut-off saw in the workshop has been left off for over a week because it “slows things down”.',
+            'reporter_id' => null, 'anonymous' => true, 'access_code_hash' => Hash::make(WhistleblowingReport::normaliseCode(WhistleblowingReport::newAccessCode())), 'status' => 'received',
+            'created_at' => today()->subDays(2)->setTime(21, 10), 'updated_at' => today()->subDays(2)->setTime(21, 10),
+        ]);
     }
 }

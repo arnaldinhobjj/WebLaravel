@@ -163,6 +163,7 @@ use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WasteController;
 use App\Http\Controllers\WaterHygieneController;
 use App\Http\Controllers\WhereaboutsController;
+use App\Http\Controllers\WhistleblowingController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\WorkPermitController;
 use App\Http\Controllers\YardController;
@@ -977,6 +978,22 @@ Route::middleware('auth')->group(function () {
             Route::put('/', 'update')->middleware('can:retention.edit')->name('update');
             Route::post('/review', 'review')->middleware('can:retention.edit')->name('review');
             Route::post('/dispose', 'dispose')->name('dispose');
+        });
+    });
+
+    // Whistleblowing: concerns raised by name or anonymously, handled in confidence.
+    Route::prefix('whistleblowing')->name('whistleblowing.')->middleware('can:whistleblowing.view')->controller(WhistleblowingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:whistleblowing.create')->name('store');
+        Route::get('/follow-up', 'followUpForm')->name('follow-up');
+        Route::post('/follow-up', 'followUp')->middleware('throttle:10,1')->name('follow-up.open');
+        Route::prefix('{whistleblowingReport}')->whereNumber('whistleblowingReport')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/messages', 'message')->name('message');
+            Route::middleware('can:whistleblowing.manage')->group(function () {
+                Route::post('/acknowledge', 'acknowledge')->name('acknowledge');
+                Route::post('/close', 'close')->name('close');
+            });
         });
     });
 
