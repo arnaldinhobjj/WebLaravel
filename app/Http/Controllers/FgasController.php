@@ -39,7 +39,7 @@ class FgasController extends Controller
                 ->sortBy(fn (FgasUnit $unit): string => $order[$unit->status()].($unit->nextDueOn()?->format('Ymd') ?? '0'));
         }
 
-        $added = FgasCheck::whereIn('fgas_unit_id', $inUse->modelKeys())->where('checked_on', '>=', today()->subYear())->whereNotNull('refilled_kg')->get(['fgas_unit_id', 'refilled_kg']);
+        $added = FgasCheck::whereIn('fgas_unit_id', $inUse->modelKeys())->where('checked_on', '>=', today()->subYear())->whereNotNull('refilled_kg')->get(['fgas_unit_id', 'refilled_kg', 'gwp']);
 
         return view('fgas.index', [
             'tab' => $tab,
@@ -48,7 +48,7 @@ class FgasController extends Controller
             'counts' => $inUse->countBy(fn (FgasUnit $unit): string => $unit->status()),
             'tonnes' => $inUse->sum(fn (FgasUnit $unit): float => $unit->tonnesCo2e()),
             'addedKg' => $added->sum('refilled_kg'),
-            'addedTonnes' => $added->sum(fn (FgasCheck $check): float => $check->refilled_kg * $inUse->find($check->fgas_unit_id)->gwp / 1000),
+            'addedTonnes' => $added->sum(fn (FgasCheck $check): float => $check->refilled_kg * $check->setRelation('unit', $inUse->find($check->fgas_unit_id))->gwpAtTheTime() / 1000),
             'buildings' => Building::orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -116,7 +116,8 @@ class FgasController extends Controller
         $leak = $data['result'] === 'leak';
         $check = $fgasUnit->checks()->create([
             'checked_on' => $data['checked_on'], 'engineer' => trim($data['engineer']), 'leak_found' => $leak, 'repaired' => $leak && (bool) ($data['repaired'] ?? false),
-            'refilled_kg' => $data['refilled_kg'] ?? null, 'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null, 'user_id' => CurrentUser::get()->id,
+            'refilled_kg' => $data['refilled_kg'] ?? null, 'refrigerant' => $fgasUnit->refrigerant, 'gwp' => $fgasUnit->gwp,
+            'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null, 'user_id' => CurrentUser::get()->id,
         ]);
         $fgasUnit->load('lastCheck');
         $later = $fgasUnit->lastCheck->is($check) ? null : $fgasUnit->lastCheck;

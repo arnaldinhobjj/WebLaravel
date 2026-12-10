@@ -140,8 +140,8 @@ class CarbonFootprint
     {
         $checks = FgasCheck::with('unit')->whereNotNull('refilled_kg')->whereBetween('checked_on', [$this->from->toDateString(), $this->to->toDateString()])->get();
         foreach ($checks as $check) {
-            $source = 'Refrigerant topped up ('.$check->unit->refrigerant.')';
-            $this->add($check->checked_on, (float) $check->refilled_kg, 1, $source, 'kg', null, (float) $check->unit->gwp);
+            $source = 'Refrigerant topped up ('.$check->refrigerantAtTheTime().')';
+            $this->add($check->checked_on, (float) $check->refilled_kg, 1, $source, 'kg', null, (float) $check->gwpAtTheTime());
         }
     }
 

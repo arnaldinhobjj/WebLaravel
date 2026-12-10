@@ -44,7 +44,7 @@
                                 <tr>
                                     <td class="nowrap">{{ $check->checked_on->format('j M Y') }}</td>
                                     <td class="nowrap">@if ($check->leak_found) <span class="pill pill-fail">Leak{{ $check->repaired ? ', repaired' : '' }}</span> @else <span class="pill pill-pass">No leak</span> @endif</td>
-                                    <td class="nowrap">{{ $check->refilled_kg !== null ? number_format($check->refilled_kg, 2).' kg' : '' }}</td>
+                                    <td class="nowrap">{{ $check->refilled_kg !== null ? number_format($check->refilled_kg, 2).' kg' : '' }}@if ($check->refilled_kg !== null && $check->refrigerant && $check->refrigerant !== $unit->refrigerant) of {{ $check->refrigerant }}@endif</td>
                                     <td>{{ $check->engineer }}</td>
                                     <td>{{ $check->notes }}</td>
                                 </tr>

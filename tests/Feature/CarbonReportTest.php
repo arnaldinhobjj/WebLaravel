@@ -71,6 +71,24 @@ class CarbonReportTest extends TestCase
         $this->actingAs(User::factory()->create())->get(route('reports.carbon'))->assertForbidden();
     }
 
+    public function test_a_top_up_keeps_its_refrigerant_after_the_unit_is_converted(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $keeper = User::factory()->withPermissions('fgas.view', 'fgas.edit', 'reports.carbon')->create();
+        $this->actingAs($keeper)->post(route('fgas.store'), ['reference' => 'AC 1', 'name' => 'Server room', 'refrigerant' => 'R410A', 'charge_kg' => 4.2]);
+        $unit = FgasUnit::sole();
+        $this->post(route('fgas.checks.store', $unit), ['checked_on' => '2026-06-01', 'engineer' => 'CoolAir', 'result' => 'leak', 'repaired' => '1', 'refilled_kg' => 1, 'notes' => 'Joint remade'])->assertSessionHasNoErrors();
+
+        // Converted to R32 later: the kilo put in back in June was still R410A.
+        $this->put(route('fgas.update', $unit), ['reference' => 'AC 1', 'name' => 'Server room', 'refrigerant' => 'R32', 'charge_kg' => 4.2])->assertSessionHasNoErrors();
+        $this->assertSame(675, $unit->fresh()->gwp);
+
+        $this->assertStringContainsString("1,\"Refrigerant topped up (R410A)\",1,kg,2088,2.088\n", $this->get(route('reports.carbon.export'))->streamedContent());
+        $this->get(route('fgas.index'))->assertSeeInOrder(['Topped up, last 12 months', '1.00 kg', '2.09 t CO2e']);
+        $this->get(route('fgas.show', $unit))->assertSee('1.00 kg of R410A');
+    }
+
     public function test_gas_metered_in_kwh_and_cubic_metres_stays_on_separate_rows(): void
     {
         $this->travelTo('2026-12-10 10:00:00');

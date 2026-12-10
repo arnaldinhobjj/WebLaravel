@@ -3796,7 +3796,7 @@ class DatabaseSeeder extends Seeder
         foreach ($units as [$reference, $name, $building, $where, $refrigerant, $kg, $detection, $checks]) {
             $unit = FgasUnit::create(['reference' => $reference, 'name' => $name, 'building_id' => $building, 'location' => $where, 'refrigerant' => $refrigerant, 'gwp' => FgasUnit::REFRIGERANTS[$refrigerant], 'charge_kg' => $kg, 'has_leak_detection' => $detection]);
             foreach ($checks as [$daysAgo, $leak, $repaired, $refilled, $notes]) {
-                $unit->checks()->create(['checked_on' => today()->subDays($daysAgo), 'engineer' => $engineer, 'leak_found' => $leak, 'repaired' => $repaired, 'refilled_kg' => $refilled, 'notes' => $notes, 'user_id' => $people['Tom Achebe']->id]);
+                $unit->checks()->create(['checked_on' => today()->subDays($daysAgo), 'engineer' => $engineer, 'leak_found' => $leak, 'repaired' => $repaired, 'refilled_kg' => $refilled, 'refrigerant' => $unit->refrigerant, 'gwp' => $unit->gwp, 'notes' => $notes, 'user_id' => $people['Tom Achebe']->id]);
             }
         }
     }
