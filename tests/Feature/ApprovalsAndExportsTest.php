@@ -7,8 +7,12 @@ use App\Enums\WidgetScope;
 use App\Models\Dashboard;
 use App\Models\Invoice;
 use App\Models\PurchaseOrder;
+use App\Models\Shift;
+use App\Models\ShiftSwap;
 use App\Models\StockItem;
 use App\Models\Tag;
+use App\Models\Timesheet;
+use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\DashboardTables\TableSources;
@@ -40,6 +44,36 @@ class ApprovalsAndExportsTest extends TestCase
         $this->actingAs($invoicesOnly)->get(route('approvals.index'))->assertOk()->assertSee('NF-7741')->assertSee('MINE-1')->assertDontSee('Radio batteries');
 
         $this->actingAs(User::factory()->withPermissions('purchase_orders.view')->create())->get(route('approvals.index'))->assertForbidden();
+    }
+
+    public function test_managers_see_their_teams_timesheets_and_training_and_planners_see_taken_swaps(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $manager = User::factory()->create();
+        $tom = User::factory()->create(['name' => 'Tom Achebe', 'manager_id' => $manager->id]);
+        $sam = User::factory()->create(['name' => 'Sam Okafor']);
+        $this->actingAs($manager)->get(route('approvals.index'))->assertOk()->assertSee('Nothing is waiting for you.');
+
+        $timesheet = Timesheet::create(['user_id' => $tom->id, 'week_starts_on' => '2026-11-30', 'status' => 'submitted', 'submitted_at' => now()]);
+        Timesheet::create(['user_id' => $sam->id, 'week_starts_on' => '2026-11-30', 'status' => 'submitted', 'submitted_at' => now()]);
+        Timesheet::create(['user_id' => $tom->id, 'week_starts_on' => '2026-12-07', 'status' => 'draft']);
+        $request = TrainingRequest::create(['user_id' => $tom->id, 'title' => 'Forklift refresher', 'reason' => 'Licence due', 'status' => 'pending']);
+        TrainingRequest::create(['user_id' => $sam->id, 'title' => 'Excel course', 'reason' => 'Reports', 'status' => 'pending']);
+
+        $this->get(route('approvals.index'))->assertOk()
+            ->assertSeeInOrder(['Timesheets', 'Tom Achebe', 'w/c 30 Nov 2026', route('timesheets.show', $timesheet), 'Training requests', 'Forklift refresher', route('training-requests.show', $request)])
+            ->assertDontSee('Sam Okafor')->assertDontSee('Excel course')->assertDontSee('id="shift-swaps"', false)
+            ->assertSee('<span class="nav-badge">2</span>', false);
+
+        $planner = User::factory()->withPermissions('shifts.view', 'shifts.edit')->create();
+        $shift = Shift::create(['user_id' => $tom->id, 'starts_at' => '2026-12-14 06:00', 'ends_at' => '2026-12-14 14:00']);
+        ShiftSwap::create(['shift_id' => $shift->id, 'from_user_id' => $tom->id, 'taken_by_id' => $sam->id, 'status' => 'taken']);
+        ShiftSwap::create(['shift_id' => $shift->id, 'from_user_id' => $tom->id, 'status' => 'offered']);
+        $this->actingAs($planner)->get(route('approvals.index'))->assertOk()
+            ->assertSeeInOrder(['id="shift-swaps"', 'Mon 14 Dec', 'Tom Achebe', 'Sam Okafor'], false)->assertDontSee('Forklift refresher')
+            ->assertSee('<span class="nav-badge">1</span>', false);
+
+        $this->actingAs($sam)->get(route('approvals.index'))->assertForbidden();
     }
 
     public function test_the_exports_page_lists_only_the_exports_i_may_download(): void

@@ -7,6 +7,9 @@ use App\Models\Invoice;
 use App\Models\LeaveRequest;
 use App\Models\OvertimeClaim;
 use App\Models\PurchaseOrder;
+use App\Models\ShiftSwap;
+use App\Models\Timesheet;
+use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\WorkPermit;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,7 +17,9 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * What is waiting for someone's decision: purchase orders they may approve,
  * invoices they may approve for payment, and other people's leave, permits
- * to work, overtime and expenses. Never their own.
+ * to work, overtime, expenses, timesheets, training requests and shift
+ * swaps. Never their own. Managers also decide their own team's timesheets
+ * and training requests.
  */
 class Approvals
 {
@@ -23,7 +28,8 @@ class Approvals
      */
     public static function appliesTo(User $person): bool
     {
-        return $person->hasPermission('purchase_orders.approve') || $person->hasPermission('invoices.approve') || $person->hasPermission('leave.approve') || $person->hasPermission('work_permits.approve') || $person->hasPermission('overtime.approve') || $person->hasPermission('expenses.approve');
+        return $person->hasPermission('purchase_orders.approve') || $person->hasPermission('invoices.approve') || $person->hasPermission('leave.approve') || $person->hasPermission('work_permits.approve') || $person->hasPermission('overtime.approve') || $person->hasPermission('expenses.approve')
+            || $person->hasPermission('timesheets.approve') || $person->hasPermission('training_requests.manage') || $person->hasPermission('shifts.edit') || self::managesAnyone($person);
     }
 
     /**
@@ -97,10 +103,74 @@ class Approvals
     }
 
     /**
+     * Submitted timesheets: anyone's for timesheet approvers, otherwise the
+     * person's own team's, or null when they decide none.
+     *
+     * @return Builder<Timesheet>|null
+     */
+    public static function timesheets(User $person): ?Builder
+    {
+        return self::forApproverOrManager(Timesheet::where('status', 'submitted'), $person, 'timesheets.approve');
+    }
+
+    /**
+     * Training requests waiting for a decision: anyone's for training
+     * administrators, otherwise the person's own team's, or null when they decide none.
+     *
+     * @return Builder<TrainingRequest>|null
+     */
+    public static function trainingRequests(User $person): ?Builder
+    {
+        return self::forApproverOrManager(TrainingRequest::where('status', 'pending'), $person, 'training_requests.manage');
+    }
+
+    /**
+     * Shift swaps someone has taken, waiting for a rota planner, that the
+     * person is not part of, or null when they don't plan the rota.
+     *
+     * @return Builder<ShiftSwap>|null
+     */
+    public static function shiftSwaps(User $person): ?Builder
+    {
+        if (! $person->hasPermission('shifts.edit')) {
+            return null;
+        }
+
+        return ShiftSwap::where('status', 'taken')->where('from_user_id', '!=', $person->id)
+            ->where(fn (Builder $query) => $query->whereNull('taken_by_id')->orWhere('taken_by_id', '!=', $person->id));
+    }
+
+    /**
      * How many things wait for the person, for the sidebar badge.
      */
     public static function count(User $person): int
     {
-        return (int) self::purchaseOrders($person)?->count() + (int) self::invoices($person)?->count() + (int) self::leave($person)?->count() + (int) self::permits($person)?->count() + (int) self::overtime($person)?->count() + (int) self::expenses($person)?->count();
+        return (int) self::purchaseOrders($person)?->count() + (int) self::invoices($person)?->count() + (int) self::leave($person)?->count() + (int) self::permits($person)?->count() + (int) self::overtime($person)?->count() + (int) self::expenses($person)?->count()
+            + (int) self::timesheets($person)?->count() + (int) self::trainingRequests($person)?->count() + (int) self::shiftSwaps($person)?->count();
+    }
+
+    private static function managesAnyone(User $person): bool
+    {
+        return User::where('manager_id', $person->id)->exists();
+    }
+
+    /**
+     * Narrows to other people's items, and to the person's own team unless they hold the permission.
+     *
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>|null
+     */
+    private static function forApproverOrManager(Builder $query, User $person, string $permission): ?Builder
+    {
+        if ($person->hasPermission($permission)) {
+            return $query->where('user_id', '!=', $person->id);
+        }
+        if (! self::managesAnyone($person)) {
+            return null;
+        }
+
+        return $query->whereIn('user_id', User::where('manager_id', $person->id)->select('id'));
     }
 }

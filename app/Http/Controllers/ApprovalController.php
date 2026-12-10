@@ -32,6 +32,9 @@ class ApprovalController extends Controller
             'overtime' => Approvals::overtime($me)?->with('user')->orderBy('worked_on')->orderBy('id')->limit(self::LIMIT)->get(),
             'expenses' => $expenses,
             'receiptCounts' => ExpenseClaim::receiptCounts($expenses ?? []),
+            'timesheets' => Approvals::timesheets($me)?->with(['user', 'entries'])->orderBy('week_starts_on')->orderBy('id')->limit(self::LIMIT)->get(),
+            'trainingRequests' => Approvals::trainingRequests($me)?->with(['user', 'course'])->orderBy('created_at')->orderBy('id')->limit(self::LIMIT)->get(),
+            'shiftSwaps' => Approvals::shiftSwaps($me)?->with(['shift', 'from', 'takenBy'])->orderBy('updated_at')->orderBy('id')->limit(self::LIMIT)->get(),
         ]);
     }
 }
