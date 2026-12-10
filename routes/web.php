@@ -105,6 +105,7 @@ use App\Http\Controllers\SavedTicketViewController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SharedActionController;
 use App\Http\Controllers\ShiftController;
+use App\Http\Controllers\ShiftSwapController;
 use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\SiteKeyController;
 use App\Http\Controllers\StockController;
@@ -322,6 +323,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/{shift}/edit', [ShiftController::class, 'edit'])->whereNumber('shift')->middleware('can:shifts.edit')->name('edit');
         Route::put('/{shift}', [ShiftController::class, 'update'])->whereNumber('shift')->middleware('can:shifts.edit')->name('update');
         Route::delete('/{shift}', [ShiftController::class, 'destroy'])->whereNumber('shift')->middleware('can:shifts.delete')->name('destroy');
+    });
+
+    // Shift swaps: offer a shift, a colleague takes it, a rota planner approves.
+    Route::prefix('shift-swaps')->name('shift-swaps.')->middleware('can:shifts.view')->controller(ShiftSwapController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::post('/{swap}/take', 'take')->whereNumber('swap')->name('take');
+        Route::post('/{swap}/decision', 'decide')->whereNumber('swap')->middleware('can:shifts.edit')->name('decide');
+        Route::post('/{swap}/cancel', 'cancel')->whereNumber('swap')->name('cancel');
     });
 
     // Maintenance: recurring tasks, marking them done, planning them.

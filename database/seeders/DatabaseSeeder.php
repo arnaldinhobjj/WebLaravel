@@ -93,6 +93,7 @@ use App\Models\SafetyRole;
 use App\Models\SafetyStation;
 use App\Models\SaltDelivery;
 use App\Models\Shift;
+use App\Models\ShiftSwap;
 use App\Models\Shipment;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
@@ -296,6 +297,7 @@ class DatabaseSeeder extends Seeder
         $this->seedTrainingRequests($people);
         $this->seedExitInterviews($people);
         $this->seedTimesheets($people);
+        $this->seedShiftSwaps($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2933,6 +2935,19 @@ class DatabaseSeeder extends Seeder
             foreach ($hours as $offset => $worked) {
                 $timesheet->entries()->create(['worked_on' => $week->copy()->addDays($offset), 'hours' => $worked, 'note' => $worked > 8 ? 'Stayed for the late delivery' : null]);
             }
+        }
+    }
+
+    private function seedShiftSwaps($people): void
+    {
+        // Tom offers his next shift to anyone; Sam has taken one of Priya's, waiting for approval.
+        $toms = Shift::where('user_id', $people['Tom Achebe']->id)->where('starts_at', '>', now())->orderBy('starts_at')->first();
+        if ($toms) {
+            ShiftSwap::create(['shift_id' => $toms->id, 'from_user_id' => $toms->user_id, 'reason' => 'Hospital appointment', 'status' => 'offered']);
+        }
+        $priyas = Shift::where('user_id', $people['Priya Natarajan']->id)->where('starts_at', '>', now()->addDays(2))->orderBy('starts_at')->first();
+        if ($priyas) {
+            ShiftSwap::create(['shift_id' => $priyas->id, 'from_user_id' => $priyas->user_id, 'offered_to_id' => $people['Sam Okafor']->id, 'taken_by_id' => $people['Sam Okafor']->id, 'reason' => 'Childcare', 'status' => 'taken']);
         }
     }
 }
