@@ -23,6 +23,7 @@ use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CalendarFeedController;
 use App\Http\Controllers\CctvController;
+use App\Http\Controllers\ChangeRequestController;
 use App\Http\Controllers\CleaningController;
 use App\Http\Controllers\CompanyCardController;
 use App\Http\Controllers\ComplaintController;
@@ -1054,6 +1055,21 @@ Route::middleware('auth')->group(function () {
             Route::get('/edit', 'edit')->middleware('can:continuity.edit')->name('edit');
             Route::put('/', 'update')->middleware('can:continuity.edit')->name('update');
             Route::post('/tests', 'test')->name('test');
+        });
+    });
+
+    // Change requests: asked for, approved by someone else and closed with how it went.
+    Route::prefix('changes')->name('changes.')->middleware('can:changes.view')->controller(ChangeRequestController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:changes.create')->name('store');
+        Route::prefix('{changeRequest}')->whereNumber('changeRequest')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:changes.manage')->group(function () {
+                Route::post('/approve', 'approve')->name('approve');
+                Route::post('/reject', 'reject')->name('reject');
+            });
+            Route::post('/close', 'close')->name('close');
+            Route::post('/cancel', 'cancel')->name('cancel');
         });
     });
 

@@ -17,6 +17,7 @@ use App\Models\Building;
 use App\Models\BuildingCertificate;
 use App\Models\CardTransaction;
 use App\Models\CctvRequest;
+use App\Models\ChangeRequest;
 use App\Models\CleaningArea;
 use App\Models\CleaningLog;
 use App\Models\CompanyCard;
@@ -371,6 +372,7 @@ class DatabaseSeeder extends Seeder
         $this->seedAudits($people);
         $this->seedLegalRegister($people);
         $this->seedContinuity($people);
+        $this->seedChanges($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -491,7 +493,7 @@ class DatabaseSeeder extends Seeder
             'description' => 'Every permission.',
             'permissions' => array_keys(PagePermissions::all()),
         ]);
-        $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign', 'complaints.view', 'complaints.create']]);
+        $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign', 'complaints.view', 'complaints.create', 'changes.view', 'changes.create', 'changes.manage']]);
         $reception = Tag::create(['name' => 'Reception', 'description' => 'Signs visitors in and out.', 'permissions' => ['visitors.view', 'visitors.create', 'visitors.edit']]);
         $editors = Tag::create(['name' => 'Action editors', 'description' => 'Maintains the shared actions.', 'permissions' => ['shared_actions.view', 'shared_actions.edit']]);
 
@@ -3644,6 +3646,29 @@ class DatabaseSeeder extends Seeder
             foreach ($exercises as [$daysAgo, $kind, $result, $recoveredIn, $notes, $lessons, $testedBy]) {
                 ContinuityExercise::create(['continuity_plan_id' => $plan->id, 'tested_on' => today()->subDays($daysAgo), 'kind' => $kind, 'result' => $result, 'recovered_in_hours' => $recoveredIn, 'notes' => $notes, 'lessons' => $lessons, 'tested_by_id' => $people[$testedBy]->id]);
             }
+        }
+    }
+
+    private function seedChanges($people): void
+    {
+        $sam = $people['Sam Okafor']->id;
+        $alex = $people['Alex Morgan']->id;
+        $base = ['description' => 'See the vendor notes attached to the ticket.', 'requested_by_id' => $sam];
+        // [title, system, kind, risk, reason, impact, rollback, starts (days from today, hour), hours, status, outcome note]
+        $changes = [
+            ['Replace the core switch in the server room', 'Network', 'normal', 'high', 'The old switch is out of support.', 'Whole site offline for up to an hour.', 'Re-patch to the old switch, kept racked until Monday.', [-12, 6], 2, 'done', null],
+            ['Move email to the new spam filter', 'Email', 'normal', 'medium', 'The current filter licence ends this month.', 'Mail may be delayed by 15 minutes.', 'Point the MX records back at the old filter.', [-5, 19], 1, 'rolled_back', 'Mail from two customers bounced; switched back and raised it with the vendor.'],
+            ['Patch the warehouse scanners', 'WMS', 'standard', 'low', 'Monthly security patches.', 'Each scanner restarts once.', null, [2, 6], 1, 'approved', null],
+            ['Upgrade the WMS to version 12', 'WMS', 'normal', 'high', 'Version 11 support ends in March.', 'No picking for up to 3 hours; paper fallback.', 'Restore the database snapshot and the old application server.', [9, 5], 4, 'pending', null],
+        ];
+
+        foreach ($changes as [$title, $system, $kind, $risk, $reason, $impact, $rollback, [$days, $hour], $hours, $status, $note]) {
+            $starts = today()->addDays($days)->setTime($hour, 0);
+            ChangeRequest::forceCreate([...$base, 'title' => $title, 'system' => $system, 'kind' => $kind, 'risk' => $risk, 'reason' => $reason, 'impact' => $impact, 'rollback_plan' => $rollback,
+                'starts_at' => $starts, 'ends_at' => $starts->copy()->addHours($hours), 'status' => $status,
+                'decided_by_id' => in_array($status, ['pending'], true) || $kind === 'standard' ? null : $alex, 'decided_at' => $status === 'pending' ? null : $starts->copy()->subDays(3),
+                'closed_at' => in_array($status, ['done', 'rolled_back'], true) ? $starts->copy()->addHours($hours) : null, 'outcome_note' => $note,
+                'created_at' => $starts->copy()->subDays(5), 'updated_at' => $starts->copy()->subDays(3)]);
         }
     }
 }
