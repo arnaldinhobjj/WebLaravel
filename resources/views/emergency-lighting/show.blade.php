@@ -10,7 +10,8 @@
             <h2 class="section-title">{{ $light->reference }}</h2>
             <p class="page-sub">{{ $light->place() }} · {{ \App\Models\EmergencyLight::KINDS[$light->kind] ?? $light->kind }} · @include('emergency-lighting._status')</p>
             @if ($light->status() === 'failed')
-                <p class="field-error"><strong>This light failed its last test: {{ $light->lastTest->notes }}. Get it repaired, then test it again.</strong></p>
+                @php $failure = $light->standingFailure(); @endphp
+                <p class="field-error"><strong>{{ $failure->kind === 'annual' ? 'This light failed its annual 3-hour test' : 'This light failed its last test' }}: {{ $failure->notes }}. Get it repaired, then {{ $failure->kind === 'annual' ? 'do the 3-hour test again' : 'test it again' }}.</strong></p>
             @endif
             @if ($light->retired_on === null)
                 <p class="muted small">Next monthly test {{ $light->monthlyDueOn()?->format('j M Y') ?? 'now' }} · next annual test {{ $light->annualDueOn()->format('j M Y') }}</p>

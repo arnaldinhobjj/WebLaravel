@@ -100,9 +100,13 @@ class EmergencyLightingController extends Controller
 
         $light->tests()->create($data + ['user_id' => CurrentUser::get()->id]);
 
-        return redirect()->route('emergency-lighting.show', $light)->with('status', $data['result'] === 'fail'
-            ? "{$light->reference} failed. Get it repaired, then test it again."
-            : "Test recorded. Next test due {$light->refresh()->nextDueOn()->format('j M Y')}.");
+        $light->refresh();
+
+        return redirect()->route('emergency-lighting.show', $light)->with('status', match (true) {
+            $data['result'] === 'fail' => "{$light->reference} failed. Get it repaired, then test it again.",
+            $light->standingFailure() !== null => 'Test recorded, but the failed annual 3-hour test still stands. Once it’s repaired, do the 3-hour test again.',
+            default => "Test recorded. Next test due {$light->nextDueOn()->format('j M Y')}.",
+        });
     }
 
     /**

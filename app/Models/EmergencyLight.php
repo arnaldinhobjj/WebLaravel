@@ -102,8 +102,20 @@ class EmergencyLight extends Model
     }
 
     /**
-     * retired, failed (its last test failed), never (not tested yet),
-     * overdue (a monthly or annual test is late), due (soon) or ok.
+     * The failure still standing: the last test, if it failed, or else the
+     * last annual test, if it failed. A flick test passing afterwards
+     * doesn't show the battery now lasts the full duration, so an annual
+     * failure stands until an annual test passes.
+     */
+    public function standingFailure(): ?EmergencyLightTest
+    {
+        return collect([$this->lastTest, $this->lastAnnualTest])->first(fn (?EmergencyLightTest $test): bool => $test?->result === 'fail');
+    }
+
+    /**
+     * retired, failed (its last test failed, or its last annual test did),
+     * never (not tested yet), overdue (a monthly or annual test is late),
+     * due (soon) or ok.
      */
     public function status(): string
     {
@@ -111,7 +123,7 @@ class EmergencyLight extends Model
 
         return match (true) {
             $this->retired_on !== null => 'retired',
-            $this->lastTest?->result === 'fail' => 'failed',
+            $this->standingFailure() !== null => 'failed',
             $monthly === null => 'never',
             $monthly->lt(today()) || $this->annualDueOn()->lt(today()) => 'overdue',
             $monthly->lte(today()->addDays(self::DUE_SOON_DAYS)) || $this->annualDueOn()->lte(today()->addDays(self::ANNUAL_DUE_SOON_DAYS)) => 'due',
@@ -126,7 +138,11 @@ class EmergencyLight extends Model
     {
         $monthly = $this->monthlyDueOn();
 
-        return $monthly === null || $monthly->lte($this->annualDueOn()) ? 'monthly' : 'annual';
+        return match (true) {
+            $this->lastAnnualTest?->result === 'fail' => 'annual',
+            $monthly === null || $monthly->lte($this->annualDueOn()) => 'monthly',
+            default => 'annual',
+        };
     }
 
     public function nextDueOn(): CarbonInterface

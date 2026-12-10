@@ -70,4 +70,21 @@ class EmergencyLightingTest extends TestCase
         $this->post(route('emergency-lighting.tests.store', $light), ['tested_on' => today()->toDateString(), 'kind' => 'monthly', 'result' => 'pass'])->assertForbidden();
         $this->actingAs(User::factory()->create())->get(route('emergency-lighting.index'))->assertForbidden();
     }
+
+    public function test_a_failed_annual_test_stands_until_an_annual_retest_passes(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $this->actingAs(User::factory()->withPermissions('fire_safety.view', 'fire_safety.edit')->create());
+        $light = EmergencyLight::create(['reference' => 'EL-03', 'kind' => 'maintained', 'location' => 'Canteen']);
+
+        $this->post(route('emergency-lighting.tests.store', $light), ['tested_on' => '2026-12-01', 'kind' => 'annual', 'result' => 'fail', 'notes' => 'Went out after 40 minutes']);
+        $this->post(route('emergency-lighting.tests.store', $light), ['tested_on' => '2026-12-10', 'kind' => 'monthly', 'result' => 'pass'])
+            ->assertSessionHas('status', 'Test recorded, but the failed annual 3-hour test still stands. Once it’s repaired, do the 3-hour test again.');
+        $this->assertSame(['failed', 'annual'], [$light->refresh()->status(), $light->nextTestKind()]);
+        $this->get(route('emergency-lighting.show', $light))->assertSee('This light failed its annual 3-hour test: Went out after 40 minutes.')->assertSee('Failed annual test 1 Dec');
+
+        $this->post(route('emergency-lighting.tests.store', $light), ['tested_on' => '2026-12-10', 'kind' => 'annual', 'result' => 'pass'])
+            ->assertSessionHas('status', 'Test recorded. Next test due 10 Jan 2027.');
+        $this->assertSame('ok', $light->refresh()->status());
+    }
 }
