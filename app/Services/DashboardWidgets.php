@@ -10,14 +10,19 @@ use App\Http\Controllers\WhereaboutsController;
 use App\Models\AsbestosItem;
 use App\Models\CorrectiveAction;
 use App\Models\DashboardWidget;
+use App\Models\Defibrillator;
+use App\Models\EmergencyLight;
+use App\Models\FireDoor;
 use App\Models\FireExtinguisher;
 use App\Models\Fridge;
 use App\Models\KeyIssue;
+use App\Models\Ladder;
 use App\Models\LiftingEquipment;
 use App\Models\Parcel;
 use App\Models\PatAppliance;
 use App\Models\PolicyDocument;
 use App\Models\RoomBooking;
+use App\Models\SafetyStation;
 use App\Models\Shift;
 use App\Models\Ticket;
 use App\Models\TicketActivity;
@@ -321,6 +326,28 @@ class DashboardWidgets
         if ($this->viewer->can('lifting.view')) {
             $states = LiftingEquipment::inUse()->with('lastExamination')->get()->countBy(fn (LiftingEquipment $item): string => $item->status());
             $rows[] = ['label' => 'Lifting equipment', 'url' => route('lifting.index'), 'late' => ($states['overdue'] ?? 0) + ($states['never'] ?? 0) + ($states['unsafe'] ?? 0) + ($states['repair_overdue'] ?? 0), 'lateLabel' => 'not to be used', 'soon' => $states['due'] ?? 0, 'soonLabel' => 'due in '.LiftingEquipment::DUE_SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('fire_safety.view')) {
+            $states = EmergencyLight::inUse()->with(['lastTest', 'lastAnnualTest'])->get()->countBy(fn (EmergencyLight $light): string => $light->status());
+            $rows[] = ['label' => 'Emergency lighting', 'url' => route('emergency-lighting.index'), 'late' => ($states['failed'] ?? 0) + ($states['never'] ?? 0) + ($states['overdue'] ?? 0), 'lateLabel' => 'failed or overdue', 'soon' => $states['due'] ?? 0, 'soonLabel' => 'due in '.EmergencyLight::DUE_SOON_DAYS.' days'];
+            $states = FireDoor::inUse()->with('lastInspection')->get()->countBy(fn (FireDoor $door): string => $door->status());
+            $rows[] = ['label' => 'Fire doors', 'url' => route('fire-doors.index'), 'late' => ($states['failed'] ?? 0) + ($states['never'] ?? 0) + ($states['overdue'] ?? 0), 'lateLabel' => 'failed or overdue', 'soon' => $states['due'] ?? 0, 'soonLabel' => 'due in '.FireDoor::DUE_SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('ladders.view')) {
+            $states = Ladder::inUse()->with('lastInspection')->get()->countBy(fn (Ladder $ladder): string => $ladder->status());
+            $rows[] = ['label' => 'Ladders', 'url' => route('ladders.index'), 'late' => ($states['failed'] ?? 0) + ($states['never'] ?? 0) + ($states['overdue'] ?? 0), 'lateLabel' => 'not to be used', 'soon' => $states['due'] ?? 0, 'soonLabel' => 'due in '.Ladder::DUE_SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('defibrillators.view')) {
+            $states = Defibrillator::inUse()->with('lastCheck')->get()->countBy(fn (Defibrillator $defibrillator): string => $defibrillator->status());
+            $rows[] = ['label' => 'Defibrillators', 'url' => route('defibrillators.index'), 'late' => ($states['failed'] ?? 0) + ($states['expired'] ?? 0) + ($states['never'] ?? 0) + ($states['overdue'] ?? 0), 'lateLabel' => 'not ready or check overdue', 'soon' => $states['expiring'] ?? 0, 'soonLabel' => 'pads or battery expiring'];
+        }
+
+        if ($this->viewer->can('safety_stations.view')) {
+            $states = SafetyStation::inUse()->with('lastCheck')->get()->countBy(fn (SafetyStation $station): string => $station->status());
+            $rows[] = ['label' => 'Eyewash and spill kits', 'url' => route('safety-stations.index'), 'late' => ($states['failed'] ?? 0) + ($states['expired'] ?? 0) + ($states['never'] ?? 0) + ($states['overdue'] ?? 0), 'lateLabel' => 'failed, expired or overdue', 'soon' => ($states['due'] ?? 0) + ($states['expiring'] ?? 0), 'soonLabel' => 'due soon or expiring'];
         }
 
         if ($this->viewer->can('fridges.view')) {
