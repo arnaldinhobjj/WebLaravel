@@ -54,6 +54,11 @@ class PressureSystemTest extends TestCase
         $this->get(route('pressure.show', $system))->assertSeeInOrder(['Do not use', 'Do not use. Found unsafe on 10 Dec 2026: Safety valve lifts above its set pressure.', 'Examinations', '10 Dec 2026', 'Unsafe: do not use', '1 Dec 2026', 'Safe, with repairs needed', 'Done 8 Dec 2026']);
         $this->post(route('pressure.examinations.store', $system), ['examined_on' => '2026-12-10', 'examiner' => 'Sentinel', 'result' => 'safe', 'report_ref' => 'R-22'])
             ->assertSessionHas('status', 'Examination saved. Next one due by 10 Feb 2029.');
+
+        // An earlier examination recorded late gives its own repair date, not the newer one's.
+        $this->post(route('pressure.examinations.store', $system), ['examined_on' => '2026-11-20', 'examiner' => 'Sentinel', 'result' => 'repairs', 'repairs_by' => '2026-12-20', 'findings' => 'Gauge cracked.'])
+            ->assertSessionHas('status', 'Examination saved. Repairs needed by 20 Dec 2026; mark them done here when they are.');
+        $this->assertSame(4, $system->examinations()->count());
     }
 
     public function test_everyone_sees_pressure_systems_but_only_keepers_change_them(): void

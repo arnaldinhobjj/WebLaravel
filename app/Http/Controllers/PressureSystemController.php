@@ -120,17 +120,19 @@ class PressureSystemController extends Controller
         unset($data['report']);
 
         $me = CurrentUser::get();
-        DB::connection($pressureSystem->getConnectionName())->transaction(function () use ($pressureSystem, $data, $me, $report, $files): void {
+        $examination = DB::connection($pressureSystem->getConnectionName())->transaction(function () use ($pressureSystem, $data, $me, $report, $files): PressureExamination {
             $examination = $pressureSystem->examinations()->create([...$data, 'findings' => filled($data['findings'] ?? null) ? trim($data['findings']) : null, 'user_id' => $me->id]);
             if ($report !== null) {
                 $files->attach($me, 'pressure_examination', (string) $examination->id, $report);
             }
+
+            return $examination;
         });
         $pressureSystem->load('lastExamination');
 
         return redirect()->route('pressure.show', $pressureSystem)->with('status', match ($data['result']) {
             'unsafe' => "{$pressureSystem->reference} is unsafe. Take it out of use now, and don’t use it again until it has been repaired and examined.",
-            'repairs' => 'Examination saved. Repairs needed by '.$pressureSystem->lastExamination->repairs_by->format('j M Y').'; mark them done here when they are.',
+            'repairs' => 'Examination saved. Repairs needed by '.$examination->repairs_by->format('j M Y').'; mark them done here when they are.',
             default => 'Examination saved. Next one due by '.$pressureSystem->nextDueOn()->format('j M Y').'.',
         });
     }
