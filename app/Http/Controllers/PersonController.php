@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\Department;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\OrgChart;
 use App\Support\AccessGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -77,6 +79,10 @@ class PersonController extends Controller
             'tags.*' => ['integer', Rule::exists(Tag::class, 'id')->where('is_everyone', false)],
             'password' => [$person ? 'nullable' : 'required', 'string', Password::defaults()],
         ], ['manager_id.not_in' => 'Someone can’t be their own manager.']);
+        if ($person !== null && isset($data['manager_id']) && OrgChart::wouldLoop($person->id, (int) $data['manager_id'])) {
+            $manager = User::find($data['manager_id']);
+            throw ValidationException::withMessages(['manager_id' => "{$manager->name} already reports to {$person->name}, so can’t be their manager."]);
+        }
 
         $attributes = [
             'name' => $data['name'],

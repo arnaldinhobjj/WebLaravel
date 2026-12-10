@@ -217,6 +217,11 @@ class TagsTest extends TestCase
         $this->assertTrue($sam->manager->is($helena));
         $this->assertSame([$sam->id], $helena->reports->modelKeys());
         $this->get(route('directory.show', $sam))->assertOk()->assertSeeInOrder(['Reports to', 'Helena Brandt']);
+
+        $tom = User::factory()->create(['manager_id' => $sam->id]);
+        $this->put(route('people.update', $helena), ['name' => $helena->name, 'email' => $helena->email, 'manager_id' => $tom->id])
+            ->assertSessionHasErrors(['manager_id' => "{$tom->name} already reports to Helena Brandt, so can’t be their manager."]);
+        $this->assertNull($helena->fresh()->manager_id);
     }
 
     public function test_changes_that_would_leave_nobody_able_to_edit_tags_and_people_are_refused(): void

@@ -6,6 +6,7 @@ use App\Models\Department;
 use App\Models\EmergencyContact;
 use App\Models\Shift;
 use App\Models\User;
+use App\Services\OrgChart;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -47,6 +48,24 @@ class DirectoryController extends Controller
             'total' => User::count(),
             'term' => $term,
             'department' => $department,
+        ]);
+    }
+
+    /**
+     * Who reports to whom. With ?person=, just that person's part of the
+     * chart, with their managers above it.
+     */
+    public function orgChart(Request $request): View
+    {
+        $chart = new OrgChart;
+        $focus = $request->filled('person') ? User::where('username', (string) $request->string('person'))->first() : null;
+        $tree = $chart->tree($focus);
+
+        return view('directory.org-chart', [
+            'focus' => $focus,
+            'above' => $focus ? array_reverse($chart->chainAbove($focus)) : [],
+            'tree' => array_values(array_filter($tree, fn (array $node): bool => $focus !== null || $node['reports'] !== [])),
+            'unplaced' => $focus ? [] : array_values(array_map(fn (array $node): User => $node['person'], array_filter($tree, fn (array $node): bool => $node['reports'] === []))),
         ]);
     }
 

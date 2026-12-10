@@ -21,7 +21,7 @@
                 </dd>
                 @if ($person->manager)
                     <dt>Reports to</dt>
-                    <dd><a href="{{ route('directory.show', $person->manager) }}">{{ $person->manager->name }}</a></dd>
+                    <dd><a href="{{ route('directory.show', $person->manager) }}">{{ $person->manager->name }}</a> · <a href="{{ route('directory.org-chart', ['person' => $person->username]) }}" class="small">Org chart</a></dd>
                 @endif
                 <dt>Email</dt>
                 <dd><a href="mailto:{{ $person->email }}">{{ $person->email }}</a></dd>

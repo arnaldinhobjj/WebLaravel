@@ -307,6 +307,7 @@ Route::middleware('auth')->group(function () {
     // People directory: everyone's job title, department and contact details.
     Route::prefix('directory')->name('directory.')->middleware('can:directory.view')->group(function () {
         Route::get('/', [DirectoryController::class, 'index'])->name('index');
+        Route::get('/org-chart', [DirectoryController::class, 'orgChart'])->name('org-chart');
         Route::get('/{person:username}', [DirectoryController::class, 'show'])->name('show');
     });
 
