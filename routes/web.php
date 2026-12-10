@@ -103,6 +103,7 @@ use App\Http\Controllers\RackingController;
 use App\Http\Controllers\ReturnToWorkController;
 use App\Http\Controllers\RightToWorkController;
 use App\Http\Controllers\RiskController;
+use App\Http\Controllers\RollCallController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\SafetyRoleController;
 use App\Http\Controllers\SafetyStationController;
@@ -781,6 +782,18 @@ Route::middleware('auth')->group(function () {
             Route::post('/sign-out', 'signOut')->middleware('can:contractors.create')->name('sign-out');
             Route::get('/edit', 'edit')->middleware('can:contractors.edit')->name('edit');
             Route::put('/', 'update')->middleware('can:contractors.edit')->name('update');
+        });
+    });
+
+    // Fire roll call: everyone who may be on site, ticked off at the assembly point.
+    Route::prefix('roll-call')->name('roll-call.')->middleware('can:roll_call.view')->controller(RollCallController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:roll_call.create')->name('store');
+        Route::prefix('{rollCall}')->whereNumber('rollCall')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/entries/{entry}', 'mark')->whereNumber('entry')->middleware('can:roll_call.create')->name('mark');
+            Route::post('/add', 'add')->middleware('can:roll_call.create')->name('add');
+            Route::post('/finish', 'finish')->middleware('can:roll_call.create')->name('finish');
         });
     });
 

@@ -95,6 +95,7 @@ use App\Models\PurchaseOrder;
 use App\Models\RackingRun;
 use App\Models\RightToWorkCheck;
 use App\Models\Risk;
+use App\Models\RollCall;
 use App\Models\Room;
 use App\Models\SafetyRole;
 use App\Models\SafetyStation;
@@ -314,6 +315,7 @@ class DatabaseSeeder extends Seeder
         $this->seedAlarmActivations($people);
         $this->seedCctvRequests($people);
         $this->seedContractorVisits($people);
+        $this->seedRollCalls($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -3107,5 +3109,18 @@ class DatabaseSeeder extends Seeder
             'company' => 'CleanCo Facilities', 'supplier_id' => Supplier::where('name', 'CleanCo Facilities')->value('id'), 'contact_name' => 'Ellie Shaw', 'headcount' => 3, 'work' => 'Deep clean of the canteen kitchen',
             'location' => 'Canteen', 'host_id' => $people['Priya Natarajan']->id, 'rams_checked' => true, 'inducted' => true, 'signed_in_at' => now()->subHours(2), 'expected_out_at' => now()->addHours(4), 'signed_in_by_id' => $alex,
         ]);
+    }
+
+    private function seedRollCalls($people): void
+    {
+        // Last month's drill: everyone out in seven minutes, Sam working from home.
+        $reception = Tag::where('name', 'Reception')->first();
+        $reception?->update(['permissions' => array_values(array_unique([...$reception->permissions ?? [], 'roll_call.view', 'roll_call.create']))]);
+        $started = today()->subMonth()->setTime(11, 0);
+        $drill = RollCall::create(['kind' => 'drill', 'started_by_id' => $people['Alex Morgan']->id, 'started_at' => $started, 'finished_at' => $started->copy()->addMinutes(7), 'notes' => 'Everyone out quickly. Stairwell B fire door was propped open; reminded the team.']);
+        foreach (['Alex Morgan', 'Derek Lamar', 'Helena Brandt', 'Priya Natarajan', 'Tom Achebe'] as $minute => $name) {
+            $drill->entries()->create(['kind' => 'staff', 'user_id' => $people[$name]->id, 'name' => $name, 'detail' => 'In the office', 'status' => 'safe', 'marked_at' => $started->copy()->addMinutes(3 + $minute), 'marked_by_id' => $people['Alex Morgan']->id]);
+        }
+        $drill->entries()->create(['kind' => 'staff', 'user_id' => $people['Sam Okafor']->id, 'name' => 'Sam Okafor', 'detail' => 'Hasn’t said where they are today', 'status' => 'absent', 'marked_at' => $started->copy()->addMinutes(6), 'marked_by_id' => $people['Alex Morgan']->id]);
     }
 }

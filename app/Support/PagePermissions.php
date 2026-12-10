@@ -89,6 +89,7 @@ class PagePermissions
         'alarms' => ['label' => 'Alarm activations', 'abilities' => ['view', 'create', 'edit']],
         'cctv' => ['label' => 'CCTV requests', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'Decide and release footage, and see every request']],
         'contractors' => ['label' => 'Contractors on site', 'abilities' => ['view', 'create', 'edit']],
+        'roll_call' => ['label' => 'Fire roll call', 'abilities' => ['view', 'create']],
         'access' => ['label' => 'Access control', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'visitors' => ['label' => 'Visitors', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'lost_property' => ['label' => 'Lost property', 'abilities' => ['view', 'create', 'edit', 'delete']],
