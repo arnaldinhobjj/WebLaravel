@@ -13,6 +13,7 @@ use App\Models\AsbestosItem;
 use App\Models\Budget;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
+use App\Models\CctvRequest;
 use App\Models\CleaningArea;
 use App\Models\CleaningLog;
 use App\Models\CompanyEvent;
@@ -310,6 +311,7 @@ class DatabaseSeeder extends Seeder
         $this->seedSkills($people);
         $this->seedLockups($people);
         $this->seedAlarmActivations($people);
+        $this->seedCctvRequests($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -3072,5 +3074,20 @@ class DatabaseSeeder extends Seeder
         AlarmActivation::create(['building_id' => $warehouse, 'activated_at' => now()->subMonths(5)->setTime(2, 14), 'zone' => 'Zone 2, racking', 'cause' => 'fault', 'attended_by_id' => $tom, 'attended_at' => now()->subMonths(5)->setTime(2, 41), 'reset_at' => now()->subMonths(5)->setTime(2, 55), 'notes' => 'Detector head failing; replaced the next day.', 'recorded_by_id' => $tom]);
         AlarmActivation::create(['building_id' => $warehouse, 'activated_at' => now()->subDays(12)->setTime(23, 5), 'zone' => 'Zone 4, goods in', 'cause' => 'false_alarm', 'attended_by_id' => $tom, 'attended_at' => now()->subDays(12)->setTime(23, 30), 'police_called' => true, 'police_reference' => 'CAD 1187', 'reset_at' => now()->subDays(12)->setTime(23, 48), 'notes' => 'Balloon from the staff party drifting past the sensor.', 'recorded_by_id' => $tom]);
         AlarmActivation::create(['building_id' => Building::where('name', 'Building C')->value('id'), 'activated_at' => now()->subDays(2)->setTime(6, 2), 'cause' => 'unknown', 'recorded_by_id' => $tom]);
+    }
+
+    private function seedCctvRequests($people): void
+    {
+        // One police request released on a USB stick, and Tom's request waiting for Alex.
+        $released = now()->subDays(6);
+        CctvRequest::create([
+            'requested_by_id' => $people['Tom Achebe']->id, 'requester_name' => 'Thames Valley Police', 'reason' => 'police', 'cameras' => 'Car park cameras 3 and 4',
+            'footage_from' => $released->copy()->subDay()->setTime(22, 0), 'footage_to' => $released->copy()->subDay()->setTime(23, 30), 'details' => 'A van in the visitor car park was broken into overnight. PC Morris asked for the footage.',
+            'status' => 'released', 'decided_by_id' => $people['Alex Morgan']->id, 'decided_at' => $released, 'released_to' => 'PC 4412 Morris', 'release_method' => 'usb', 'released_at' => $released, 'keep_until' => $released->copy()->addDays(CctvRequest::KEEP_DAYS),
+        ]);
+        CctvRequest::create([
+            'requested_by_id' => $people['Tom Achebe']->id, 'reason' => 'incident', 'cameras' => 'Goods in, dock 2',
+            'footage_from' => now()->subDays(2)->setTime(14, 0), 'footage_to' => now()->subDays(2)->setTime(14, 30), 'details' => 'A pallet came off the forklift at dock 2. We need to see how it was loaded.', 'status' => 'pending',
+        ]);
     }
 }

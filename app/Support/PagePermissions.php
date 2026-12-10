@@ -87,6 +87,7 @@ class PagePermissions
         'patrols' => ['label' => 'Patrols', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'lockups' => ['label' => 'Lock-up checks', 'abilities' => ['view', 'create', 'edit']],
         'alarms' => ['label' => 'Alarm activations', 'abilities' => ['view', 'create', 'edit']],
+        'cctv' => ['label' => 'CCTV requests', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'Decide and release footage, and see every request']],
         'access' => ['label' => 'Access control', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'visitors' => ['label' => 'Visitors', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'lost_property' => ['label' => 'Lost property', 'abilities' => ['view', 'create', 'edit', 'delete']],

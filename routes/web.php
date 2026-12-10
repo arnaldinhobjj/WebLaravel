@@ -20,6 +20,7 @@ use App\Http\Controllers\BuildingCertificateController;
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CalendarFeedController;
+use App\Http\Controllers\CctvController;
 use App\Http\Controllers\CleaningController;
 use App\Http\Controllers\ComplianceReportController;
 use App\Http\Controllers\ContractController;
@@ -755,6 +756,19 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->middleware('can:alarms.create')->name('store');
         Route::get('/{alarmActivation}/edit', 'edit')->whereNumber('alarmActivation')->name('edit');
         Route::put('/{alarmActivation}', 'update')->whereNumber('alarmActivation')->name('update');
+    });
+
+    // CCTV requests: asking for footage, deciding, releasing and deleting the copy.
+    Route::prefix('cctv')->name('cctv.')->middleware('can:cctv.view')->controller(CctvController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:cctv.create')->name('create');
+        Route::post('/', 'store')->middleware('can:cctv.create')->name('store');
+        Route::prefix('{cctvRequest}')->whereNumber('cctvRequest')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/decide', 'decide')->middleware('can:cctv.manage')->name('decide');
+            Route::post('/release', 'release')->middleware('can:cctv.manage')->name('release');
+            Route::post('/copy-deleted', 'deleteCopy')->middleware('can:cctv.manage')->name('delete-copy');
+        });
     });
 
     // Access control: badges, keys and fobs, what they open and whether they came back.
