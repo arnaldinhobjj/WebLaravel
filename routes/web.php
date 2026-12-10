@@ -25,6 +25,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
 use App\Http\Controllers\DefaultDashboardController;
+use App\Http\Controllers\DefibrillatorController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DeskController;
 use App\Http\Controllers\DirectoryController;
@@ -54,6 +55,7 @@ use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InductionController;
 use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\LadderController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LiftingEquipmentController;
 use App\Http\Controllers\LockerController;
@@ -83,6 +85,7 @@ use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\ReturnToWorkController;
 use App\Http\Controllers\RiskController;
 use App\Http\Controllers\RoomController;
+use App\Http\Controllers\SafetyStationController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\SavedTicketViewController;
 use App\Http\Controllers\SettingsController;
@@ -482,6 +485,42 @@ Route::middleware('auth')->group(function () {
             Route::put('/', 'update')->middleware('can:fire_safety.edit')->name('update');
             Route::post('/retire', 'retire')->middleware('can:fire_safety.edit')->name('retire');
             Route::post('/inspections', 'storeInspection')->middleware('can:fire_safety.edit')->name('inspections.store');
+        });
+    });
+
+    // Ladders: the register and its detailed inspections.
+    Route::prefix('ladders')->name('ladders.')->middleware('can:ladders.view')->controller(LadderController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:ladders.edit')->name('store');
+        Route::prefix('/{ladder}')->whereNumber('ladder')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:ladders.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:ladders.edit')->name('retire');
+            Route::post('/inspections', 'storeInspection')->middleware('can:ladders.edit')->name('inspections.store');
+        });
+    });
+
+    // Defibrillators: where they are, weekly checks and pad and battery expiry.
+    Route::prefix('defibrillators')->name('defibrillators.')->middleware('can:defibrillators.view')->controller(DefibrillatorController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:defibrillators.edit')->name('store');
+        Route::prefix('/{defibrillator}')->whereNumber('defibrillator')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:defibrillators.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:defibrillators.edit')->name('retire');
+            Route::post('/checks', 'storeCheck')->middleware('can:defibrillators.edit')->name('checks.store');
+        });
+    });
+
+    // Eyewash stations, drench showers and spill kits, and their checks.
+    Route::prefix('safety-stations')->name('safety-stations.')->middleware('can:safety_stations.view')->controller(SafetyStationController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:safety_stations.edit')->name('store');
+        Route::prefix('/{station}')->whereNumber('station')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:safety_stations.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:safety_stations.edit')->name('retire');
+            Route::post('/checks', 'storeCheck')->middleware('can:safety_stations.check')->name('checks.store');
         });
     });
 
