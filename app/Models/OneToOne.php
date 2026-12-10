@@ -93,16 +93,26 @@ class OneToOne extends Model
     }
 
     /**
+     * The next one-to-one agreed at their latest meeting, whether that was
+     * a one-to-one or an appraisal; a later meeting replaces what was
+     * agreed before.
+     */
+    public static function nextOneToOneOn(User $person): ?CarbonInterface
+    {
+        return $person->lastMeeting?->next_on;
+    }
+
+    /**
      * overdue (the next one-to-one agreed last time has passed), ok, or
-     * none when they have never had one.
+     * none when they have never had one and none has been agreed.
      */
     public static function oneToOneStatus(User $person): string
     {
-        $next = $person->lastOneToOne?->next_on;
+        $next = self::nextOneToOneOn($person);
 
         return match (true) {
-            $person->lastOneToOne === null => 'none',
             $next !== null && $next->lt(today()) => 'overdue',
+            $person->lastOneToOne === null && $next === null => 'none',
             default => 'ok',
         };
     }

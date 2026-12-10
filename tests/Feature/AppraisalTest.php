@@ -55,4 +55,19 @@ class AppraisalTest extends TestCase
         $this->get(route('appraisals.show', $sam))->assertOk()->assertSee('Private notes')->assertSee('Write up a meeting');
         $this->assertNull($meeting->fresh()->report_notes);
     }
+
+    public function test_a_follow_up_agreed_at_an_appraisal_counts_as_the_next_one_to_one(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $manager = User::factory()->create();
+        $sam = User::factory()->create(['name' => 'Sam Okafor', 'started_on' => '2025-12-01', 'manager_id' => $manager->id]);
+        $jo = User::factory()->create(['name' => 'Jo Price', 'started_on' => '2025-12-01', 'manager_id' => $manager->id]);
+        OneToOne::create(['user_id' => $sam->id, 'manager_id' => $manager->id, 'kind' => 'appraisal', 'held_on' => '2026-10-01', 'rating' => 'meeting', 'manager_notes' => 'Good year.', 'next_on' => '2026-11-01']);
+        OneToOne::create(['user_id' => $jo->id, 'manager_id' => $manager->id, 'kind' => 'one_to_one', 'held_on' => '2026-09-01', 'manager_notes' => 'Catch-up', 'next_on' => '2026-10-01']);
+        OneToOne::create(['user_id' => $jo->id, 'manager_id' => $manager->id, 'kind' => 'appraisal', 'held_on' => '2026-11-20', 'rating' => 'meeting', 'manager_notes' => 'Good year.', 'next_on' => '2027-01-15']);
+
+        $this->assertSame(['overdue', 'ok'], [OneToOne::oneToOneStatus($sam->fresh()), OneToOne::oneToOneStatus($jo->fresh())]);
+        $this->actingAs($manager)->get(route('appraisals.index'))->assertOk()
+            ->assertSeeInOrder(['Sam Okafor', 'Next was due 1 Nov 2026', 'Jo Price', '1 Sep 2026', 'Next 15 Jan 2027']);
+    }
 }

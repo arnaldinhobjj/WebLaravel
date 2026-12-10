@@ -25,7 +25,7 @@ class AppraisalController extends Controller
         $tab = $request->query('tab');
         $tab = $tab === 'all' && $seesAll ? 'all' : 'team';
 
-        $people = User::with(['manager', 'lastAppraisal', 'lastOneToOne'])
+        $people = User::with(['manager', 'lastAppraisal', 'lastOneToOne', 'lastMeeting'])
             ->when($tab === 'team', fn ($query) => $query->where('manager_id', $me->id))
             ->orderBy('name')->get(['id', 'name', 'job_title', 'started_on', 'manager_id']);
         $order = ['overdue' => 0, 'due' => 1, 'unknown' => 2, 'ok' => 3];
@@ -46,7 +46,7 @@ class AppraisalController extends Controller
         abort_unless(OneToOne::personIsVisibleTo($person, $me), 404);
 
         return view('appraisals.show', [
-            'person' => $person->load(['manager', 'lastAppraisal', 'lastOneToOne']),
+            'person' => $person->load(['manager', 'lastAppraisal', 'lastOneToOne', 'lastMeeting']),
             'meetings' => OneToOne::whereBelongsTo($person)->with('manager')->orderByDesc('held_on')->orderByDesc('id')->get(),
             'mayRecord' => OneToOne::mayBeRecordedFor($person, $me),
             'isMe' => $person->id === $me->id,

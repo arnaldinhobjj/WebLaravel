@@ -1085,7 +1085,7 @@ class SendDueDateReminders extends Command
         }
 
         $week = today()->format('o-W');
-        $reports = User::with(['manager', 'lastAppraisal', 'lastOneToOne'])->whereNotNull('manager_id')->orderBy('name')->get();
+        $reports = User::with(['manager', 'lastAppraisal', 'lastOneToOne', 'lastMeeting'])->whereNotNull('manager_id')->orderBy('name')->get();
         foreach ($reports->groupBy('manager_id') as $team) {
             $manager = $team->first()->manager;
             $late = $team->filter(fn (User $person): bool => OneToOne::appraisalStatus($person) === 'overdue' || OneToOne::oneToOneStatus($person) === 'overdue');

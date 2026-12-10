@@ -154,6 +154,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Their most recent meeting with their manager, one-to-one or appraisal.
+     *
+     * @return HasOne<OneToOne, $this>
+     */
+    public function lastMeeting(): HasOne
+    {
+        return $this->hasOne(OneToOne::class)->ofMany(['held_on' => 'max', 'id' => 'max']);
+    }
+
+    /**
      * Their most recent one-to-one (appraisals not included).
      *
      * @return HasOne<OneToOne, $this>
