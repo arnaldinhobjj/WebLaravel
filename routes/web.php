@@ -73,6 +73,7 @@ use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InductionController;
 use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\InsuranceController;
+use App\Http\Controllers\InterestController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\KnowledgeBaseController;
 use App\Http\Controllers\LadderController;
@@ -917,6 +918,17 @@ Route::middleware('auth')->group(function () {
             Route::post('/decide', 'decide')->middleware('can:gifts.manage')->name('decide');
             Route::post('/given-back', 'giveBack')->name('give-back');
             Route::post('/withdraw', 'withdraw')->name('withdraw');
+        });
+    });
+
+    // Declarations of interest: everyone declares and confirms yearly; managers review.
+    Route::prefix('interests')->name('interests.')->middleware('can:interests.view')->controller(InterestController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:interests.create')->name('store');
+        Route::post('/confirm', 'confirm')->middleware('can:interests.create')->name('confirm');
+        Route::prefix('{interestDeclaration}')->whereNumber('interestDeclaration')->group(function () {
+            Route::post('/end', 'end')->name('end');
+            Route::post('/review', 'review')->middleware('can:interests.manage')->name('review');
         });
     });
 

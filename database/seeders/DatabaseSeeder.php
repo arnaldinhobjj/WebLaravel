@@ -61,6 +61,8 @@ use App\Models\Incident;
 use App\Models\Inspection;
 use App\Models\InspectionTemplate;
 use App\Models\InsurancePolicy;
+use App\Models\InterestConfirmation;
+use App\Models\InterestDeclaration;
 use App\Models\Invoice;
 use App\Models\KbArticle;
 use App\Models\Ladder;
@@ -346,11 +348,12 @@ class DatabaseSeeder extends Seeder
         $this->seedSubscriptions($people);
         $this->seedInsurance($people);
         $this->seedGifts($people);
+        $this->seedInterests($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
 
-        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view']]);
+        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
 
         $parser = app(WorkflowParser::class);
@@ -3403,6 +3406,35 @@ class DatabaseSeeder extends Seeder
                 'decided_by_id' => $decidedDaysAgo === null ? null : $decider, 'decided_at' => $decidedDaysAgo === null ? null : today()->subDays($decidedDaysAgo)->setTime(11, 0), 'decision_note' => $note,
                 'created_at' => today()->subDays($daysAgo)->setTime(16, 0),
             ]);
+        }
+    }
+
+    /**
+     * Declarations of interest: Sam's brother-in-law at a supplier (reviewed),
+     * Priya's trusteeship waiting for review, and Tom's shares, sold since.
+     * Sam and Tom confirmed this year; Priya's confirmation is over a year old.
+     */
+    private function seedInterests($people): void
+    {
+        $reviewer = $people['Derek Lamar']->id;
+        // [person, kind, party, supplier, details, started days ago, ended days ago, reviewed days ago, review note, declared days ago]
+        $declarations = [
+            ['Sam Okafor', 'family', 'Nordic Fixings', 'Nordic Fixings', 'My brother-in-law runs their trade counter in Hull.', 1100, null, 60, 'Sam doesn’t approve or book in Nordic Fixings orders; Priya does.', 62],
+            ['Priya Natarajan', 'director', 'Riverside Food Bank', null, 'Unpaid trustee. We sometimes give them surplus stock.', 200, null, null, null, 3],
+            ['Tom Achebe', 'financial', 'Brightline IT', 'Brightline IT', 'Small shareholding through a stocks and shares ISA.', 900, 100, 300, 'Below the threshold that matters; noted.', 320],
+        ];
+
+        foreach ($declarations as [$person, $kind, $party, $supplier, $details, $startedDaysAgo, $endedDaysAgo, $reviewedDaysAgo, $note, $declaredDaysAgo]) {
+            InterestDeclaration::forceCreate([
+                'user_id' => $people[$person]->id, 'kind' => $kind, 'party' => $party, 'supplier_id' => $supplier === null ? null : Supplier::where('name', $supplier)->value('id'),
+                'details' => $details, 'started_on' => today()->subDays($startedDaysAgo), 'ended_on' => $endedDaysAgo === null ? null : today()->subDays($endedDaysAgo),
+                'reviewed_by_id' => $reviewedDaysAgo === null ? null : $reviewer, 'reviewed_at' => $reviewedDaysAgo === null ? null : today()->subDays($reviewedDaysAgo)->setTime(10, 30), 'review_note' => $note,
+                'created_at' => today()->subDays($declaredDaysAgo)->setTime(9, 0), 'updated_at' => today()->subDays($declaredDaysAgo)->setTime(9, 0),
+            ]);
+        }
+
+        foreach ([['Sam Okafor', 30, false], ['Tom Achebe', 10, true], ['Priya Natarajan', 400, false]] as [$person, $daysAgo, $nothing]) {
+            InterestConfirmation::create(['user_id' => $people[$person]->id, 'confirmed_on' => today()->subDays($daysAgo), 'nothing_to_declare' => $nothing]);
         }
     }
 }

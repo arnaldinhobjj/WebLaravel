@@ -47,6 +47,10 @@
         <p class="notice">You asked for this order, so someone else has to approve it.</p>
     @endif
 
+    @if ($interest !== null)
+        <p class="notice notice-warning">You’ve declared an interest in {{ $order->supplier?->name }} ({{ mb_strtolower($interest->kindLabel()) }}). Think about asking someone else to deal with this order.</p>
+    @endif
+
     @if ($budgetCheck !== null)
         <p @class(['notice', 'notice-warning' => $budgetCheck['left_after'] < 0])>
             {{ $budgetCheck['department'] }} budget {{ $budgetCheck['year'] }}: {{ \App\Models\PurchaseOrder::money($budgetCheck['used']) }} of {{ \App\Models\PurchaseOrder::money($budgetCheck['budget']) }} used.

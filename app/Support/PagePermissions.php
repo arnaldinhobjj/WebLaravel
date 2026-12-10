@@ -67,6 +67,7 @@ class PagePermissions
         'subscriptions' => ['label' => 'Software subscriptions', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'insurance' => ['label' => 'Insurance', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'gifts' => ['label' => 'Gifts and hospitality', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'See everyone’s declarations and approve or decline them']],
+        'interests' => ['label' => 'Declarations of interest', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'See everyone’s declarations, review them and see who hasn’t confirmed']],
         'docks' => ['label' => 'Loading docks', 'abilities' => ['view', 'create', 'edit']],
         'supplies' => ['label' => 'Supplies', 'abilities' => ['view', 'create', 'edit']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],
