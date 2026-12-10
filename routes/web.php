@@ -88,6 +88,7 @@ use App\Http\Controllers\PettyCashController;
 use App\Http\Controllers\PolicyController;
 use App\Http\Controllers\PoolVehicleController;
 use App\Http\Controllers\PpeController;
+use App\Http\Controllers\ProbationController;
 use App\Http\Controllers\PulseController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\RackingController;
@@ -1089,6 +1090,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{person}', 'show')->whereNumber('person')->name('show');
         Route::post('/{person}', 'store')->whereNumber('person')->middleware('can:driving_licences.edit')->name('store');
+    });
+
+    // Probation: HR start one per new starter; their manager holds the reviews.
+    Route::prefix('probation')->name('probation.')->middleware('can:probation.view')->controller(ProbationController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:probation.edit')->name('store');
+        Route::get('/{probation}', 'show')->whereNumber('probation')->name('show');
+        Route::post('/{probation}/reviews', 'storeReview')->whereNumber('probation')->middleware('can:probation.edit')->name('reviews.store');
     });
 
     // Right to work: checks on file and follow-ups for time-limited permission. HR only.

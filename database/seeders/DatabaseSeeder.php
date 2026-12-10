@@ -78,6 +78,7 @@ use App\Models\PestVisit;
 use App\Models\PettyCashTin;
 use App\Models\PolicyDocument;
 use App\Models\PpeIssue;
+use App\Models\Probation;
 use App\Models\PulseAnswer;
 use App\Models\PulseSubmission;
 use App\Models\PurchaseOrder;
@@ -284,6 +285,7 @@ class DatabaseSeeder extends Seeder
         $this->seedStartDatesAndManagers($people);
         $this->seedRightToWork($people);
         $this->seedDrivingLicences($people);
+        $this->seedProbations($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2811,5 +2813,30 @@ class DatabaseSeeder extends Seeder
                 'points' => $points, 'licence_expires_on' => today()->addDays($expiresIn), 'notes' => $notes, 'checked_by_id' => $people['Alex Morgan']->id,
             ]);
         }
+    }
+
+    private function seedProbations($people): void
+    {
+        // Sam is part way through a four-month probation with the midpoint review due; Tom passed his.
+        $sam = $people['Sam Okafor'];
+        Probation::create([
+            'user_id' => $sam->id, 'starts_on' => $sam->started_on, 'midpoint_on' => $sam->started_on->copy()->addMonthsNoOverflow(2),
+            'ends_on' => $sam->started_on->copy()->addMonthsNoOverflow(4), 'created_by_id' => $people['Alex Morgan']->id,
+        ]);
+
+        $tom = $people['Tom Achebe'];
+        $probation = Probation::create([
+            'user_id' => $tom->id, 'starts_on' => $tom->started_on, 'midpoint_on' => $tom->started_on->copy()->addMonthsNoOverflow(3),
+            'ends_on' => $tom->started_on->copy()->addMonthsNoOverflow(6), 'outcome' => 'passed', 'closed_on' => $tom->started_on->copy()->addMonthsNoOverflow(6),
+            'created_by_id' => $people['Alex Morgan']->id,
+        ]);
+        $probation->reviews()->create([
+            'stage' => 'midpoint', 'held_on' => $probation->midpoint_on, 'outcome' => 'on_track', 'reviewer_id' => $people['Derek Lamar']->id,
+            'notes' => "Settled in well on the warehouse floor.\nForklift refresher booked for next month.",
+        ]);
+        $probation->reviews()->create([
+            'stage' => 'final', 'held_on' => $probation->closed_on, 'outcome' => 'passed', 'reviewer_id' => $people['Derek Lamar']->id,
+            'notes' => 'Reliable, picks up new routes quickly. Confirmed in post.',
+        ]);
     }
 }

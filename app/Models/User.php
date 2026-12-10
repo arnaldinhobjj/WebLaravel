@@ -144,6 +144,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Their probation, once HR have started one.
+     *
+     * @return HasOne<Probation, $this>
+     */
+    public function probation(): HasOne
+    {
+        return $this->hasOne(Probation::class);
+    }
+
+    /**
      * Their most recent right-to-work check.
      *
      * @return HasOne<RightToWorkCheck, $this>
