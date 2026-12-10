@@ -60,11 +60,10 @@
                 <thead><tr><th>Runs out</th><th>What</th><th>Register</th><th>Detail</th></tr></thead>
                 <tbody>
                     @foreach ($items as $item)
-                        @php($daysLeft = (int) today()->diffInDays($item['date'], false))
                         <tr>
                             <td class="nowrap">
                                 {{ $item['date']->format('j M Y') }}<br>
-                                <span class="due-badge {{ $daysLeft < 0 ? 'is-overdue' : ($daysLeft <= 7 ? 'is-due-today' : '') }}">{{ match (true) { $daysLeft < -1 => 'Ran out '.abs($daysLeft).' days ago', $daysLeft === -1 => 'Ran out yesterday', $daysLeft === 0 => 'Today', $daysLeft === 1 => 'Tomorrow', default => 'In '.$daysLeft.' days' } }}</span>
+                                @include('reports._expiry-badge', ['date' => $item['date']])
                             </td>
                             <td><a href="{{ $item['url'] }}">{{ $item['name'] }}</a></td>
                             <td>{{ \App\Services\ExpiringSoon::SOURCES[$item['source']]['label'] }}</td>

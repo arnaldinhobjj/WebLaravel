@@ -96,6 +96,15 @@ class DashboardWidgets
             return $this->viewer->can('directory.view') ? ['people' => $this->anniversaries()] : ['denied' => 'You don’t have access to the people directory.'];
         }
 
+        if ($widget->type === DashboardWidgetType::ExpiringSoon) {
+            if (! $this->viewer->can('expiring-soon')) {
+                return ['denied' => 'You don’t have access to any of the registers with end dates.'];
+            }
+            $items = (new ExpiringSoon($this->viewer))->items(DashboardWidgetType::EXPIRING_DAYS);
+
+            return ['items' => $items->take(DashboardWidgetType::EXPIRING_ROWS)->all(), 'total' => $items->count()];
+        }
+
         if ($widget->type === DashboardWidgetType::ChecksDue) {
             $rows = $this->checksDue();
 
@@ -114,7 +123,7 @@ class DashboardWidgets
             DashboardWidgetType::TicketsByCategory => $this->byCategory($widget->scope),
             DashboardWidgetType::ResolvedTrend => $this->resolvedTrend($widget->scope),
             DashboardWidgetType::RecentActivity => $this->recentActivity($widget->scope),
-            DashboardWidgetType::Table, DashboardWidgetType::MyDay, DashboardWidgetType::WhosIn, DashboardWidgetType::ChecksDue, DashboardWidgetType::Anniversaries => [],
+            DashboardWidgetType::Table, DashboardWidgetType::MyDay, DashboardWidgetType::WhosIn, DashboardWidgetType::ChecksDue, DashboardWidgetType::Anniversaries, DashboardWidgetType::ExpiringSoon => [],
         };
     }
 

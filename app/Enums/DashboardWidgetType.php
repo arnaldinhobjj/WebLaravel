@@ -16,9 +16,16 @@ enum DashboardWidgetType: string
     case WhosIn = 'whos_in';
     case ChecksDue = 'checks_due';
     case Anniversaries = 'anniversaries';
+    case ExpiringSoon = 'expiring_soon';
 
     /** How far ahead the Work anniversaries widget looks, in days. */
     public const ANNIVERSARY_DAYS = 30;
+
+    /** How far ahead the Expiring soon widget looks, in days. */
+    public const EXPIRING_DAYS = 30;
+
+    /** How many items the Expiring soon widget lists before linking to the report. */
+    public const EXPIRING_ROWS = 8;
 
     /** Any one of these lets someone add the Checks due widget. */
     public const CHECKS_DUE_PERMISSIONS = ['pat.view', 'fire_safety.view', 'asbestos.view', 'lifting.view', 'fridges.view', 'ladders.view', 'defibrillators.view', 'safety_stations.view', 'building_certificates.view', 'racking.view', 'forklifts.view', 'lev.view', 'peeps.view_all', 'safety_roles.view', 'pressure.view', 'fgas.view', 'backups.view', 'access_reviews.view', 'continuity.view', 'legal.view', 'retention.view', 'stock.view'];
@@ -38,6 +45,7 @@ enum DashboardWidgetType: string
             self::WhosIn => 'Who’s in',
             self::ChecksDue => 'Checks due',
             self::Anniversaries => 'Work anniversaries',
+            self::ExpiringSoon => 'Expiring soon',
         };
     }
 
@@ -56,6 +64,7 @@ enum DashboardWidgetType: string
             self::WhosIn => 'Today’s in/out board: how many people are in the office, on site, at home or away, and who is in.',
             self::ChecksDue => 'Safety checks overdue or due soon: PAT retests, extinguisher services, emergency lighting tests, fire door inspections, asbestos re-inspections, lifting equipment examinations, ladders, defibrillators, eyewash stations and spill kits, fire risk assessments, building certificates, racking, forklifts, extraction (LEV), evacuation plans, safety role cover, fridges not read today, pressure systems, F-gas, backups, access reviews, continuity tests, the legal register, records retention and stock nearing its expiry date.',
             self::Anniversaries => 'Who reaches a work anniversary in the next '.self::ANNIVERSARY_DAYS.' days, and how many years.',
+            self::ExpiringSoon => 'Certificates, contracts, insurance, licences, training and permits that run out in the next '.self::EXPIRING_DAYS.' days, or already have, from the registers each viewer can see.',
         };
     }
 
@@ -68,6 +77,6 @@ enum DashboardWidgetType: string
     /** Whether the widget shows tickets, and so needs the tickets.view permission and has a scope. */
     public function isAboutTickets(): bool
     {
-        return ! in_array($this, [self::Table, self::MyDay, self::WhosIn, self::ChecksDue, self::Anniversaries], true);
+        return ! in_array($this, [self::Table, self::MyDay, self::WhosIn, self::ChecksDue, self::Anniversaries, self::ExpiringSoon], true);
     }
 }

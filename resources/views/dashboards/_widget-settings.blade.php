@@ -66,6 +66,8 @@
                 <p class="muted">Shows everyone who can see the directory the work anniversaries coming up.</p>
             @elseif ($widget->type === \App\Enums\DashboardWidgetType::ChecksDue)
                 <p class="muted">Each viewer sees the registers they have access to.</p>
+            @elseif ($widget->type === \App\Enums\DashboardWidgetType::ExpiringSoon)
+                <p class="muted">Each viewer sees what runs out in the registers they have access to.</p>
             @elseif ($tables === [])
                 <p class="notice">You don’t have access to any tables, so you can only change the title and width.</p>
             @else

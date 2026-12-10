@@ -53,6 +53,10 @@ class StoreDashboardWidgetRequest extends DashboardWidgetRequest
                     $validator->errors()->add('type', 'You don’t have access to any of the safety registers.');
                 }
 
+                if ($type === DashboardWidgetType::ExpiringSoon && ! $this->editor()->can('expiring-soon')) {
+                    $validator->errors()->add('type', 'You don’t have access to any of the registers with end dates.');
+                }
+
                 if ($type === DashboardWidgetType::Table) {
                     $available = $this->tables()->availableTo($this->editor());
                     if ($available === []) {
