@@ -107,6 +107,7 @@ use App\Http\Controllers\SharedActionController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\ShiftSwapController;
 use App\Http\Controllers\ShipmentController;
+use App\Http\Controllers\SicknessController;
 use App\Http\Controllers\SiteKeyController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StocktakeController;
@@ -1253,6 +1254,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/{claim}', 'show')->whereNumber('claim')->name('show');
         Route::post('/{claim}/cancel', 'cancel')->whereNumber('claim')->name('cancel');
         Route::post('/{claim}/decide', 'decide')->whereNumber('claim')->middleware('can:expenses.approve')->name('decide');
+    });
+
+    // Sickness absence: the last year of sick leave and Bradford scores.
+    Route::prefix('sickness')->name('sickness.')->middleware('can:sickness.view')->controller(SicknessController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{person}', 'show')->whereNumber('person')->name('show');
     });
 
     // Timesheets: hours for each week, sent to the manager to approve.

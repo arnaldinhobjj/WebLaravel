@@ -298,6 +298,7 @@ class DatabaseSeeder extends Seeder
         $this->seedExitInterviews($people);
         $this->seedTimesheets($people);
         $this->seedShiftSwaps($people);
+        $this->seedSicknessHistory($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2948,6 +2949,22 @@ class DatabaseSeeder extends Seeder
         $priyas = Shift::where('user_id', $people['Priya Natarajan']->id)->where('starts_at', '>', now()->addDays(2))->orderBy('starts_at')->first();
         if ($priyas) {
             ShiftSwap::create(['shift_id' => $priyas->id, 'from_user_id' => $priyas->user_id, 'offered_to_id' => $people['Sam Okafor']->id, 'taken_by_id' => $people['Sam Okafor']->id, 'reason' => 'Childcare', 'status' => 'taken']);
+        }
+    }
+
+    private function seedSicknessHistory($people): void
+    {
+        // Tom has had several short absences this year (a Bradford score worth an informal chat).
+        foreach ([[200, 199], [150, 150], [95, 94], [60, 60]] as [$fromDaysAgo, $toDaysAgo]) {
+            $from = today()->subDays($fromDaysAgo);
+            $to = today()->subDays($toDaysAgo);
+            if ($from->isWeekend()) {
+                continue;
+            }
+            LeaveRequest::create([
+                'user_id' => $people['Tom Achebe']->id, 'type' => 'sick', 'starts_on' => $from, 'ends_on' => $to, 'days' => LeaveRequest::workingDays($from, $to),
+                'status' => 'approved', 'decided_by_id' => $people['Derek Lamar']->id, 'decided_at' => $from,
+            ]);
         }
     }
 }
