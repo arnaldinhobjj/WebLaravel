@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\EvCharger;
 use App\Models\EvChargerBooking;
+use App\Models\User;
 use App\Support\CurrentUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -38,8 +39,10 @@ class EvChargingController extends Controller
     }
 
     /**
-     * Books a slot. The charger row is locked while checking for a clash,
-     * so two people can't book the same charger for the same time.
+     * Books a slot. The person booking is locked while their slots that day
+     * are counted, so two bookings sent at once can't both be their one a
+     * day; the charger is locked while checking for a clash, so two people
+     * can't book the same charger for the same time.
      */
     public function store(Request $request): RedirectResponse
     {
@@ -64,6 +67,7 @@ class EvChargingController extends Controller
         $me = CurrentUser::get();
 
         $booking = DB::connection((new EvCharger)->getConnectionName())->transaction(function () use ($data, $startsAt, $endsAt, $me): EvChargerBooking {
+            User::whereKey($me->id)->lockForUpdate()->first();
             $charger = EvCharger::whereKey($data['ev_charger_id'])->lockForUpdate()->firstOrFail();
             if ($charger->out_of_use) {
                 throw ValidationException::withMessages(['ev_charger_id' => "{$charger->name} is out of use."]);

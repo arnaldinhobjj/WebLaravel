@@ -537,7 +537,7 @@ class DashboardWidgets
         }
 
         if ($this->viewer->can('backups.view')) {
-            $jobs = BackupJob::with(['latestCheck', 'latestBackupCheck', 'latestRestoreTest'])->where('status', 'active')->get();
+            $jobs = BackupJob::with(['latestBackupCheck', 'latestRestoreTest'])->where('status', 'active')->get();
             $rows[] = ['label' => 'Backups', 'url' => route('backups.index'), 'late' => $jobs->filter(fn (BackupJob $job): bool => $job->isFailing() || $job->isCheckDue())->count(), 'lateLabel' => 'failing or check due', 'soon' => $jobs->filter(fn (BackupJob $job): bool => $job->isRestoreTestDue())->count(), 'soonLabel' => 'restore test due'];
         }
 

@@ -56,14 +56,6 @@ class BackupJob extends Model
     /**
      * @return HasOne<BackupCheck, $this>
      */
-    public function latestCheck(): HasOne
-    {
-        return $this->hasOne(BackupCheck::class)->ofMany(['checked_on' => 'max', 'id' => 'max']);
-    }
-
-    /**
-     * @return HasOne<BackupCheck, $this>
-     */
     public function latestBackupCheck(): HasOne
     {
         return $this->hasOne(BackupCheck::class)->ofMany(['checked_on' => 'max', 'id' => 'max'], fn ($query) => $query->where('kind', 'backup'));
@@ -88,11 +80,13 @@ class BackupJob extends Model
     }
 
     /**
-     * The last check of any kind failed and nothing has passed since.
+     * The last check that it ran failed, or the last test restore did. Each
+     * kind only clears when one of the same kind passes: a backup that ran
+     * doesn't show it can be restored.
      */
     public function isFailing(): bool
     {
-        return $this->latestCheck?->result === 'failed';
+        return $this->latestBackupCheck?->result === 'failed' || $this->latestRestoreTest?->result === 'failed';
     }
 
     /**

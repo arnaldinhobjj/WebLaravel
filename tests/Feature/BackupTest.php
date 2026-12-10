@@ -39,6 +39,10 @@ class BackupTest extends TestCase
         }
         $this->assertCount(0, $it->notifications);
         $this->get(route('backups.index'))->assertSeeInOrder(['Failing', '1', 'Checks due', '0', 'Test restores due', '0', 'WMS database', 'Failing']);
+        // A routine check that it ran doesn't clear the failed restore; only a restore that works does.
+        $this->post(route('backups.check', $job), ['checked_on' => '2026-12-10', 'kind' => 'backup', 'result' => 'ok']);
+        $this->get(route('backups.index'))->assertSeeInOrder(['Failing', '1', 'Checks due', '0', 'Test restores due', '0', 'WMS database', 'Failing']);
+        $this->get(route('backups.show', $job))->assertSeeInOrder(['WMS database', 'Failing', 'Daily to Cloud storage']);
 
         $this->travelTo('2026-12-11 10:00:00');
         $this->post(route('backups.check', $job), ['checked_on' => '2026-12-11', 'kind' => 'restore', 'result' => 'ok', 'restore_minutes' => 38])->assertSessionHas('status', 'Recorded. Next test restore due by 11 Mar 2027.');

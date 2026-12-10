@@ -6,7 +6,9 @@ use App\Models\EvCharger;
 use App\Models\EvChargerBooking;
 use App\Models\Tag;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class EvChargingTest extends TestCase
@@ -47,6 +49,26 @@ class EvChargingTest extends TestCase
         $this->delete(route('ev-charging.destroy', $priyas))->assertForbidden();
         $this->actingAs($priya)->delete(route('ev-charging.destroy', $priyas))->assertSessionHas('status', 'Cancelled Bay 1, Thu 10 Dec 09:00–12:00.');
         $this->assertSame(1, EvChargerBooking::count());
+    }
+
+    public function test_the_person_booking_is_locked_before_their_slots_that_day_are_counted(): void
+    {
+        $this->travelTo('2026-12-10 08:00:00');
+        $priya = User::factory()->create();
+        $bay = EvCharger::create(['name' => 'Bay 1']);
+        $queries = [];
+        $outside = DB::connection($bay->getConnectionName())->transactionLevel();
+        DB::connection($bay->getConnectionName())->listen(function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = [DB::connection($query->connectionName)->transactionLevel(), strtolower($query->sql), $query->bindings];
+        });
+
+        $this->actingAs($priya)->post(route('ev-charging.store'), ['ev_charger_id' => $bay->id, 'starts_at' => '2026-12-10T09:00', 'ends_at' => '2026-12-10T10:00'])->assertSessionHas('status');
+
+        // Two bookings sent at once for different chargers wait for each other here, so only one is her one a day.
+        $lock = collect($queries)->search(fn (array $q): bool => $q[0] > $outside && preg_match('/\bfrom\W+users\b/', $q[1]) === 1 && $q[2] === [$priya->id]);
+        $count = collect($queries)->search(fn (array $q): bool => str_contains($q[1], 'count(*)') && str_contains($q[1], 'ev_charger_bookings'));
+        $this->assertIsInt($lock);
+        $this->assertLessThan($count, $lock);
     }
 
     public function test_only_managers_add_chargers(): void

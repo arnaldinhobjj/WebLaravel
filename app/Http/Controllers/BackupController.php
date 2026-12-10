@@ -23,7 +23,7 @@ class BackupController extends Controller
     public function index(Request $request): View
     {
         $tab = $request->query('tab') === 'retired' ? 'retired' : 'active';
-        $relations = ['owner', 'latestCheck', 'latestBackupCheck', 'latestRestoreTest'];
+        $relations = ['owner', 'latestBackupCheck', 'latestRestoreTest'];
         $active = BackupJob::with($relations)->where('status', 'active')->orderBy('name')->get();
 
         return view('backups.index', [
@@ -48,7 +48,7 @@ class BackupController extends Controller
     public function show(BackupJob $backupJob): View
     {
         return view('backups.show', [
-            'job' => $backupJob->load(['owner', 'latestCheck', 'latestBackupCheck', 'latestRestoreTest']),
+            'job' => $backupJob->load(['owner', 'latestBackupCheck', 'latestRestoreTest']),
             'history' => $backupJob->checks()->with('checkedBy')->orderByDesc('checked_on')->orderByDesc('id')->limit(100)->get(),
             'people' => User::orderBy('name')->get(['id', 'name']),
         ]);
