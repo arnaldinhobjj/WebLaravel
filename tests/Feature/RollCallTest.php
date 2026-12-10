@@ -10,7 +10,9 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Models\Visitor;
 use App\Models\Whereabouts;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class RollCallTest extends TestCase
@@ -72,5 +74,27 @@ class RollCallTest extends TestCase
         $this->post(route('roll-call.mark', [$rollCall, $entry]), ['status' => 'safe'])->assertForbidden();
         $this->actingAs(User::factory()->withPermissions('roll_call.view', 'roll_call.create')->create())
             ->post(route('roll-call.mark', [$other, $entry]), ['status' => 'safe'])->assertNotFound();
+    }
+
+    public function test_two_wardens_starting_at_once_share_one_roll_call(): void
+    {
+        $warden = User::factory()->withPermissions('roll_call.view', 'roll_call.create')->create();
+        $otherWarden = User::factory()->withPermissions('roll_call.view', 'roll_call.create')->create();
+        $theirs = null;
+        // The other warden's roll call starts just after this one checks for one running.
+        DB::connection((new RollCall)->getConnectionName())->listen(function (QueryExecuted $query) use (&$theirs, $otherWarden): void {
+            if ($theirs === null && str_starts_with(strtolower(ltrim($query->sql)), 'select') && str_contains($query->sql, 'roll_calls')) {
+                $theirs = false;
+                $theirs = RollCall::create(['kind' => 'real', 'started_by_id' => $otherWarden->id, 'started_at' => now()]);
+            }
+        });
+
+        $this->actingAs($warden)->post(route('roll-call.store'), ['kind' => 'real'])
+            ->assertRedirect(route('roll-call.show', $theirs))->assertSessionHas('status', 'A roll call is already running.');
+        $this->assertSame([$theirs->id], RollCall::whereNull('finished_at')->pluck('id')->all());
+
+        $this->post(route('roll-call.finish', $theirs));
+        $this->post(route('roll-call.store'), ['kind' => 'drill'])->assertRedirect();
+        $this->assertSame(2, RollCall::count());
     }
 }

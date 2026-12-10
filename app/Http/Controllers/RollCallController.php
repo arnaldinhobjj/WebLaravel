@@ -10,6 +10,7 @@ use App\Models\Visitor;
 use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -46,12 +47,17 @@ class RollCallController extends Controller
         }
 
         $me = CurrentUser::get();
-        $rollCall = DB::connection((new RollCall)->getConnectionName())->transaction(function () use ($data, $me): RollCall {
-            $rollCall = RollCall::create(['kind' => $data['kind'], 'started_by_id' => $me->id, 'started_at' => now()]);
-            $rollCall->entries()->createMany($this->whoMayBeOnSite());
+        try {
+            $rollCall = DB::connection((new RollCall)->getConnectionName())->transaction(function () use ($data, $me): RollCall {
+                $rollCall = RollCall::create(['kind' => $data['kind'], 'started_by_id' => $me->id, 'started_at' => now()]);
+                $rollCall->entries()->createMany($this->whoMayBeOnSite());
 
-            return $rollCall;
-        });
+                return $rollCall;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Another warden started one a moment ago: use theirs.
+            return redirect()->route('roll-call.show', RollCall::whereNull('finished_at')->firstOrFail())->with('status', 'A roll call is already running.');
+        }
 
         Notification::send(
             User::whoCan('roll_call.create')->reject(fn (User $user): bool => $user->id === $me->id),

@@ -25,7 +25,18 @@ class RollCall extends Model
      */
     protected function casts(): array
     {
-        return ['started_by_id' => 'integer', 'started_at' => 'datetime', 'finished_at' => 'datetime'];
+        return ['started_by_id' => 'integer', 'started_at' => 'datetime', 'finished_at' => 'datetime', 'is_running' => 'boolean'];
+    }
+
+    /**
+     * Keeps is_running in step with finished_at; its unique index allows
+     * only one roll call to run at a time.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $rollCall): void {
+            $rollCall->is_running = $rollCall->finished_at === null ? true : null;
+        });
     }
 
     /**
