@@ -40,6 +40,9 @@ class CustomerReturn extends Model
         'rejected' => 'Return refused',
     ];
 
+    /** Outcomes where the goods stay with us, so resaleable ones go back on the shelf. */
+    public const OUTCOMES_KEEPING_THE_GOODS = ['refund', 'replacement'];
+
     public const TABS = ['open' => 'Open', 'closed' => 'Closed', 'all' => 'All'];
 
     /** Days a return can be expected before it's chased. */

@@ -62,7 +62,7 @@
                         </fieldset>
                         @if ($return->stockItem)
                             <label class="field">
-                                <span>Back into stock at <small class="muted">(if it can be sold again)</small></span>
+                                <span>Back into stock at <small class="muted">(if it can be sold again and we keep it)</small></span>
                                 <select name="warehouse_id" @error('warehouse_id', 'settle') aria-invalid="true" @enderror>
                                     <option value="">—</option>
                                     @foreach ($warehouses as $warehouse)

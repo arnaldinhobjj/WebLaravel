@@ -94,12 +94,15 @@ class CustomerReturnController extends Controller
 
     /**
      * Records what it was like and how it was settled, putting resaleable
-     * stock back into a warehouse.
+     * stock that stays with us (refunded or replaced, not repaired and sent
+     * back or refused) back into a warehouse.
      */
     public function settle(Request $request, CustomerReturn $return): RedirectResponse
     {
         abort_unless($return->status === 'received', 409, 'This return has moved on; reload the page.');
-        $restocks = fn (Request $request): bool => $return->stock_item_id !== null && $request->input('condition') === 'resaleable';
+        $restocks = fn (Request $request): bool => $return->stock_item_id !== null
+            && $request->input('condition') === 'resaleable'
+            && in_array($request->input('outcome'), CustomerReturn::OUTCOMES_KEEPING_THE_GOODS, true);
         $data = $request->validateWithBag('settle', [
             'condition' => ['required', Rule::in(array_keys(CustomerReturn::CONDITIONS))],
             'outcome' => ['required', Rule::in(array_keys(CustomerReturn::OUTCOMES))],

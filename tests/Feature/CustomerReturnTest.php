@@ -62,4 +62,21 @@ class CustomerReturnTest extends TestCase
             ->post(route('customer-returns.settle', $return), ['condition' => 'scrap', 'outcome' => 'replacement'])->assertSessionHas('status', 'Settled.');
         $this->assertSame([null, 0], [$return->refresh()->restocked_warehouse_id, $item->levels()->count()]);
     }
+
+    public function test_goods_repaired_and_sent_back_or_refused_do_not_go_into_stock(): void
+    {
+        $item = StockItem::factory()->create();
+        $main = Warehouse::factory()->create();
+        $repaired = CustomerReturn::create(['customer' => 'Hillside Clinic', 'reason' => 'faulty', 'item' => 'Pump', 'stock_item_id' => $item->id, 'quantity' => 3, 'status' => 'received', 'received_on' => today()]);
+        $refused = CustomerReturn::create(['customer' => 'Riverside Café', 'reason' => 'unwanted', 'item' => 'Pump', 'stock_item_id' => $item->id, 'quantity' => 2, 'status' => 'received', 'received_on' => today()]);
+        $this->actingAs(User::factory()->withPermissions('customer_returns.view', 'customer_returns.edit')->create());
+
+        $this->post(route('customer-returns.settle', $repaired), ['condition' => 'resaleable', 'outcome' => 'repair'])->assertSessionHasNoErrors()->assertSessionHas('status', 'Settled.');
+        $this->post(route('customer-returns.settle', $refused), ['condition' => 'resaleable', 'outcome' => 'rejected', 'closing_note' => 'Opened and used.', 'warehouse_id' => $main->id])
+            ->assertSessionHas('status', 'Settled.');
+
+        $this->assertSame([null, null], [$repaired->refresh()->restocked_warehouse_id, $refused->refresh()->restocked_warehouse_id]);
+        $this->assertSame(0, $item->levels()->count());
+        $this->assertSame(0, $item->movements()->count());
+    }
 }
