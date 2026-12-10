@@ -1,0 +1,73 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ExpenseClaim;
+use App\Models\FgasUnit;
+use App\Models\FuelFillUp;
+use App\Models\Meter;
+use App\Models\MileageJourney;
+use App\Models\Tag;
+use App\Models\User;
+use App\Models\Vehicle;
+use App\Models\WasteCollection;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class CarbonReportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_the_carbon_report_adds_up_emissions_by_scope_from_the_registers(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $reader = User::factory()->withPermissions('reports.carbon')->create();
+
+        $meter = fn (string $utility, string $unit, array $readings) => tap(Meter::create(['name' => ucfirst($utility).' main', 'utility' => $utility, 'unit' => $unit, 'read_every_days' => 30]),
+            fn (Meter $meter) => collect($readings)->each(fn (float $value, string $on) => $meter->readings()->create(['read_on' => $on, 'value' => $value])));
+        // 3,000 kWh in November; 310 m³ of gas over December 2025, 21 days of it inside the last 12 months.
+        $meter('electricity', 'kWh', ['2026-11-01' => 1000, '2026-12-01' => 4000]);
+        $meter('gas', 'm³', ['2025-12-01' => 0, '2026-01-01' => 310]);
+        $meter('water', 'gallons', ['2026-01-01' => 0, '2026-02-01' => 500]);
+
+        $vehicle = fn (string $kind) => Vehicle::create(['registration' => strtoupper($kind).' 1', 'make_model' => 'Any', 'kind' => $kind, 'status' => 'active']);
+        $car = $vehicle('car');
+        $van = $vehicle('van');
+        FuelFillUp::create(['vehicle_id' => $car->id, 'filled_on' => '2026-06-01', 'litres' => 40, 'cost_cents' => 6000, 'full_tank' => true]);
+        FuelFillUp::create(['vehicle_id' => $van->id, 'filled_on' => '2026-06-02', 'litres' => 100, 'cost_cents' => 15000, 'full_tank' => true]);
+        FuelFillUp::create(['vehicle_id' => $van->id, 'filled_on' => '2025-12-01', 'litres' => 500, 'cost_cents' => 75000, 'full_tank' => true]);
+
+        $unit = FgasUnit::create(['reference' => 'AC 1', 'name' => 'Server room', 'refrigerant' => 'R410A', 'gwp' => 2088, 'charge_kg' => 4.2]);
+        $unit->checks()->create(['checked_on' => '2026-03-01', 'engineer' => 'CoolAir', 'leak_found' => true, 'repaired' => true, 'refilled_kg' => 1.5, 'notes' => 'Joint']);
+
+        WasteCollection::create(['collected_on' => '2026-04-01', 'stream' => 'general', 'weight_kg' => 2000, 'contractor' => 'Bins Ltd']);
+        WasteCollection::create(['collected_on' => '2026-04-01', 'stream' => 'cardboard', 'weight_kg' => 1000, 'contractor' => 'Bins Ltd']);
+
+        $journey = fn (string $vehicle, float $miles, string $status) => MileageJourney::create([
+            'user_id' => $reader->id, 'travelled_on' => '2026-05-01', 'from_place' => 'A', 'to_place' => 'B', 'purpose' => 'Visit', 'vehicle' => $vehicle, 'miles' => $miles,
+            'expense_claim_id' => ExpenseClaim::create(['user_id' => $reader->id, 'spent_on' => '2026-05-01', 'category' => 'mileage', 'amount_cents' => 1, 'description' => 'Visit', 'status' => $status])->id,
+        ]);
+        $journey('car', 100, 'pending');
+        $journey('motorcycle', 50, 'rejected');
+        $journey('bicycle', 20, 'approved');
+
+        // Scope 1: 429.54 gas + 83.38 petrol + 251.28 diesel + 3,132 refrigerant; scope 2: 621.15; scope 3: 934 + 21.3 + 27.11.
+        $this->actingAs($reader)->get(route('reports.carbon'))->assertOk()
+            ->assertSeeInOrder(['11 Dec 2025 to 10 Dec 2026', 'Total', '5.50 t', 'Scope 1: direct', '3.90 t', '71%', 'Scope 2: electricity', '0.62 t', '11%', 'Scope 3', '0.98 t', '18%'])
+            ->assertSeeInOrder(['By source', '1', 'Refrigerant topped up (R410A)', '1.5 kg', '2,088', '3.13', '1', 'Gas', '210 m³', '2.04542', '0.43', '1', 'Fleet diesel', '100 litres', '2.51279', '0.25', '1', 'Fleet petrol', '40 litres', '0.08',
+                '2', 'Electricity', '3,000 kWh', '0.20705', '0.62', '3', 'Waste not recycled', '2 tonnes', '467', '0.93', '3', 'Business mileage by car', '100 miles', '0.03', '3', 'Waste recycled', '1 tonnes', '0.02'])
+            ->assertSeeInOrder(['Not counted:', 'Water main: readings in “gallons” can’t be converted.'])
+            ->assertSeeInOrder(['By month', 'Dec 2025', '0.43', '0.00', '0.00', '0.43', 'Jan 2026', 'Mar 2026', '3.13', 'Nov 2026', '0.00', '0.62', '0.00', '0.62', 'Dec 2026'])
+            ->assertDontSee('motorcycle');
+
+        // December 2025 counts all of that month's gas and the big fill-up.
+        $this->get(route('reports.carbon', ['period' => '2025']))->assertSeeInOrder(['1 Jan 2025 to 31 Dec 2025', 'Total', '1.89 t', 'Scope 1: direct', '1.89 t']);
+
+        $csv = $this->get(route('reports.carbon.export'))->assertOk()->streamedContent();
+        $this->assertStringContainsString("1,\"Refrigerant topped up (R410A)\",1.5,kg,2088,3.132\n", $csv);
+        $this->assertStringContainsString("2,Electricity,3000,kWh,0.20705,0.621\n", $csv);
+
+        $this->actingAs(User::factory()->create())->get(route('reports.carbon'))->assertForbidden();
+    }
+}

@@ -24,6 +24,7 @@ use App\Http\Controllers\BuildingCertificateController;
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CalendarFeedController;
+use App\Http\Controllers\CarbonReportController;
 use App\Http\Controllers\CctvController;
 use App\Http\Controllers\ChangeRequestController;
 use App\Http\Controllers\CleaningController;
@@ -1279,6 +1280,12 @@ Route::middleware('auth')->group(function () {
     Route::prefix('reports')->name('reports.')->middleware('can:budgets.view')->controller(BudgetReportController::class)->group(function () {
         Route::get('/budget', 'index')->name('budget');
         Route::get('/budget/export', 'export')->name('budget.export');
+    });
+
+    // Reports: carbon emissions by scope from what the registers record.
+    Route::prefix('reports')->name('reports.')->middleware('can:reports.carbon')->controller(CarbonReportController::class)->group(function () {
+        Route::get('/carbon', 'index')->name('carbon');
+        Route::get('/carbon/export', 'export')->name('carbon.export');
     });
 
     // Reports: how much of the office is used, desks, rooms and days in.

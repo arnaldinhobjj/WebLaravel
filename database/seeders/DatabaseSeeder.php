@@ -390,7 +390,7 @@ class DatabaseSeeder extends Seeder
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
 
-        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit', 'whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage', 'complaints.view', 'complaints.create', 'complaints.edit', 'audits.view', 'audits.create', 'audits.edit', 'legal.view', 'legal.create', 'legal.edit', 'continuity.view', 'continuity.create', 'continuity.edit', 'fgas.view']]);
+        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit', 'whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage', 'complaints.view', 'complaints.create', 'complaints.edit', 'audits.view', 'audits.create', 'audits.edit', 'legal.view', 'legal.create', 'legal.edit', 'continuity.view', 'continuity.create', 'continuity.edit', 'fgas.view', 'reports.carbon']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
 
         $parser = app(WorkflowParser::class);

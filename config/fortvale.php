@@ -77,6 +77,33 @@ return [
         ))))),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Carbon conversion factors
+    |--------------------------------------------------------------------------
+    |
+    | Kilograms of CO2 equivalent per unit, used by the carbon report. These
+    | follow the UK government's greenhouse gas conversion factors; update
+    | them each year when the new set is published.
+    |
+    */
+
+    'carbon' => [
+        'factors_year' => 2024,
+        'factors' => [
+            'electricity_kwh' => 0.20705,
+            'gas_kwh' => 0.18290,
+            'gas_m3' => 2.04542,
+            'diesel_litre' => 2.51279,
+            'petrol_litre' => 2.08440,
+            'water_m3' => 0.421,
+            'waste_landfill_tonne' => 467.0,
+            'waste_recycled_tonne' => 21.3,
+            'car_mile' => 0.27108,
+            'motorcycle_mile' => 0.18,
+        ],
+    ],
+
     // Web search for AI skills (web.search): duckduckgo (default, no key),
     // brave, tavily or searxng (your own instance).
     'web_search' => [
