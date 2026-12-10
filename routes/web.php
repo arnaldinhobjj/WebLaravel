@@ -22,6 +22,7 @@ use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CalendarFeedController;
 use App\Http\Controllers\CctvController;
 use App\Http\Controllers\CleaningController;
+use App\Http\Controllers\CompanyCardController;
 use App\Http\Controllers\ComplianceReportController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\ContractorVisitController;
@@ -900,6 +901,19 @@ Route::middleware('auth')->group(function () {
             Route::post('/order', 'order')->middleware('can:purchase_requests.manage')->name('order');
             Route::post('/decline', 'decline')->middleware('can:purchase_requests.manage')->name('decline');
             Route::post('/withdraw', 'withdraw')->name('withdraw');
+        });
+    });
+
+    // Company cards: statement lines explained by the holder, approved or queried by finance.
+    Route::prefix('company-cards')->name('company-cards.')->middleware('can:card_transactions.view')->controller(CompanyCardController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'storeCard')->middleware('can:card_transactions.manage')->name('store');
+        Route::post('/{card}/toggle', 'toggleCard')->whereNumber('card')->middleware('can:card_transactions.manage')->name('toggle');
+        Route::post('/lines', 'storeLines')->middleware('can:card_transactions.manage')->name('lines.store');
+        Route::prefix('lines/{transaction}')->whereNumber('transaction')->name('lines.')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/explain', 'explain')->name('explain');
+            Route::post('/decide', 'decide')->middleware('can:card_transactions.manage')->name('decide');
         });
     });
 

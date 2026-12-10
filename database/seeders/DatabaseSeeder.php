@@ -13,9 +13,11 @@ use App\Models\AsbestosItem;
 use App\Models\Budget;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
+use App\Models\CardTransaction;
 use App\Models\CctvRequest;
 use App\Models\CleaningArea;
 use App\Models\CleaningLog;
+use App\Models\CompanyCard;
 use App\Models\CompanyEvent;
 use App\Models\Contract;
 use App\Models\ContractorVisit;
@@ -337,6 +339,7 @@ class DatabaseSeeder extends Seeder
         $this->seedStockBatches($people);
         $this->seedCustomerReturns($people);
         $this->seedPurchaseRequests($people);
+        $this->seedCompanyCards($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -700,7 +703,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit', 'packaging.view', 'packaging.create', 'packaging.edit', 'customer_returns.view', 'customer_returns.create', 'customer_returns.edit', 'purchase_requests.manage']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit', 'packaging.view', 'packaging.create', 'packaging.edit', 'customer_returns.view', 'customer_returns.create', 'customer_returns.edit', 'purchase_requests.manage', 'card_transactions.manage']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -3307,5 +3310,30 @@ class DatabaseSeeder extends Seeder
         $order = PurchaseOrder::where('status', 'approved')->first();
         PurchaseRequest::create(['requested_by_id' => $people['Sam Okafor']->id, 'item' => 'Ergonomic office chair', 'quantity' => 2, 'estimate_cents' => 46000, 'reason' => 'Two chairs in accounts are broken.', 'supplier_id' => $nordic?->id, 'status' => 'ordered', 'decided_by_id' => $people['Priya Natarajan']->id, 'decided_at' => now()->subDays(6), 'purchase_order_id' => $order?->id]);
         PurchaseRequest::create(['requested_by_id' => $people['Tom Achebe']->id, 'item' => 'Bean-to-cup coffee machine', 'quantity' => 1, 'estimate_cents' => 120000, 'reason' => 'For the warehouse break room.', 'status' => 'declined', 'decided_by_id' => $people['Priya Natarajan']->id, 'decided_at' => now()->subDays(12), 'decision_note' => 'Not in this year’s budget; ask again in April.']);
+    }
+
+    private function seedCompanyCards($people): void
+    {
+        // Tom's card with a hotel to explain and lines already approved, and
+        // Derek's van card with fuel waiting for approval.
+        $toms = CompanyCard::create(['holder_id' => $people['Tom Achebe']->id, 'name' => 'Visa', 'last_four' => '4421', 'monthly_limit_cents' => 150000]);
+        $dereks = CompanyCard::create(['holder_id' => $people['Derek Lamar']->id, 'name' => 'Fuel card', 'last_four' => '7310', 'monthly_limit_cents' => 60000]);
+        $by = $people['Priya Natarajan']->id;
+        // [card, days ago, paid to, pence, for, kind, status]
+        $lines = [
+            [$toms, 20, 'Northern Rail', 4680, 'Return to the Leeds depot', 'travel', 'approved'],
+            [$toms, 9, 'Premier Inn Leeds', 8900, null, null, 'unexplained'],
+            [$toms, 6, 'Screwfix', 2399, null, null, 'unexplained'],
+            [$dereks, 4, 'Shell Bath Road', 7212, 'Diesel for VN21 KTE', 'travel', 'explained'],
+            [$dereks, 2, 'Shell Bath Road', -500, 'Refund for a car wash that was closed', 'other', 'explained'],
+        ];
+        foreach ($lines as [$card, $daysAgo, $merchant, $cents, $purpose, $category, $status]) {
+            CardTransaction::create([
+                'company_card_id' => $card->id, 'spent_on' => today()->subDays($daysAgo), 'merchant' => $merchant, 'amount_cents' => $cents,
+                'purpose' => $purpose, 'category' => $category, 'status' => $status, 'added_by_id' => $by,
+                'explained_at' => $purpose ? now()->subDays(max(0, $daysAgo - 1)) : null,
+                'decided_by_id' => $status === 'approved' ? $by : null, 'decided_at' => $status === 'approved' ? now()->subDays($daysAgo - 3) : null,
+            ])->forceFill(['created_at' => now()->subDays(max(0, $daysAgo - 2))])->save();
+        }
     }
 }

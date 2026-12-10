@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\CardTransaction;
 use App\Models\EmailTemplate;
 use App\Models\EquipmentCalibration;
 use App\Models\ExpenseClaim;
@@ -37,6 +38,7 @@ class Attachables
         'substance' => 'Hazardous substance',
         'petty_cash' => 'Petty cash receipt',
         'calibration' => 'Calibration certificate',
+        'card_transaction' => 'Card receipt',
     ];
 
     /**
@@ -54,6 +56,7 @@ class Attachables
             'substance' => ctype_digit($id) ? Substance::find((int) $id) : null,
             'petty_cash' => ctype_digit($id) ? PettyCashEntry::where('kind', 'spend')->find((int) $id) : null,
             'calibration' => ctype_digit($id) ? EquipmentCalibration::find((int) $id) : null,
+            'card_transaction' => ctype_digit($id) ? CardTransaction::with('card')->find((int) $id) : null,
             default => null,
         };
     }
@@ -67,6 +70,9 @@ class Attachables
     {
         if ($type === 'expense' && ctype_digit($id)) {
             ExpenseClaim::whereKey((int) $id)->lockForUpdate()->first();
+        }
+        if ($type === 'card_transaction' && ctype_digit($id)) {
+            CardTransaction::whereKey((int) $id)->lockForUpdate()->first();
         }
     }
 
@@ -84,6 +90,7 @@ class Attachables
             'substance' => $person->can('substances.view'),
             'petty_cash' => $person->can('petty_cash.view'),
             'calibration' => $person->can('equipment.view'),
+            'card_transaction' => $person->can('card_transactions.view') && $record->isVisibleTo($person),
         };
     }
 
@@ -102,6 +109,7 @@ class Attachables
             'substance' => $person->can('substances.edit'),
             'petty_cash' => $person->can('petty_cash.edit'),
             'calibration' => $person->can('equipment.edit'),
+            'card_transaction' => self::find($type, $id)->canBeExplainedBy($person),
             default => false,
         };
     }
@@ -118,9 +126,12 @@ class Attachables
             return false;
         }
 
-        // A decided expense keeps its receipts.
+        // A decided expense keeps its receipts, as does an approved card payment.
         if ($type === 'expense') {
             return self::find($type, $id)->canBeCancelledBy($person);
+        }
+        if ($type === 'card_transaction') {
+            return self::find($type, $id)->canBeExplainedBy($person);
         }
 
         return $file->created_by === $person->id || match ($type) {
@@ -147,6 +158,7 @@ class Attachables
             'shared_action' => route('actions.shared.show', $id),
             'material' => route('materials.show', (int) $id),
             'expense' => route('expenses.show', (int) $id),
+            'card_transaction' => route('company-cards.lines.show', (int) $id),
             'substance' => route('substances.show', (int) $id),
             'calibration' => ($calibration = self::find($type, $id)) ? route('equipment.show', $calibration->equipment_id).'#calibration' : route('equipment.index'),
             'petty_cash' => ($entry = self::find($type, $id)) ? route('petty-cash.show', $entry->petty_cash_tin_id).'#entry-'.$id : route('petty-cash.index'),

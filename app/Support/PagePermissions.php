@@ -138,6 +138,7 @@ class PagePermissions
         'safety_stations' => ['label' => 'Eyewash and spill kits', 'abilities' => ['view', 'edit'], 'extras' => ['check' => 'Record checks']],
         'mailroom' => ['label' => 'Mailroom', 'abilities' => ['view', 'create', 'edit']],
         'expenses' => ['label' => 'Expenses', 'abilities' => ['view', 'create'], 'extras' => ['approve' => 'Approve or reject other people’s expenses and see monthly totals']],
+        'card_transactions' => ['label' => 'Company cards', 'abilities' => ['view'], 'extras' => ['manage' => 'Add cards and statement lines, and approve or query anyone’s payments']],
         'timesheets' => ['label' => 'Timesheets', 'abilities' => ['view', 'create'], 'extras' => ['approve' => 'Approve or send back anyone’s timesheet']],
         'overtime' => ['label' => 'Overtime', 'abilities' => ['view', 'create'], 'extras' => ['approve' => 'Approve or reject other people’s overtime and see monthly totals']],
         'meetings' => ['label' => 'Meetings', 'abilities' => ['view', 'create', 'edit']],
