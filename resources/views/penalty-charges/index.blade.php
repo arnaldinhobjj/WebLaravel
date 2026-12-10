@@ -35,9 +35,12 @@
 
     <nav class="tabs" aria-label="Penalty charges">
         @foreach (\App\Models\PenaltyCharge::TABS as $key => $label)
-            <a href="{{ route('penalty-charges.index', ['tab' => $key]) }}" @class(['tab', 'is-active' => $tab === $key]) @if ($tab === $key) aria-current="page" @endif>{{ $label }}</a>
+            <a href="{{ route('penalty-charges.index', ['tab' => $key, 'vehicle' => $vehicle?->id]) }}" @class(['tab', 'is-active' => $tab === $key]) @if ($tab === $key) aria-current="page" @endif>{{ $label }}</a>
         @endforeach
     </nav>
+    @if ($vehicle)
+        <p class="muted">Charges for {{ $vehicle->registration }} only. <a href="{{ route('penalty-charges.index', ['tab' => $tab]) }}">Show all vehicles</a></p>
+    @endif
 
     @if ($charges->isEmpty())
         <div class="empty-state"><p><strong>{{ $tab === 'open' ? 'Nothing to pay.' : 'No penalty charges here.' }}</strong></p></div>
@@ -53,18 +56,7 @@
                             <td class="wide-cell">{{ $charge->offence }} <div class="muted small">{{ \App\Models\PenaltyCharge::KINDS[$charge->kind] }} · {{ $charge->issuer }}@if ($charge->location) · {{ $charge->location }}@endif</div></td>
                             <td>{{ $charge->driver?->name ?? '—' }} @if ($charge->recharged) <div class="muted small">Recharged to driver</div> @endif</td>
                             <td class="nowrap">
-                                @if ($charge->status === 'paid')
-                                    {{ \App\Models\PurchaseOrder::money((int) $charge->paid_cents) }} <div class="muted small">paid {{ $charge->paid_on?->format('j M') }}</div>
-                                @else
-                                    {{ \App\Models\PurchaseOrder::money($charge->amountDueCents()) }}
-                                    @if ($charge->hasDiscount() && $charge->isOpen())
-                                        <div @class(['small', 'due-badge is-overdue' => $charge->discountEndingSoon(), 'muted' => ! $charge->discountEndingSoon()])>discount until {{ $charge->discount_until->format('j M') }}</div>
-                                    @elseif ($charge->isOverdue())
-                                        <div class="due-badge is-overdue">due {{ $charge->due_on->format('j M') }}</div>
-                                    @elseif ($charge->due_on && $charge->isOpen())
-                                        <div class="muted small">due {{ $charge->due_on->format('j M') }}</div>
-                                    @endif
-                                @endif
+                                @include('penalty-charges._amount')
                             </td>
                             <td><span @class(['pill', 'pill-pass' => $charge->status === 'paid', 'status-closed' => $charge->status === 'cancelled'])>{{ \App\Models\PenaltyCharge::STATUSES[$charge->status] }}</span></td>
                             <td>

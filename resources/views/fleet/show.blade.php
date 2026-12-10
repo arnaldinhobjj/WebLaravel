@@ -115,6 +115,25 @@
                     </table>
                 </div>
             @endif
+            @if ($charges->isNotEmpty())
+                <h3 class="sub-title" id="penalty-charges">Penalty charges @if ($open = $charges->filter->isOpen()->count()) <span class="pill status-waiting">{{ $open }} open</span> @endif <a href="{{ route('penalty-charges.index', ['tab' => 'all', 'vehicle' => $vehicle->id]) }}" class="link-btn small">All</a></h3>
+                <div class="card table-scroll">
+                    <table class="access-table">
+                        <thead><tr><th>Issued</th><th>Offence</th><th>Driver</th><th>Amount</th><th>Status</th></tr></thead>
+                        <tbody>
+                            @foreach ($charges as $charge)
+                                <tr>
+                                    <td class="nowrap">{{ $charge->issued_on->format('j M Y') }} <div class="muted small">{{ $charge->reference }}</div></td>
+                                    <td>{{ $charge->offence }} <div class="muted small">{{ \App\Models\PenaltyCharge::KINDS[$charge->kind] }} · {{ $charge->issuer }}</div></td>
+                                    <td>{{ $charge->driver?->name ?? '—' }}</td>
+                                    <td class="nowrap">@include('penalty-charges._amount')</td>
+                                    <td><span @class(['pill', 'pill-pass' => $charge->status === 'paid', 'status-closed' => $charge->status === 'cancelled'])>{{ \App\Models\PenaltyCharge::STATUSES[$charge->status] }}</span></td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
             @if ($vehicle->notes)
                 <h3 class="sub-title">Notes</h3>
                 <div class="card prose">{!! nl2br(e($vehicle->notes)) !!}</div>

@@ -27,10 +27,14 @@ class PenaltyChargeController extends Controller
         $tab = (string) $request->query('tab');
         $tab = array_key_exists($tab, PenaltyCharge::TABS) ? $tab : 'open';
         $open = PenaltyCharge::visibleTo($me)->where('status', 'open')->get();
+        $vehicle = Vehicle::find($request->integer('vehicle') ?: null);
 
         return view('penalty-charges.index', [
-            'charges' => PenaltyCharge::with(['vehicle', 'driver'])->visibleTo($me)->inTab($tab)->orderByDesc('issued_on')->orderByDesc('id')->paginate(25)->withQueryString(),
+            'charges' => PenaltyCharge::with(['vehicle', 'driver'])->visibleTo($me)->inTab($tab)
+                ->when($vehicle, fn ($query) => $query->where('vehicle_id', $vehicle->id))
+                ->orderByDesc('issued_on')->orderByDesc('id')->paginate(25)->withQueryString(),
             'tab' => $tab,
+            'vehicle' => $vehicle,
             'toPayCents' => $open->sum(fn (PenaltyCharge $charge): int => $charge->amountDueCents()),
             'openCount' => $open->count(),
             'discountEnding' => $open->filter->discountEndingSoon()->count(),

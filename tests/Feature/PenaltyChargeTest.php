@@ -51,6 +51,32 @@ class PenaltyChargeTest extends TestCase
         $this->get(route('penalty-charges.index'))->assertSeeInOrder(['Paid this year', '£70.00']);
     }
 
+    public function test_the_vehicle_page_lists_its_charges_to_people_who_may_see_them(): void
+    {
+        $this->travelTo('2026-12-10 09:00:00');
+        Tag::everyone()->update(['permissions' => ['fleet.view', 'penalty_charges.view']]);
+        $van = Vehicle::factory()->create(['registration' => 'FV21ABC', 'make_model' => 'Ford Transit']);
+        $car = Vehicle::factory()->create(['registration' => 'FV70CAR', 'make_model' => 'Skoda Octavia']);
+        $sam = User::factory()->create(['name' => 'Sam Okafor']);
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        $charge = ['kind' => 'council', 'issuer' => 'Bath Council', 'amount_cents' => 7000, 'status' => 'open'];
+        PenaltyCharge::create([...$charge, 'vehicle_id' => $van->id, 'registration' => 'FV21ABC', 'reference' => 'BA1', 'issued_on' => '2026-12-01', 'offence' => 'Bus lane', 'driver_id' => $sam->id, 'discounted_cents' => 3500, 'discount_until' => '2026-12-12']);
+        PenaltyCharge::create([...$charge, 'vehicle_id' => $van->id, 'registration' => 'FV21ABC', 'reference' => 'BA2', 'issued_on' => '2026-11-01', 'offence' => 'Loading bay', 'driver_id' => $tom->id, 'status' => 'paid', 'paid_on' => '2026-11-10', 'paid_cents' => 7000]);
+        PenaltyCharge::create([...$charge, 'vehicle_id' => $car->id, 'registration' => 'FV70CAR', 'reference' => 'BA3', 'issued_on' => '2026-12-02', 'offence' => 'Yellow line', 'driver_id' => $sam->id]);
+
+        $fleet = User::factory()->withPermissions('penalty_charges.create')->create();
+        $this->actingAs($fleet)->get(route('fleet.show', $van))->assertOk()
+            ->assertSeeInOrder(['Penalty charges', '1 open', '1 Dec 2026', 'Bus lane', 'Sam Okafor', '£35.00', 'discount until 12 Dec', 'To pay', '1 Nov 2026', 'Loading bay', 'Tom Achebe', '£70.00', 'paid 10 Nov', 'Paid'])
+            ->assertDontSee('Yellow line');
+        $this->get(route('penalty-charges.index', ['tab' => 'all', 'vehicle' => $van->id]))->assertOk()
+            ->assertSee('Charges for FV21ABC only.')->assertSee('Bus lane')->assertSee('Loading bay')->assertDontSee('Yellow line');
+
+        // Drivers see only the charges from when they were driving.
+        $this->actingAs($sam)->get(route('fleet.show', $van))->assertOk()->assertSee('Bus lane')->assertDontSee('Loading bay');
+        Tag::everyone()->update(['permissions' => ['fleet.view']]);
+        $this->actingAs($tom)->get(route('fleet.show', $van))->assertOk()->assertDontSee('Penalty charges')->assertDontSee('Loading bay');
+    }
+
     public function test_only_fleet_records_and_edits_charges(): void
     {
         Tag::everyone()->update(['permissions' => ['penalty_charges.view']]);
