@@ -4,9 +4,12 @@ namespace App\Services;
 
 use App\Http\Controllers\RightToWorkController;
 use App\Models\AfterHoursRequest;
+use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
 use App\Models\BuildingCertificate;
+use App\Models\CctvRequest;
 use App\Models\CompanyEvent;
+use App\Models\ContractorVisit;
 use App\Models\Defibrillator;
 use App\Models\Desk;
 use App\Models\DockBooking;
@@ -26,9 +29,11 @@ use App\Models\Meeting;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
 use App\Models\PatAppliance;
+use App\Models\PenaltyCharge;
 use App\Models\PestSighting;
 use App\Models\PolicyDocument;
 use App\Models\Probation;
+use App\Models\PurchaseOrder;
 use App\Models\RackingRun;
 use App\Models\SafetyRoleHolder;
 use App\Models\SafetyStation;
@@ -552,6 +557,56 @@ class GlobalSearch
                         $request->starts_at->lt($tonightUntil) => 'tonight',
                         default => 'upcoming',
                     }]).'#request-'.$request->id,
+                ])];
+        }
+
+        if ($me->hasPermission('contractors.view')) {
+            // Contractor visits by company or contact, latest first.
+            $groups[] = ['Contractors', route('contractors.index', ['tab' => 'all']), ContractorVisit::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'company'), 'contact_name'))
+                ->orderByDesc('signed_in_at')->limit($perGroup)->get()
+                ->map(fn (ContractorVisit $visit): array => [
+                    'title' => $visit->company.($visit->contact_name ? " · {$visit->contact_name}" : ''),
+                    'detail' => 'In '.$visit->signed_in_at->format('j M Y, H:i').($visit->signed_out_at ? '' : ' · on site'),
+                    'url' => $me->hasPermission('contractors.edit') ? route('contractors.edit', $visit) : route('contractors.index', ['tab' => 'all']),
+                ])];
+        }
+
+        if ($me->hasPermission('penalty_charges.view')) {
+            // Penalty charges by reference, registration or street; drivers only find their own.
+            $groups[] = ['Penalty charges', route('penalty-charges.index', ['tab' => 'all']), PenaltyCharge::query()
+                ->visibleTo($me)
+                ->where(fn (Builder $query) => $lower($lower($lower($query, 'reference'), 'registration'), 'location'))
+                ->orderByDesc('issued_on')->limit($perGroup)->get()
+                ->map(fn (PenaltyCharge $charge): array => [
+                    'title' => "{$charge->reference} · {$charge->registration}",
+                    'detail' => $charge->issued_on->format('j M Y').' · '.PurchaseOrder::money($charge->amountDueCents()).' · '.(PenaltyCharge::STATUSES[$charge->status] ?? $charge->status),
+                    'url' => $me->hasPermission('penalty_charges.edit') ? route('penalty-charges.edit', $charge) : route('penalty-charges.index', ['tab' => 'all']),
+                ])];
+        }
+
+        if ($me->hasPermission('alarms.view')) {
+            // Alarm activations by zone or notes, latest first.
+            $groups[] = ['Alarm activations', route('alarms.index'), AlarmActivation::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'zone'), 'notes'))
+                ->with('building')->orderByDesc('activated_at')->limit($perGroup)->get()
+                ->map(fn (AlarmActivation $activation): array => [
+                    'title' => ($activation->building?->name ?? 'Unknown building').($activation->zone ? " · {$activation->zone}" : ''),
+                    'detail' => $activation->activated_at->format('D j M Y, H:i').' · '.$activation->causeLabel(),
+                    'url' => $me->hasPermission('alarms.edit') ? route('alarms.edit', $activation) : route('alarms.index'),
+                ])];
+        }
+
+        if ($me->hasPermission('cctv.view')) {
+            // CCTV requests by camera or details; only those the searcher may open.
+            $groups[] = ['CCTV requests', route('cctv.index', ['tab' => 'all']), CctvRequest::query()
+                ->visibleTo($me)
+                ->where(fn (Builder $query) => $lower($lower($query, 'cameras'), 'details'))
+                ->orderByDesc('created_at')->limit($perGroup)->get()
+                ->map(fn (CctvRequest $cctv): array => [
+                    'title' => "{$cctv->cameras} · {$cctv->reasonLabel()}",
+                    'detail' => $cctv->footage_from->format('j M Y, H:i').' · '.$cctv->statusLabel(),
+                    'url' => route('cctv.show', $cctv),
                 ])];
         }
 

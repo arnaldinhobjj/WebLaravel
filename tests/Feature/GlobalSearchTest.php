@@ -3,10 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\AfterHoursRequest;
+use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
+use App\Models\CctvRequest;
 use App\Models\CompanyEvent;
+use App\Models\ContractorVisit;
 use App\Models\Defibrillator;
 use App\Models\Desk;
 use App\Models\DockBooking;
@@ -29,6 +32,7 @@ use App\Models\Meeting;
 use App\Models\Parcel;
 use App\Models\ParkingPermit;
 use App\Models\PatAppliance;
+use App\Models\PenaltyCharge;
 use App\Models\PestSighting;
 use App\Models\PolicyDocument;
 use App\Models\Probation;
@@ -307,5 +311,29 @@ class GlobalSearchTest extends TestCase
         $this->assertSame(['Reset your password', 'IT'], [$groups[0]['items'][0]['title'], $groups[0]['items'][0]['detail']]);
         $this->assertCount(1, $groups[0]['items']);
         $this->assertSame(['Sun 20 Jun 2027, 16:00 · Yard by the password gate', route('events.show', $event)], [$groups[1]['items'][0]['detail'], $groups[1]['items'][0]['url']]);
+    }
+
+    public function test_search_finds_the_new_security_registers_only_where_the_searcher_may_look(): void
+    {
+        $guard = User::factory()->withPermissions('contractors.view', 'penalty_charges.view', 'alarms.view', 'cctv.view')->create();
+        $other = User::factory()->create();
+        $yard = Building::factory()->create(['name' => 'Yard']);
+        ContractorVisit::create(['company' => 'Kestrel Roofing', 'contact_name' => 'Jo Price', 'work' => 'Gutters', 'signed_in_at' => '2026-12-09 08:00', 'rams_checked' => true, 'inducted' => true]);
+        PenaltyCharge::create(['registration' => 'KE21STR', 'kind' => 'council', 'issuer' => 'Council', 'reference' => 'PCN1', 'issued_on' => '2026-12-01', 'offence' => 'Parking', 'location' => 'Kestrel Street', 'amount_cents' => 7000, 'status' => 'open', 'driver_id' => $guard->id]);
+        PenaltyCharge::create(['registration' => 'KE22STR', 'kind' => 'council', 'issuer' => 'Council', 'reference' => 'PCN2', 'issued_on' => '2026-12-02', 'offence' => 'Parking', 'location' => 'Kestrel Street', 'amount_cents' => 7000, 'status' => 'open', 'driver_id' => $other->id]);
+        AlarmActivation::create(['building_id' => $yard->id, 'activated_at' => '2026-12-08 02:10', 'zone' => 'Kestrel gate', 'cause' => 'false_alarm']);
+        $mine = CctvRequest::create(['requested_by_id' => $guard->id, 'reason' => 'incident', 'cameras' => 'Kestrel gate', 'footage_from' => '2026-12-08 02:00', 'footage_to' => '2026-12-08 03:00', 'status' => 'pending']);
+        CctvRequest::create(['requested_by_id' => $other->id, 'reason' => 'incident', 'cameras' => 'Kestrel yard', 'footage_from' => '2026-12-08 02:00', 'footage_to' => '2026-12-08 03:00', 'status' => 'pending']);
+
+        $groups = $this->actingAs($guard)->getJson(route('find', ['q' => 'kestrel']))->assertOk()->json('groups');
+        $this->assertSame(['Contractors', 'Penalty charges', 'Alarm activations', 'CCTV requests'], array_column($groups, 'label'));
+        $this->assertSame('Kestrel Roofing · Jo Price', $groups[0]['items'][0]['title']);
+        $this->assertSame(['KE21STR'], array_map(fn (array $item): string => explode(' · ', $item['title'])[1], $groups[1]['items']));
+        $this->assertSame(['Yard · Kestrel gate', 'Tue 8 Dec 2026, 02:10 · False alarm'], [$groups[2]['items'][0]['title'], $groups[2]['items'][0]['detail']]);
+        $this->assertSame([route('cctv.show', $mine)], array_column($groups[3]['items'], 'url'));
+
+        $groups = $this->actingAs($other)->getJson(route('find', ['q' => 'kestrel']))->json('groups');
+        $this->assertSame(['Penalty charges'], array_column($groups, 'label'));
+        $this->assertSame(['PCN2 · KE22STR'], array_column($groups[0]['items'], 'title'));
     }
 }
