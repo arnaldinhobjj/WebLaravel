@@ -6,6 +6,7 @@ use App\Models\AfterHoursRequest;
 use App\Models\AsbestosItem;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
+use App\Models\CompanyEvent;
 use App\Models\Defibrillator;
 use App\Models\Desk;
 use App\Models\DockBooking;
@@ -17,6 +18,7 @@ use App\Models\FireRiskAssessment;
 use App\Models\Forklift;
 use App\Models\Fridge;
 use App\Models\HealthSurveillanceEnrolment;
+use App\Models\KbArticle;
 use App\Models\Ladder;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
@@ -291,5 +293,19 @@ class GlobalSearchTest extends TestCase
 
         $manager = User::factory()->withPermissions('probation.view', 'training_requests.view')->create();
         $this->assertSame([], $this->actingAs($manager)->getJson(route('find', ['q' => 'kiln']))->json('groups'));
+    }
+
+    public function test_search_finds_published_articles_and_events(): void
+    {
+        KbArticle::create(['title' => 'Reset your password', 'category' => 'IT', 'body' => 'Use the sign-in page.', 'is_published' => true]);
+        KbArticle::create(['title' => 'Password manager rollout', 'category' => 'IT', 'body' => 'Draft.', 'is_published' => false]);
+        $event = CompanyEvent::create(['title' => 'Summer barbecue', 'location' => 'Yard by the password gate', 'starts_at' => '2027-06-20 16:00']);
+
+        Tag::everyone()->update(['permissions' => ['knowledge_base.view', 'events.view']]);
+        $groups = $this->actingAs(User::factory()->create())->getJson(route('find', ['q' => 'password']))->assertOk()->json('groups');
+        $this->assertSame(['Knowledge base', 'Events'], array_column($groups, 'label'));
+        $this->assertSame(['Reset your password', 'IT'], [$groups[0]['items'][0]['title'], $groups[0]['items'][0]['detail']]);
+        $this->assertCount(1, $groups[0]['items']);
+        $this->assertSame(['Sun 20 Jun 2027, 16:00 · Yard by the password gate', route('events.show', $event)], [$groups[1]['items'][0]['detail'], $groups[1]['items'][0]['url']]);
     }
 }

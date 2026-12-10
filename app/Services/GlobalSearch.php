@@ -6,6 +6,7 @@ use App\Http\Controllers\RightToWorkController;
 use App\Models\AfterHoursRequest;
 use App\Models\AsbestosItem;
 use App\Models\BuildingCertificate;
+use App\Models\CompanyEvent;
 use App\Models\Defibrillator;
 use App\Models\Desk;
 use App\Models\DockBooking;
@@ -16,6 +17,7 @@ use App\Models\Forklift;
 use App\Models\Fridge;
 use App\Models\HealthSurveillanceCheck;
 use App\Models\HealthSurveillanceEnrolment;
+use App\Models\KbArticle;
 use App\Models\Ladder;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
@@ -508,6 +510,29 @@ class GlobalSearch
                     'title' => "{$request->user->name} · {$request->name()}",
                     'detail' => TrainingRequest::STATUSES[$request->status] ?? $request->status,
                     'url' => route('training-requests.show', $request),
+                ])];
+        }
+
+        if ($me->hasPermission('knowledge_base.view')) {
+            // Published how-to articles with every word in the title, summary or text.
+            $groups[] = ['Knowledge base', route('kb.index', ['q' => $term]), KbArticle::published()->matching($term)
+                ->orderBy('title')->limit($perGroup)->get(['id', 'title', 'category', 'summary'])
+                ->map(fn (KbArticle $article): array => [
+                    'title' => $article->title,
+                    'detail' => $article->category.($article->summary ? " · {$article->summary}" : ''),
+                    'url' => route('kb.show', $article),
+                ])];
+        }
+
+        if ($me->hasPermission('events.view')) {
+            // Events by title or place, latest first.
+            $groups[] = ['Events', route('events.index'), CompanyEvent::query()
+                ->where(fn (Builder $query) => $lower($query, 'title')->orWhereRaw('lower(location) like ?', [$like]))
+                ->orderByDesc('starts_at')->limit($perGroup)->get()
+                ->map(fn (CompanyEvent $event): array => [
+                    'title' => $event->title,
+                    'detail' => $event->starts_at->format('D j M Y, H:i').($event->location ? " · {$event->location}" : '').($event->cancelled_at ? ' · cancelled' : ''),
+                    'url' => route('events.show', $event),
                 ])];
         }
 
