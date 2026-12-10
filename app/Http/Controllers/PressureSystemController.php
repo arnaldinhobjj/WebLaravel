@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Building;
 use App\Models\PressureExamination;
 use App\Models\PressureSystem;
+use App\Services\Files\FileStore;
+use App\Support\Attachables;
 use App\Support\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -50,8 +53,12 @@ class PressureSystemController extends Controller
 
     public function show(PressureSystem $pressureSystem): View
     {
+        $pressureSystem->load(['building', 'lastExamination', 'examinations.user']);
+
         return view('pressure.show', [
-            'system' => $pressureSystem->load(['building', 'lastExamination', 'examinations.user']),
+            'system' => $pressureSystem,
+            'reports' => Attachables::filesForEach('pressure_examination', $pressureSystem->examinations->modelKeys()),
+            'canEdit' => CurrentUser::get()->can('pressure.edit'),
             'buildings' => Building::orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -84,7 +91,7 @@ class PressureSystemController extends Controller
      * and findings; an unsafe result takes it out of use until it passes
      * again.
      */
-    public function storeExamination(Request $request, PressureSystem $pressureSystem): RedirectResponse
+    public function storeExamination(Request $request, PressureSystem $pressureSystem, FileStore $files): RedirectResponse
     {
         abort_if($pressureSystem->retired_on !== null, 422, 'That system has been retired.');
         abort_unless($pressureSystem->hasScheme(), 422, 'Add its written scheme of examination first.');
@@ -96,15 +103,29 @@ class PressureSystemController extends Controller
             'repairs_by' => ['nullable', 'date', 'required_if:result,repairs', 'prohibited_unless:result,repairs', 'after:examined_on'],
             'findings' => ['nullable', 'string', 'max:500', 'required_unless:result,safe'],
             'report_ref' => ['nullable', 'string', 'max:40'],
+            'report' => ['nullable', 'file'],
         ], [
             'examined_on.before_or_equal' => 'The examination can’t be in the future.',
+            'report.uploaded' => 'The report couldn’t be uploaded; it may be larger than the server allows.',
             'repairs_by.required_if' => 'Give the date the examiner set for the repairs.',
             'repairs_by.prohibited_unless' => 'Only an examination that asks for repairs has a repair date.',
             'repairs_by.after' => 'The repair date has to be after the examination.',
             'findings.required_unless' => 'Say what the examiner found.',
         ]);
 
-        $pressureSystem->examinations()->create([...$data, 'findings' => filled($data['findings'] ?? null) ? trim($data['findings']) : null, 'user_id' => CurrentUser::get()->id]);
+        $report = $request->file('report');
+        if ($report !== null) {
+            $files->assertAcceptableFor($report, 'report', 'examination');
+        }
+        unset($data['report']);
+
+        $me = CurrentUser::get();
+        DB::connection($pressureSystem->getConnectionName())->transaction(function () use ($pressureSystem, $data, $me, $report, $files): void {
+            $examination = $pressureSystem->examinations()->create([...$data, 'findings' => filled($data['findings'] ?? null) ? trim($data['findings']) : null, 'user_id' => $me->id]);
+            if ($report !== null) {
+                $files->attach($me, 'pressure_examination', (string) $examination->id, $report);
+            }
+        });
         $pressureSystem->load('lastExamination');
 
         return redirect()->route('pressure.show', $pressureSystem)->with('status', match ($data['result']) {

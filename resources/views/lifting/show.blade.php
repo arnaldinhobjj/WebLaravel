@@ -17,7 +17,9 @@
 
     <div class="ticket-layout">
         <div>
-            <h3 class="sub-title">Thorough examinations</h3>
+            <h3 class="sub-title" id="examinations">Thorough examinations</h3>
+            @error('files') <p class="field-error">{{ $message }}</p> @enderror
+            @error('files.*') <p class="field-error">{{ $message }}</p> @enderror
             @if ($item->examinations->isEmpty())
                 <p class="muted">None recorded. It needs one before it is first used, then {{ mb_strtolower(\App\Models\LiftingEquipment::EXAM_MONTHS[$item->exam_months] ?? '') }}.</p>
             @else
@@ -27,7 +29,7 @@
                         <tbody>
                             @foreach ($item->examinations as $exam)
                                 <tr>
-                                    <td class="nowrap">{{ $exam->examined_on->format('j M Y') }}@if ($exam->report_ref) <br><span class="muted small">{{ $exam->report_ref }}</span>@endif</td>
+                                    <td class="nowrap">{{ $exam->examined_on->format('j M Y') }}@if ($exam->report_ref) <br><span class="muted small">{{ $exam->report_ref }}</span>@endif<x-exam-reports type="lifting_examination" :id="$exam->id" :files="$reports[(string) $exam->id] ?? collect()" :can-add="$canEdit" /></td>
                                     <td class="nowrap"><span @class(['pill', 'pill-pass' => $exam->result === 'pass', 'status-waiting' => $exam->result === 'defects', 'pill-fail' => $exam->result === 'fail'])>{{ \App\Models\LiftingExamination::RESULTS[$exam->result] ?? $exam->result }}</span></td>
                                     <td>{{ $exam->examiner }}</td>
                                     <td>{{ $exam->defects ?? '' }}@if ($exam->fix_by) <br><span class="muted small">Fix by {{ $exam->fix_by->format('j M Y') }}</span>@endif</td>
@@ -42,7 +44,7 @@
         @can('lifting.edit')
             <aside class="ticket-sidebar">
                 @if ($item->retired_on === null)
-                    <form method="POST" action="{{ route('lifting.examinations.store', $item) }}" class="card">
+                    <form method="POST" action="{{ route('lifting.examinations.store', $item) }}" class="card" enctype="multipart/form-data">
                         @csrf
                         <h3 class="sub-title">Record an examination</h3>
                         <div class="field-row field-row-2">
@@ -78,6 +80,11 @@
                             <span>Fix by <small class="muted">(for defects)</small></span>
                             <input type="date" name="fix_by" value="{{ old('fix_by') }}" @error('fix_by', 'examination') aria-invalid="true" @enderror>
                             @error('fix_by', 'examination') <p class="field-error">{{ $message }}</p> @enderror
+                        </label>
+                        <label class="field">
+                            <span>Report <small class="muted">(PDF or photo, optional)</small></span>
+                            <input type="file" name="report" @error('report', 'examination') aria-invalid="true" @enderror>
+                            @error('report', 'examination') <p class="field-error">{{ $message }}</p> @enderror
                         </label>
                         <button type="submit" class="btn btn-primary">Save examination</button>
                     </form>

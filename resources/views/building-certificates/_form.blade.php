@@ -1,4 +1,4 @@
-<form method="POST" action="{{ route('building-certificates.store') }}" class="card">
+<form method="POST" action="{{ route('building-certificates.store') }}" class="card" enctype="multipart/form-data">
     @csrf
     <h3 class="sub-title">{{ $heading }}</h3>
     <label class="field">
@@ -50,6 +50,11 @@
         <span>Notes <small class="muted">(say what was found if unsatisfactory)</small></span>
         <textarea name="notes" rows="2" maxlength="500" @error('notes', 'certificate') aria-invalid="true" @enderror>{{ old('notes') }}</textarea>
         @error('notes', 'certificate') <p class="field-error">{{ $message }}</p> @enderror
+    </label>
+    <label class="field">
+        <span>Certificate file <small class="muted">(PDF or photo, optional)</small></span>
+        <input type="file" name="file" @error('file', 'certificate') aria-invalid="true" @enderror>
+        @error('file', 'certificate') <p class="field-error">{{ $message }}</p> @enderror
     </label>
     <button type="submit" class="btn btn-primary">Record</button>
 </form>

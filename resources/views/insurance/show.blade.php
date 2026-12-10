@@ -35,6 +35,7 @@
                 @if ($policy->cover) <dt>Covers</dt><dd>{!! nl2br(e($policy->cover)) !!}</dd> @endif
                 @if ($policy->owner) <dt>Looked after by</dt><dd>{{ $policy->owner->name }}</dd> @endif
             </dl>
+            <x-attachments type="insurance_policy" :id="$policy->id" title="Policy documents" class="attachments-spaced" />
 
             <h3 class="sub-title">Claims</h3>
             @if ($policy->claims->isEmpty())

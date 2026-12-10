@@ -4,9 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Building;
 use App\Models\LevSystem;
+use App\Services\Files\FileStore;
+use App\Support\Attachables;
 use App\Support\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -52,8 +55,12 @@ class LevController extends Controller
 
     public function show(LevSystem $system): View
     {
+        $system->load(['building', 'lastExamination', 'examinations.user']);
+
         return view('lev.show', [
-            'system' => $system->load(['building', 'lastExamination', 'examinations.user']),
+            'system' => $system,
+            'reports' => Attachables::filesForEach('lev_examination', $system->examinations->modelKeys()),
+            'canEdit' => CurrentUser::get()->can('lev.edit'),
             'buildings' => Building::orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -84,7 +91,7 @@ class LevController extends Controller
      * A pass can't be recorded with a face velocity below the design one:
      * the hood is no longer pulling what it was designed to.
      */
-    public function storeExamination(Request $request, LevSystem $system): RedirectResponse
+    public function storeExamination(Request $request, LevSystem $system, FileStore $files): RedirectResponse
     {
         abort_if($system->retired_on !== null, 422, 'That system has been retired.');
         $validator = validator($request->all(), [
@@ -94,9 +101,11 @@ class LevController extends Controller
             'measured_velocity' => ['nullable', 'numeric', 'min:0', 'max:99.99'],
             'findings' => ['nullable', 'string', 'max:500', Rule::requiredIf($request->input('result') === 'fail')],
             'report_ref' => ['nullable', 'string', 'max:40'],
+            'report' => ['nullable', 'file'],
         ], [
             'examined_on.before_or_equal' => 'The examination can’t be in the future.',
             'findings.required' => 'Say what the examiner found wrong.',
+            'report.uploaded' => 'The report couldn’t be uploaded; it may be larger than the server allows.',
         ])->after(function (Validator $validator) use ($request, $system): void {
             $measured = $request->input('measured_velocity');
             if ($request->input('result') === 'pass' && $system->design_velocity !== null && is_numeric($measured) && (float) $measured < $system->design_velocity) {
@@ -104,12 +113,22 @@ class LevController extends Controller
             }
         });
         $data = $validator->validateWithBag('examination');
+        $report = $request->file('report');
+        if ($report !== null) {
+            $files->assertAcceptableFor($report, 'report', 'examination');
+        }
 
-        $system->examinations()->create([
-            'examined_on' => $data['examined_on'], 'examiner' => $data['examiner'], 'passed' => $data['result'] === 'pass',
-            'measured_velocity' => $data['measured_velocity'] ?? null, 'findings' => $data['findings'] ?? null,
-            'report_ref' => $data['report_ref'] ?? null, 'user_id' => CurrentUser::get()->id,
-        ]);
+        $me = CurrentUser::get();
+        DB::connection($system->getConnectionName())->transaction(function () use ($system, $data, $me, $report, $files): void {
+            $examination = $system->examinations()->create([
+                'examined_on' => $data['examined_on'], 'examiner' => $data['examiner'], 'passed' => $data['result'] === 'pass',
+                'measured_velocity' => $data['measured_velocity'] ?? null, 'findings' => $data['findings'] ?? null,
+                'report_ref' => $data['report_ref'] ?? null, 'user_id' => $me->id,
+            ]);
+            if ($report !== null) {
+                $files->attach($me, 'lev_examination', (string) $examination->id, $report);
+            }
+        });
         $system->load('lastExamination');
 
         return redirect()->route('lev.show', $system)->with('status', $data['result'] === 'pass'

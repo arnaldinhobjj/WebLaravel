@@ -6,6 +6,7 @@ use App\Models\InsuranceClaim;
 use App\Models\InsurancePolicy;
 use App\Models\PurchaseOrder;
 use App\Models\User;
+use App\Support\Attachables;
 use App\Support\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -106,6 +107,7 @@ class InsuranceController extends Controller
 
     public function destroy(InsurancePolicy $policy): RedirectResponse
     {
+        Attachables::filesFor('insurance_policy', $policy->id)->each->delete();
         $policy->delete();
 
         return redirect()->route('insurance.index')->with('status', "Removed the {$policy->label()} policy and its claims.");

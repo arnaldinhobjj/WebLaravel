@@ -2,12 +2,17 @@
 
 namespace App\Support;
 
+use App\Models\BuildingCertificate;
 use App\Models\CardTransaction;
 use App\Models\EmailTemplate;
 use App\Models\EquipmentCalibration;
 use App\Models\ExpenseClaim;
+use App\Models\InsurancePolicy;
+use App\Models\LevExamination;
+use App\Models\LiftingExamination;
 use App\Models\Material;
 use App\Models\PettyCashEntry;
+use App\Models\PressureExamination;
 use App\Models\StoredFile;
 use App\Models\Substance;
 use App\Models\Ticket;
@@ -39,6 +44,11 @@ class Attachables
         'petty_cash' => 'Petty cash receipt',
         'calibration' => 'Calibration certificate',
         'card_transaction' => 'Card receipt',
+        'building_certificate' => 'Building certificate',
+        'insurance_policy' => 'Insurance policy',
+        'lifting_examination' => 'Lifting examination report',
+        'lev_examination' => 'Local exhaust ventilation examination report',
+        'pressure_examination' => 'Pressure examination report',
     ];
 
     /**
@@ -57,6 +67,11 @@ class Attachables
             'petty_cash' => ctype_digit($id) ? PettyCashEntry::where('kind', 'spend')->find((int) $id) : null,
             'calibration' => ctype_digit($id) ? EquipmentCalibration::find((int) $id) : null,
             'card_transaction' => ctype_digit($id) ? CardTransaction::with('card')->find((int) $id) : null,
+            'building_certificate' => ctype_digit($id) ? BuildingCertificate::find((int) $id) : null,
+            'insurance_policy' => ctype_digit($id) ? InsurancePolicy::find((int) $id) : null,
+            'lifting_examination' => ctype_digit($id) ? LiftingExamination::find((int) $id) : null,
+            'lev_examination' => ctype_digit($id) ? LevExamination::find((int) $id) : null,
+            'pressure_examination' => ctype_digit($id) ? PressureExamination::find((int) $id) : null,
             default => null,
         };
     }
@@ -91,6 +106,11 @@ class Attachables
             'petty_cash' => $person->can('petty_cash.view'),
             'calibration' => $person->can('equipment.view'),
             'card_transaction' => $person->can('card_transactions.view') && $record->isVisibleTo($person),
+            'building_certificate' => $person->can('building_certificates.view'),
+            'insurance_policy' => $person->can('insurance.view'),
+            'lifting_examination' => $person->can('lifting.view'),
+            'lev_examination' => $person->can('lev.view'),
+            'pressure_examination' => $person->can('pressure.view'),
         };
     }
 
@@ -110,6 +130,11 @@ class Attachables
             'petty_cash' => $person->can('petty_cash.edit'),
             'calibration' => $person->can('equipment.edit'),
             'card_transaction' => self::find($type, $id)->canBeExplainedBy($person),
+            'building_certificate' => $person->can('building_certificates.edit'),
+            'insurance_policy' => $person->can('insurance.edit'),
+            'lifting_examination' => $person->can('lifting.edit'),
+            'lev_examination' => $person->can('lev.edit'),
+            'pressure_examination' => $person->can('pressure.edit'),
             default => false,
         };
     }
@@ -142,6 +167,11 @@ class Attachables
             'substance' => $person->can('substances.edit'),
             'petty_cash' => $person->can('petty_cash.edit'),
             'calibration' => $person->can('equipment.edit'),
+            'building_certificate' => $person->can('building_certificates.edit'),
+            'insurance_policy' => $person->can('insurance.edit'),
+            'lifting_examination' => $person->can('lifting.edit'),
+            'lev_examination' => $person->can('lev.edit'),
+            'pressure_examination' => $person->can('pressure.edit'),
             default => false,
         };
     }
@@ -162,8 +192,27 @@ class Attachables
             'substance' => route('substances.show', (int) $id),
             'calibration' => ($calibration = self::find($type, $id)) ? route('equipment.show', $calibration->equipment_id).'#calibration' : route('equipment.index'),
             'petty_cash' => ($entry = self::find($type, $id)) ? route('petty-cash.show', $entry->petty_cash_tin_id).'#entry-'.$id : route('petty-cash.index'),
+            'building_certificate' => route('building-certificates.show', (int) $id),
+            'insurance_policy' => route('insurance.show', (int) $id),
+            'lifting_examination' => ($exam = self::find($type, $id)) ? route('lifting.show', $exam->lifting_equipment_id).'#examinations' : route('lifting.index'),
+            'lev_examination' => ($exam = self::find($type, $id)) ? route('lev.show', $exam->lev_system_id).'#examinations' : route('lev.index'),
+            'pressure_examination' => ($exam = self::find($type, $id)) ? route('pressure.show', $exam->pressure_system_id).'#examinations' : route('pressure.index'),
             default => route('dashboard'),
         };
+    }
+
+    /**
+     * Attachments of several records of one type, oldest first, keyed by the
+     * record's id as a string.
+     *
+     * @param  iterable<int|string>  $ids
+     * @return \Illuminate\Support\Collection<string, Collection<int, StoredFile>>
+     */
+    public static function filesForEach(string $type, iterable $ids): \Illuminate\Support\Collection
+    {
+        $ids = collect($ids)->map(fn (int|string $id): string => (string) $id)->all();
+
+        return StoredFile::where('attachable_type', $type)->whereIn('attachable_id', $ids)->orderBy('id')->get()->groupBy('attachable_id');
     }
 
     /**

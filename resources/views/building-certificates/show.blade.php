@@ -38,6 +38,7 @@
                     </tbody>
                 </table>
             </div>
+            <x-attachments type="building_certificate" :id="$certificate->id" title="Certificate files" class="attachments-spaced" />
         </div>
         @can('building_certificates.edit')
             <aside class="ticket-sidebar">

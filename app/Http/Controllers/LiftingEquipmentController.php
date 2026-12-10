@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Building;
 use App\Models\LiftingEquipment;
 use App\Models\LiftingExamination;
+use App\Services\Files\FileStore;
+use App\Support\Attachables;
 use App\Support\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -53,8 +56,12 @@ class LiftingEquipmentController extends Controller
 
     public function show(LiftingEquipment $equipment): View
     {
+        $equipment->load(['building', 'lastExamination', 'examinations']);
+
         return view('lifting.show', [
-            'item' => $equipment->load(['building', 'lastExamination', 'examinations']),
+            'item' => $equipment,
+            'reports' => Attachables::filesForEach('lifting_examination', $equipment->examinations->modelKeys()),
+            'canEdit' => CurrentUser::get()->can('lifting.edit'),
             'buildings' => Building::orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -84,7 +91,7 @@ class LiftingEquipmentController extends Controller
         return redirect()->route('lifting.show', $equipment)->with('status', $retiring ? "{$equipment->reference} retired." : "{$equipment->reference} is back in use.");
     }
 
-    public function storeExamination(Request $request, LiftingEquipment $equipment): RedirectResponse
+    public function storeExamination(Request $request, LiftingEquipment $equipment, FileStore $files): RedirectResponse
     {
         abort_if($equipment->retired_on !== null, 422, 'That equipment has been retired.');
         $data = $request->validateWithBag('examination', [
@@ -94,17 +101,32 @@ class LiftingEquipmentController extends Controller
             'defects' => ['nullable', 'string', 'max:500', Rule::requiredIf($request->input('result') !== 'pass')],
             'fix_by' => ['nullable', 'date', 'after_or_equal:examined_on', Rule::requiredIf($request->input('result') === 'defects')],
             'report_ref' => ['nullable', 'string', 'max:40'],
+            'report' => ['nullable', 'file'],
         ], [
             'examined_on.before_or_equal' => 'The examination can’t be in the future.',
+            'report.uploaded' => 'The report couldn’t be uploaded; it may be larger than the server allows.',
             'defects.required' => 'List the defects the examiner found.',
             'fix_by.required' => 'Say when the defects must be fixed by.',
             'fix_by.after_or_equal' => 'The fix-by date can’t be before the examination.',
         ]);
 
+        $report = $request->file('report');
+        if ($report !== null) {
+            $files->assertAcceptableFor($report, 'report', 'examination');
+        }
+        unset($data['report']);
         if ($data['result'] === 'pass') {
             $data['defects'] = $data['fix_by'] = null;
         }
-        $examination = $equipment->examinations()->create($data + ['user_id' => CurrentUser::get()->id]);
+        $me = CurrentUser::get();
+        $examination = DB::connection($equipment->getConnectionName())->transaction(function () use ($equipment, $data, $me, $report, $files): LiftingExamination {
+            $examination = $equipment->examinations()->create($data + ['user_id' => $me->id]);
+            if ($report !== null) {
+                $files->attach($me, 'lifting_examination', (string) $examination->id, $report);
+            }
+
+            return $examination;
+        });
         $equipment->load('lastExamination');
 
         return redirect()->route('lifting.show', $equipment)->with('status', match ($data['result']) {

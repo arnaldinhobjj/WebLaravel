@@ -31,7 +31,9 @@
                 @endif
             </dl>
 
-            <h3 class="sub-title">Examinations</h3>
+            <h3 class="sub-title" id="examinations">Examinations</h3>
+            @error('files') <p class="field-error">{{ $message }}</p> @enderror
+            @error('files.*') <p class="field-error">{{ $message }}</p> @enderror
             @if ($system->examinations->isEmpty())
                 <p class="muted">None recorded.</p>
             @else
@@ -41,7 +43,7 @@
                         <tbody>
                             @foreach ($system->examinations as $exam)
                                 <tr>
-                                    <td class="nowrap">{{ $exam->examined_on->format('j M Y') }}@if ($exam->report_ref) <div class="muted small">{{ $exam->report_ref }}</div>@endif</td>
+                                    <td class="nowrap">{{ $exam->examined_on->format('j M Y') }}@if ($exam->report_ref) <div class="muted small">{{ $exam->report_ref }}</div>@endif<x-exam-reports type="pressure_examination" :id="$exam->id" :files="$reports[(string) $exam->id] ?? collect()" :can-add="$canEdit" /></td>
                                     <td>
                                         <span @class(['pill', 'pill-pass' => $exam->result === 'safe', 'status-waiting' => $exam->result === 'repairs', 'pill-fail' => $exam->result === 'unsafe'])>{{ $exam->resultLabel() }}</span>
                                         @if ($exam->result === 'repairs')
@@ -70,7 +72,7 @@
         @if ($edits)
             <aside class="ticket-sidebar">
                 @if ($system->retired_on === null && $system->hasScheme())
-                    <form method="POST" action="{{ route('pressure.examinations.store', $system) }}" class="card">
+                    <form method="POST" action="{{ route('pressure.examinations.store', $system) }}" class="card" enctype="multipart/form-data">
                         @csrf
                         <h3 class="sub-title">Record an examination</h3>
                         <div class="field-row field-row-2">
@@ -104,6 +106,11 @@
                             <span>Findings <small class="muted">(needed unless it’s safe)</small></span>
                             <textarea name="findings" rows="2" maxlength="500" @error('findings', 'examination') aria-invalid="true" @enderror>{{ old('findings') }}</textarea>
                             @error('findings', 'examination') <p class="field-error">{{ $message }}</p> @enderror
+                        </label>
+                        <label class="field">
+                            <span>Report <small class="muted">(PDF or photo, optional)</small></span>
+                            <input type="file" name="report" @error('report', 'examination') aria-invalid="true" @enderror>
+                            @error('report', 'examination') <p class="field-error">{{ $message }}</p> @enderror
                         </label>
                         <button type="submit" class="btn btn-primary">Save examination</button>
                     </form>

@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Building;
 use App\Models\BuildingCertificate;
+use App\Services\Files\FileStore;
+use App\Support\Attachables;
 use App\Support\CurrentUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -56,7 +59,7 @@ class BuildingCertificateController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, FileStore $files): RedirectResponse
     {
         $data = $request->validateWithBag('certificate', [
             'building_id' => ['required', 'integer', Rule::exists(Building::class, 'id')],
@@ -67,19 +70,33 @@ class BuildingCertificateController extends Controller
             'issued_by' => ['nullable', 'string', 'max:120'],
             'outcome' => ['required', Rule::in(['satisfactory', 'unsatisfactory'])],
             'notes' => ['nullable', 'required_if:outcome,unsatisfactory', 'string', 'max:500'],
+            'file' => ['nullable', 'file'],
         ], [
             'building_id.required' => 'Choose the building.',
             'issued_on.before_or_equal' => 'It can’t be issued in the future.',
             'expires_on.after' => 'It must expire after it was issued.',
             'notes.required_if' => 'Say what was found unsatisfactory.',
+            'file.uploaded' => 'The file couldn’t be uploaded; it may be larger than the server allows.',
         ]);
+        $upload = $request->file('file');
+        if ($upload !== null) {
+            $files->assertAcceptableFor($upload, 'file', 'certificate');
+        }
 
         $expiresOn = $data['expires_on'] ?? CarbonImmutable::parse($data['issued_on'])->addMonthsNoOverflow(BuildingCertificate::KINDS[$data['kind']]['months'])->toDateString();
-        $certificate = BuildingCertificate::create([
-            'building_id' => $data['building_id'], 'kind' => $data['kind'], 'reference' => $data['reference'] ?? null,
-            'issued_on' => $data['issued_on'], 'expires_on' => $expiresOn, 'issued_by' => $data['issued_by'] ?? null,
-            'satisfactory' => $data['outcome'] === 'satisfactory', 'notes' => $data['notes'] ?? null, 'user_id' => CurrentUser::get()->id,
-        ]);
+        $me = CurrentUser::get();
+        $certificate = DB::connection((new BuildingCertificate)->getConnectionName())->transaction(function () use ($data, $expiresOn, $me, $upload, $files): BuildingCertificate {
+            $certificate = BuildingCertificate::create([
+                'building_id' => $data['building_id'], 'kind' => $data['kind'], 'reference' => $data['reference'] ?? null,
+                'issued_on' => $data['issued_on'], 'expires_on' => $expiresOn, 'issued_by' => $data['issued_by'] ?? null,
+                'satisfactory' => $data['outcome'] === 'satisfactory', 'notes' => $data['notes'] ?? null, 'user_id' => $me->id,
+            ]);
+            if ($upload !== null) {
+                $files->attach($me, 'building_certificate', (string) $certificate->id, $upload);
+            }
+
+            return $certificate;
+        });
 
         return redirect()->route('building-certificates.show', $certificate)->with('status', $certificate->satisfactory
             ? "{$certificate->label()} recorded for {$certificate->building->name}. It expires on {$certificate->expires_on->format('j M Y')}."
@@ -88,6 +105,7 @@ class BuildingCertificateController extends Controller
 
     public function destroy(BuildingCertificate $certificate): RedirectResponse
     {
+        Attachables::filesFor('building_certificate', $certificate->id)->each->delete();
         $certificate->delete();
 
         return redirect()->route('building-certificates.index', ['tab' => 'all'])->with('status', 'Certificate removed.');

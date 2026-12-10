@@ -17,7 +17,9 @@
 
     <div class="ticket-layout">
         <div>
-            <h3 class="sub-title">Thorough examinations</h3>
+            <h3 class="sub-title" id="examinations">Thorough examinations</h3>
+            @error('files') <p class="field-error">{{ $message }}</p> @enderror
+            @error('files.*') <p class="field-error">{{ $message }}</p> @enderror
             @if ($system->examinations->isEmpty())
                 <p class="muted">None recorded. It needs one {{ mb_strtolower(\App\Models\LevSystem::EXAM_MONTHS[$system->exam_months] ?? '') }}.</p>
             @else
@@ -27,7 +29,7 @@
                         <tbody>
                             @foreach ($system->examinations as $exam)
                                 <tr>
-                                    <td class="nowrap">{{ $exam->examined_on->format('j M Y') }}@if ($exam->report_ref) <div class="muted small">{{ $exam->report_ref }}</div>@endif</td>
+                                    <td class="nowrap">{{ $exam->examined_on->format('j M Y') }}@if ($exam->report_ref) <div class="muted small">{{ $exam->report_ref }}</div>@endif<x-exam-reports type="lev_examination" :id="$exam->id" :files="$reports[(string) $exam->id] ?? collect()" :can-add="$canEdit" /></td>
                                     <td class="nowrap">@if ($exam->passed) <span class="pill pill-pass">Passed</span> @else <span class="pill pill-fail">Failed</span> @endif</td>
                                     <td class="nowrap">{{ $exam->measured_velocity !== null ? number_format($exam->measured_velocity, 2).' m/s' : '' }}</td>
                                     <td>{{ $exam->examiner }}</td>
@@ -42,7 +44,7 @@
         @can('lev.edit')
             <aside class="ticket-sidebar">
                 @if ($system->retired_on === null)
-                    <form method="POST" action="{{ route('lev.examinations.store', $system) }}" class="card">
+                    <form method="POST" action="{{ route('lev.examinations.store', $system) }}" class="card" enctype="multipart/form-data">
                         @csrf
                         <h3 class="sub-title">Record an examination</h3>
                         <div class="field-row field-row-2">
@@ -79,6 +81,11 @@
                             <span>Findings <small class="muted">(needed if it failed)</small></span>
                             <textarea name="findings" rows="2" maxlength="500" @error('findings', 'examination') aria-invalid="true" @enderror>{{ old('findings') }}</textarea>
                             @error('findings', 'examination') <p class="field-error">{{ $message }}</p> @enderror
+                        </label>
+                        <label class="field">
+                            <span>Report <small class="muted">(PDF or photo, optional)</small></span>
+                            <input type="file" name="report" @error('report', 'examination') aria-invalid="true" @enderror>
+                            @error('report', 'examination') <p class="field-error">{{ $message }}</p> @enderror
                         </label>
                         <button type="submit" class="btn btn-primary">Save examination</button>
                     </form>
