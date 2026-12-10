@@ -111,6 +111,7 @@ use App\Http\Controllers\ShiftSwapController;
 use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\SicknessController;
 use App\Http\Controllers\SiteKeyController;
+use App\Http\Controllers\SkillController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\SubstanceController;
@@ -963,6 +964,16 @@ Route::middleware('auth')->group(function () {
             Route::post('/actions/{action}/toggle', 'toggleAction')->whereNumber('action')->name('actions.toggle');
             Route::delete('/actions/{action}', 'destroyAction')->whereNumber('action')->name('actions.destroy');
         });
+    });
+
+    // Skills matrix: who can do what, and skills too few people can cover.
+    Route::prefix('skills')->name('skills.')->middleware('can:skills.view')->controller(SkillController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'storeSkill')->middleware('can:skills.edit')->name('store');
+        Route::put('/{skill}', 'updateSkill')->whereNumber('skill')->middleware('can:skills.edit')->name('update');
+        Route::delete('/{skill}', 'destroySkill')->whereNumber('skill')->middleware('can:skills.edit')->name('destroy');
+        Route::get('/people/{person}', 'person')->whereNumber('person')->name('person');
+        Route::put('/people/{person}', 'savePerson')->whereNumber('person')->name('person.save');
     });
 
     // Knowledge base: how-to articles to search before raising a ticket.

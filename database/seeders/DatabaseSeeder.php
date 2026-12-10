@@ -99,6 +99,7 @@ use App\Models\ShiftSwap;
 use App\Models\Shipment;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
+use App\Models\Skill;
 use App\Models\StockItem;
 use App\Models\Stocktake;
 use App\Models\Substance;
@@ -303,6 +304,7 @@ class DatabaseSeeder extends Seeder
         $this->seedSicknessHistory($people);
         $this->seedEvents($people);
         $this->seedKnowledgeBase($people);
+        $this->seedSkills($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -3014,5 +3016,19 @@ class DatabaseSeeder extends Seeder
             ['user_id' => $people['Tom Achebe']->id, 'helpful' => true],
             ['user_id' => $people['Priya Natarajan']->id, 'helpful' => true],
         ]);
+    }
+
+    private function seedSkills($people): void
+    {
+        // Only Tom can drive the reach truck on his own: a gap the matrix flags.
+        $skills = collect([['Reach truck', 'Warehouse'], ['Goods in booking', 'Warehouse'], ['Payroll run', 'Office'], ['First response IT', 'Office']])
+            ->mapWithKeys(fn (array $skill): array => [$skill[0] => Skill::create(['name' => $skill[0], 'category' => $skill[1]])]);
+        $ratings = [
+            ['Tom Achebe', 'Reach truck', 4], ['Tom Achebe', 'Goods in booking', 3], ['Sam Okafor', 'Reach truck', 2], ['Sam Okafor', 'Goods in booking', 3],
+            ['Priya Natarajan', 'Payroll run', 4], ['Priya Natarajan', 'First response IT', 3], ['Derek Lamar', 'First response IT', 4], ['Derek Lamar', 'Payroll run', 1],
+        ];
+        foreach ($ratings as [$name, $skill, $level]) {
+            $skills[$skill]->ratings()->create(['user_id' => $people[$name]->id, 'level' => $level, 'assessed_by_id' => $people['Derek Lamar']->id, 'assessed_on' => today()->subDays(30)]);
+        }
     }
 }
