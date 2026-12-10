@@ -10,7 +10,7 @@
         </div>
     </div>
 
-    @if (collect([$orders, $invoices, $leave, $permits, $overtime, $expenses, $timesheets, $trainingRequests, $shiftSwaps])->every(fn ($group) => $group === null || $group->isEmpty()))
+    @if (collect([$orders, $invoices, $leave, $permits, $overtime, $expenses, $timesheets, $trainingRequests, $shiftSwaps, $purchaseRequests, $cardLines, $gifts])->every(fn ($group) => $group === null || $group->isEmpty()))
         <div class="empty-state">
             <x-icon name="check" :size="28" />
             <p><strong>Nothing is waiting for you.</strong></p>
@@ -253,6 +253,69 @@
                             <td>{{ $swap->from?->name ?? '—' }}</td>
                             <td>{{ $swap->takenBy?->name ?? '—' }}</td>
                             <td><a href="{{ route('shift-swaps.index', ['tab' => 'approve']) }}#swap-{{ $swap->id }}" class="btn btn-sm">Decide</a></td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    @if ($purchaseRequests !== null && $purchaseRequests->isNotEmpty())
+        <h3 class="sub-title" id="purchase-requests">Purchase requests <span class="tab-count">{{ $purchaseRequests->count() }}</span></h3>
+        <div class="card table-scroll">
+            <table class="access-table">
+                <thead><tr><th>Who</th><th>What</th><th class="num">Estimate</th><th>Needed by</th><th>Asked</th><th></th></tr></thead>
+                <tbody>
+                    @foreach ($purchaseRequests as $purchaseRequest)
+                        <tr id="purchase-request-{{ $purchaseRequest->id }}">
+                            <td>{{ $purchaseRequest->requestedBy?->name ?? '—' }}</td>
+                            <td class="wide-cell">{{ $purchaseRequest->quantity }} × {{ $purchaseRequest->item }}</td>
+                            <td class="num nowrap">{{ $purchaseRequest->estimate_cents !== null ? \App\Models\PurchaseOrder::money($purchaseRequest->estimate_cents) : '—' }}</td>
+                            <td class="nowrap">{{ $purchaseRequest->needed_by?->format('j M Y') ?? '—' }}</td>
+                            <td class="nowrap">{{ $purchaseRequest->created_at->diffForHumans() }}</td>
+                            <td><a href="{{ route('purchase-requests.show', $purchaseRequest) }}" class="btn btn-sm">Decide</a></td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    @if ($cardLines !== null && $cardLines->isNotEmpty())
+        <h3 class="sub-title" id="card-lines">Company card payments <span class="tab-count">{{ $cardLines->count() }}</span></h3>
+        <div class="card table-scroll">
+            <table class="access-table">
+                <thead><tr><th>Card holder</th><th>Spent</th><th>Where</th><th>What for</th><th class="num">Amount</th><th></th></tr></thead>
+                <tbody>
+                    @foreach ($cardLines as $line)
+                        <tr id="card-line-{{ $line->id }}">
+                            <td>{{ $line->card?->holder?->name ?? '—' }}</td>
+                            <td class="nowrap">{{ $line->spent_on->format('j M Y') }}</td>
+                            <td>{{ $line->merchant }}</td>
+                            <td class="wide-cell">{{ $line->purpose }}</td>
+                            <td class="num nowrap">{{ \App\Models\PurchaseOrder::money($line->amount_cents) }}</td>
+                            <td><a href="{{ route('company-cards.lines.show', $line) }}" class="btn btn-sm">Decide</a></td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    @if ($gifts !== null && $gifts->isNotEmpty())
+        <h3 class="sub-title" id="gifts">Gifts and hospitality <span class="tab-count">{{ $gifts->count() }}</span></h3>
+        <div class="card table-scroll">
+            <table class="access-table">
+                <thead><tr><th>Who</th><th>When</th><th>What</th><th>From or to</th><th class="num">Value</th><th></th></tr></thead>
+                <tbody>
+                    @foreach ($gifts as $gift)
+                        <tr id="gift-{{ $gift->id }}">
+                            <td>{{ $gift->user?->name ?? '—' }}</td>
+                            <td class="nowrap">{{ $gift->occurred_on->format('j M Y') }}</td>
+                            <td class="wide-cell">{{ $gift->kindLabel() }}: {{ $gift->description }}</td>
+                            <td>{{ $gift->counterparty }}</td>
+                            <td class="num nowrap">{{ $gift->value_cents !== null ? \App\Models\PurchaseOrder::money($gift->value_cents) : '—' }}</td>
+                            <td><a href="{{ route('gifts.show', $gift) }}" class="btn btn-sm">Decide</a></td>
                         </tr>
                     @endforeach
                 </tbody>

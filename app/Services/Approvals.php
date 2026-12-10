@@ -2,11 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\CardTransaction;
+use App\Models\CompanyCard;
 use App\Models\ExpenseClaim;
+use App\Models\Gift;
 use App\Models\Invoice;
 use App\Models\LeaveRequest;
 use App\Models\OvertimeClaim;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseRequest;
 use App\Models\ShiftSwap;
 use App\Models\Timesheet;
 use App\Models\TrainingRequest;
@@ -17,9 +21,9 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * What is waiting for someone's decision: purchase orders they may approve,
  * invoices they may approve for payment, and other people's leave, permits
- * to work, overtime, expenses, timesheets, training requests and shift
- * swaps. Never their own. Managers also decide their own team's timesheets
- * and training requests.
+ * to work, overtime, expenses, timesheets, training requests, shift swaps,
+ * purchase requests, company card payments and gifts. Never their own.
+ * Managers also decide their own team's timesheets and training requests.
  */
 class Approvals
 {
@@ -29,7 +33,8 @@ class Approvals
     public static function appliesTo(User $person): bool
     {
         return $person->hasPermission('purchase_orders.approve') || $person->hasPermission('invoices.approve') || $person->hasPermission('leave.approve') || $person->hasPermission('work_permits.approve') || $person->hasPermission('overtime.approve') || $person->hasPermission('expenses.approve')
-            || $person->hasPermission('timesheets.approve') || $person->hasPermission('training_requests.manage') || $person->hasPermission('shifts.edit') || self::managesAnyone($person);
+            || $person->hasPermission('timesheets.approve') || $person->hasPermission('training_requests.manage') || $person->hasPermission('shifts.edit')
+            || $person->hasPermission('purchase_requests.manage') || $person->hasPermission('card_transactions.manage') || $person->hasPermission('gifts.manage') || self::managesAnyone($person);
     }
 
     /**
@@ -141,12 +146,59 @@ class Approvals
     }
 
     /**
+     * Other people's purchase requests waiting to be ordered or declined, or
+     * null when the person doesn't handle them.
+     *
+     * @return Builder<PurchaseRequest>|null
+     */
+    public static function purchaseRequests(User $person): ?Builder
+    {
+        if (! $person->hasPermission('purchase_requests.manage')) {
+            return null;
+        }
+
+        return PurchaseRequest::where('status', 'pending')->where(fn (Builder $query) => $query->whereNull('requested_by_id')->orWhere('requested_by_id', '!=', $person->id));
+    }
+
+    /**
+     * Explained company card payments on other people's cards, waiting for
+     * approval, or null when the person doesn't approve card payments.
+     *
+     * @return Builder<CardTransaction>|null
+     */
+    public static function cardLines(User $person): ?Builder
+    {
+        if (! $person->hasPermission('card_transactions.manage')) {
+            return null;
+        }
+
+        return CardTransaction::where('status', 'explained')
+            ->whereIn('company_card_id', CompanyCard::where(fn (Builder $query) => $query->whereNull('holder_id')->orWhere('holder_id', '!=', $person->id))->select('id'));
+    }
+
+    /**
+     * Other people's gifts and hospitality waiting for a decision, or null
+     * when the person doesn't decide on them.
+     *
+     * @return Builder<Gift>|null
+     */
+    public static function gifts(User $person): ?Builder
+    {
+        if (! $person->hasPermission('gifts.manage')) {
+            return null;
+        }
+
+        return Gift::where('status', 'pending')->where(fn (Builder $query) => $query->whereNull('user_id')->orWhere('user_id', '!=', $person->id));
+    }
+
+    /**
      * How many things wait for the person, for the sidebar badge.
      */
     public static function count(User $person): int
     {
         return (int) self::purchaseOrders($person)?->count() + (int) self::invoices($person)?->count() + (int) self::leave($person)?->count() + (int) self::permits($person)?->count() + (int) self::overtime($person)?->count() + (int) self::expenses($person)?->count()
-            + (int) self::timesheets($person)?->count() + (int) self::trainingRequests($person)?->count() + (int) self::shiftSwaps($person)?->count();
+            + (int) self::timesheets($person)?->count() + (int) self::trainingRequests($person)?->count() + (int) self::shiftSwaps($person)?->count()
+            + (int) self::purchaseRequests($person)?->count() + (int) self::cardLines($person)?->count() + (int) self::gifts($person)?->count();
     }
 
     private static function managesAnyone(User $person): bool
