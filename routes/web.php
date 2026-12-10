@@ -34,6 +34,7 @@ use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailSettingsController;
 use App\Http\Controllers\EmailTemplateController;
 use App\Http\Controllers\EmergencyContactController;
+use App\Http\Controllers\EmergencyLightingController;
 use App\Http\Controllers\EquipmentCalibrationController;
 use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\ExpenseController;
@@ -41,6 +42,7 @@ use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\FindController;
+use App\Http\Controllers\FireDoorController;
 use App\Http\Controllers\FireSafetyController;
 use App\Http\Controllers\FirstAidController;
 use App\Http\Controllers\FridgeController;
@@ -456,6 +458,31 @@ Route::middleware('auth')->group(function () {
         Route::post('/extinguishers', 'storeExtinguisher')->middleware('can:fire_safety.edit')->name('extinguishers.store');
         Route::post('/extinguishers/{extinguisher}/serviced', 'serviceExtinguisher')->whereNumber('extinguisher')->middleware('can:fire_safety.edit')->name('extinguishers.serviced');
         Route::delete('/extinguishers/{extinguisher}', 'destroyExtinguisher')->whereNumber('extinguisher')->middleware('can:fire_safety.edit')->name('extinguishers.destroy');
+    });
+
+    // Emergency lighting: monthly flick tests and annual full-duration tests.
+    Route::prefix('emergency-lighting')->name('emergency-lighting.')->middleware('can:fire_safety.view')->controller(EmergencyLightingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:fire_safety.edit')->name('store');
+        Route::post('/rounds', 'storeRound')->middleware('can:fire_safety.edit')->name('rounds.store');
+        Route::prefix('/{light}')->whereNumber('light')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:fire_safety.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:fire_safety.edit')->name('retire');
+            Route::post('/tests', 'storeTest')->middleware('can:fire_safety.edit')->name('tests.store');
+        });
+    });
+
+    // Fire doors: the register and its inspections against the checklist.
+    Route::prefix('fire-doors')->name('fire-doors.')->middleware('can:fire_safety.view')->controller(FireDoorController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:fire_safety.edit')->name('store');
+        Route::prefix('/{door}')->whereNumber('door')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:fire_safety.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:fire_safety.edit')->name('retire');
+            Route::post('/inspections', 'storeInspection')->middleware('can:fire_safety.edit')->name('inspections.store');
+        });
     });
 
     // Waste: collections by stream, monthly totals and the recycling rate.

@@ -21,11 +21,13 @@ use App\Models\Desk;
 use App\Models\DeskBooking;
 use App\Models\DseAssessment;
 use App\Models\EmergencyContact;
+use App\Models\EmergencyLight;
 use App\Models\Equipment;
 use App\Models\EquipmentCalibration;
 use App\Models\ExpenseClaim;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
+use App\Models\FireDoor;
 use App\Models\FireDrill;
 use App\Models\FireExtinguisher;
 use App\Models\FirstAidKit;
@@ -250,6 +252,8 @@ class DatabaseSeeder extends Seeder
         $this->seedPulse($people);
         $this->seedLiftingEquipment($people);
         $this->seedAfterHours($people);
+        $this->seedEmergencyLighting($people);
+        $this->seedFireDoors($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2097,6 +2101,62 @@ class DatabaseSeeder extends Seeder
                     'examined_on' => today()->subDays($daysAgo), 'examiner' => 'Allied Lifting Inspections', 'result' => $result,
                     'defects' => $defects, 'fix_by' => $fixIn ? today()->subDays($daysAgo)->addDays($fixIn + 20) : null,
                     'report_ref' => 'ALI-'.(4100 + $daysAgo), 'user_id' => $people['Sam Okafor']->id,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Emergency lighting: monthly rounds kept up in Building C with one exit
+     * sign that failed last week, Warehouse B a month behind, and a new
+     * light in the workshop not yet tested.
+     */
+    private function seedEmergencyLighting($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [ref, kind, building, where, days since last monthly, last result, note, days since annual]
+        $lights = [
+            ['EL-01', 'non_maintained', 'Building C', 'Ground floor, stair 1', 12, 'pass', null, 200],
+            ['EL-02', 'non_maintained', 'Building C', 'First floor, stair 1', 12, 'pass', null, 200],
+            ['EL-03', 'exit_sign', 'Building C', 'Main entrance', 8, 'fail', 'Battery not holding charge; sign dark within a minute', 200],
+            ['EL-04', 'maintained', 'Warehouse B', 'Loading bay exit', 45, 'pass', null, 340],
+            ['EL-05', 'non_maintained', 'Warehouse B', 'Racking aisle 3', 45, 'pass', null, 340],
+            ['EL-06', 'exit_sign', 'Workshop', 'Fire exit, rear', null, null, null, null],
+        ];
+        foreach ($lights as [$reference, $kind, $buildingName, $where, $monthlyAgo, $result, $note, $annualAgo]) {
+            $light = EmergencyLight::create(['reference' => $reference, 'kind' => $kind, 'building_id' => $building($buildingName), 'location' => $where]);
+            if ($annualAgo !== null) {
+                $light->tests()->create(['tested_on' => today()->subDays($annualAgo), 'kind' => 'annual', 'result' => 'pass', 'user_id' => $people['Sam Okafor']->id]);
+            }
+            if ($monthlyAgo !== null) {
+                $light->tests()->create(['tested_on' => today()->subDays($monthlyAgo + 30), 'kind' => 'monthly', 'result' => 'pass', 'user_id' => $people['Sam Okafor']->id]);
+                $light->tests()->create(['tested_on' => today()->subDays($monthlyAgo), 'kind' => 'monthly', 'result' => $result, 'notes' => $note, 'user_id' => $people['Sam Okafor']->id]);
+            }
+        }
+    }
+
+    /**
+     * Fire doors: most in date, a stair door that failed (wedged open, closer
+     * broken), a busy corridor door overdue, and a new one not yet inspected.
+     */
+    private function seedFireDoors($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [ref, building, where, rating, months, [[days ago, failed checks, notes]]]
+        $doors = [
+            ['FD-01', 'Building C', 'Stair 1, ground floor', 'FD30', 6, [[200, [], null], [20, [], null]]],
+            ['FD-02', 'Building C', 'Stair 1, first floor', 'FD30', 6, [[20, ['closes', 'not_propped'], 'Closer arm broken; found wedged open with a fire extinguisher']]],
+            ['FD-03', 'Building C', 'Ground floor corridor', 'FD30', 3, [[110, [], null]]],
+            ['FD-04', 'Warehouse B', 'Office to warehouse', 'FD60', 6, [[60, ['seals'], 'Smoke seal torn at the top; replaced the same day'], [59, [], null]]],
+            ['FD-05', 'Power house', 'Switch room', 'FD60', 6, [[150, [], null]]],
+            ['FD-06', 'Workshop', 'Paint store', 'FD60', 6, []],
+        ];
+        foreach ($doors as [$reference, $buildingName, $where, $rating, $months, $inspections]) {
+            $door = FireDoor::create(['reference' => $reference, 'building_id' => $building($buildingName), 'location' => $where, 'rating' => $rating, 'inspect_months' => $months]);
+            foreach ($inspections as [$daysAgo, $faults, $notes]) {
+                $door->inspections()->create([
+                    'inspected_on' => today()->subDays($daysAgo), 'passed' => $faults === [], 'faults' => $faults ?: null,
+                    'notes' => $notes, 'user_id' => $people['Derek Lamar']->id,
                 ]);
             }
         }
