@@ -2,15 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Models\AccessReview;
 use App\Models\AfterHoursRequest;
 use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
 use App\Models\Audit;
 use App\Models\AuditFinding;
+use App\Models\BackupJob;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
 use App\Models\CardTransaction;
 use App\Models\CctvRequest;
+use App\Models\ChangeRequest;
 use App\Models\CleaningArea;
 use App\Models\CleaningLog;
 use App\Models\CompanyCard;
@@ -32,6 +35,7 @@ use App\Models\EmergencyLight;
 use App\Models\Equipment;
 use App\Models\EquipmentCalibration;
 use App\Models\EvacuationPlan;
+use App\Models\FgasUnit;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireDoor;
@@ -45,6 +49,7 @@ use App\Models\HealthSurveillanceEnrolment;
 use App\Models\InsurancePolicy;
 use App\Models\InterestConfirmation;
 use App\Models\InterestDeclaration;
+use App\Models\ItRenewal;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
@@ -64,6 +69,7 @@ use App\Models\PenaltyCharge;
 use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PpeIssue;
+use App\Models\PressureSystem;
 use App\Models\Probation;
 use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
@@ -71,6 +77,7 @@ use App\Models\RetentionRule;
 use App\Models\RightToWorkCheck;
 use App\Models\SafetyRole;
 use App\Models\SafetyStation;
+use App\Models\ServiceOutage;
 use App\Models\Shift;
 use App\Models\ShiftSwap;
 use App\Models\SiteInduction;
@@ -863,6 +870,79 @@ class DueDateReminderTest extends TestCase
             'Evaluate compliance with Equality Act 2010 — Due by 20 Dec.',
             'Test the continuity plan: Loss of power — It’s due now. Recovery target: 4 hours.',
         ], $bells($owner));
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.')->assertSuccessful();
+    }
+
+    public function test_it_and_plant_registers_remind_whoever_looks_after_them(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $it = User::factory()->withPermissions('changes.manage', 'access_reviews.edit', 'renewals.edit', 'backups.edit', 'outages.manage')->create();
+        $otherIt = User::factory()->withPermissions('changes.manage')->create();
+        $plant = User::factory()->withPermissions('fgas.edit', 'pressure.edit')->create();
+        $requester = User::factory()->create();
+        $reviewer = User::factory()->create();
+        $owner = User::factory()->create();
+
+        $change = ['kind' => 'normal', 'description' => 'X', 'reason' => 'X', 'risk' => 'medium', 'impact' => 'X'];
+        ChangeRequest::create([...$change, 'title' => 'Upgrade firewall', 'system' => 'Firewall', 'starts_at' => '2026-12-10 18:00', 'ends_at' => '2026-12-10 20:00', 'status' => 'pending', 'requested_by_id' => $requester->id]);
+        ChangeRequest::create([...$change, 'title' => 'Patch the WMS', 'system' => 'WMS', 'starts_at' => '2026-12-09 18:00', 'ends_at' => '2026-12-09 20:00', 'status' => 'pending', 'requested_by_id' => $it->id]);
+        ChangeRequest::create([...$change, 'title' => 'Later', 'system' => 'WMS', 'starts_at' => '2026-12-20 18:00', 'ends_at' => '2026-12-20 20:00', 'status' => 'pending', 'requested_by_id' => $requester->id]);
+        ChangeRequest::create([...$change, 'title' => 'Swap the switch', 'system' => 'Network', 'starts_at' => '2026-12-09 18:00', 'ends_at' => '2026-12-09 20:00', 'status' => 'approved', 'requested_by_id' => $requester->id]);
+
+        AccessReview::create(['system' => 'Finance', 'reviewer_id' => $reviewer->id, 'due_on' => '2026-12-15', 'status' => 'open']);
+        AccessReview::create(['system' => 'WMS', 'due_on' => '2026-12-01', 'status' => 'open']);
+        AccessReview::create(['system' => 'HR', 'reviewer_id' => $reviewer->id, 'due_on' => '2027-02-01', 'status' => 'open']);
+
+        ItRenewal::create(['kind' => 'domain', 'name' => 'example.com', 'expires_on' => '2026-12-30', 'auto_renews' => false, 'owner_id' => $owner->id, 'status' => 'active']);
+        ItRenewal::create(['kind' => 'certificate', 'name' => 'shop.example.com', 'expires_on' => '2026-12-25', 'auto_renews' => true, 'status' => 'active']);
+        ItRenewal::create(['kind' => 'certificate', 'name' => 'portal.example.com', 'expires_on' => '2026-12-05', 'auto_renews' => false, 'status' => 'active']);
+
+        BackupJob::create(['name' => 'WMS database', 'covers' => 'X', 'destination' => 'Cloud', 'frequency' => 'daily', 'restore_test_every_months' => 3, 'owner_id' => $owner->id, 'status' => 'active'])->forceFill(['created_at' => '2026-12-01 09:00'])->save();
+        $fine = BackupJob::create(['name' => 'File server', 'covers' => 'X', 'destination' => 'NAS', 'frequency' => 'weekly', 'restore_test_every_months' => 6, 'status' => 'active']);
+        $fine->checks()->create(['checked_on' => '2026-12-08', 'kind' => 'backup', 'result' => 'ok']);
+        $fine->checks()->create(['checked_on' => '2026-11-01', 'kind' => 'restore', 'result' => 'ok']);
+
+        ServiceOutage::create(['service' => 'Email', 'impact' => 'down', 'summary' => 'X', 'started_at' => '2026-12-08 09:00', 'status' => 'open']);
+        ServiceOutage::create(['service' => 'VPN', 'impact' => 'degraded', 'summary' => 'X', 'started_at' => '2026-12-10 06:00', 'status' => 'open']);
+
+        $unit = fn (string $reference, string $name, float $kg) => FgasUnit::create(['reference' => $reference, 'name' => $name, 'refrigerant' => 'R410A', 'gwp' => 2088, 'charge_kg' => $kg]);
+        $unit('AC 1', 'Server room', 4.2)->checks()->create(['checked_on' => '2025-12-20', 'engineer' => 'X', 'leak_found' => false]);
+        $unit('AC 2', 'Office VRF', 28)->checks()->create(['checked_on' => '2026-11-01', 'engineer' => 'X', 'leak_found' => true, 'notes' => 'Joint']);
+        $unit('HP 1', 'Canteen', 1);
+
+        $system = fn (string $reference, string $name) => PressureSystem::create(['reference' => $reference, 'name' => $name, 'kind' => 'compressor', 'scheme_ref' => 'W-'.$reference, 'scheme_by' => 'Sentinel', 'exam_months' => 26]);
+        $system('PS 1', 'Compressor')->examinations()->create(['examined_on' => '2024-10-20', 'examiner' => 'X', 'result' => 'safe']);
+        $system('PS 2', 'Receiver')->examinations()->create(['examined_on' => '2026-12-01', 'examiner' => 'X', 'result' => 'repairs', 'repairs_by' => '2026-12-15', 'findings' => 'Drain valve seized.']);
+        $system('PS 3', 'Boiler')->examinations()->create(['examined_on' => '2024-01-01', 'examiner' => 'X', 'result' => 'unsafe', 'findings' => 'Valve']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertEqualsCanonicalizing([
+            'CHG-0001 starts 10 Dec 18:00 and isn’t approved yet — Upgrade firewall (Firewall).',
+            'The WMS access review is overdue — Keep, remove or change each account, then complete it.',
+            'portal.example.com has expired — TLS certificate. Renew it and record the new expiry date.',
+            'Email is still not working — Down since 8 Dec 09:00. Post an update, or resolve it if it’s fixed.',
+        ], $bells($it));
+        $this->assertEqualsCanonicalizing([
+            'CHG-0001 starts 10 Dec 18:00 and isn’t approved yet — Upgrade firewall (Firewall).',
+            'CHG-0002 should have started and isn’t approved — Patch the WMS (WMS).',
+        ], $bells($otherIt));
+        $this->assertSame(['Say how CHG-0004 went — Swap the switch finished 9 Dec 20:00. Close it as done or rolled back.'], $bells($requester));
+        $this->assertSame(['Review who has access to Finance by 15 Dec — Keep, remove or change each account, then complete it.'], $bells($reviewer));
+        $this->assertEqualsCanonicalizing([
+            'example.com expires 30 Dec 2026 — Domain name. Renew it and record the new expiry date.',
+            'Check the WMS database backup ran — Daily to Cloud.',
+            'Test a restore from the WMS database backup — Due every 3 months. Record how long it took.',
+        ], $bells($owner));
+        $this->assertEqualsCanonicalizing([
+            'Leak check for AC 1 due by 20 Dec 2026 — Server room: 8.77 tonnes CO2e of R410A.',
+            'Follow-up leak check for AC 2 is overdue — Office VRF: 58.46 tonnes CO2e of R410A.',
+            'Examination of PS 1 due by 20 Dec 2026 — Compressor, under written scheme W-PS 1.',
+            'Repairs to PS 2 due by 15 Dec 2026 — Drain valve seized.',
+        ], $bells($plant));
 
         $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.')->assertSuccessful();
     }

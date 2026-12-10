@@ -4,15 +4,18 @@ namespace App\Console\Commands;
 
 use App\Http\Controllers\DrivingLicenceController;
 use App\Http\Controllers\RightToWorkController;
+use App\Models\AccessReview;
 use App\Models\AfterHoursRequest;
 use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
 use App\Models\Audit;
 use App\Models\AuditFinding;
+use App\Models\BackupJob;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
 use App\Models\CardTransaction;
 use App\Models\CctvRequest;
+use App\Models\ChangeRequest;
 use App\Models\CleaningArea;
 use App\Models\CompanyEvent;
 use App\Models\Complaint;
@@ -31,6 +34,7 @@ use App\Models\DseAssessment;
 use App\Models\EmergencyLight;
 use App\Models\Equipment;
 use App\Models\EvacuationPlan;
+use App\Models\FgasUnit;
 use App\Models\FireAlarmTest;
 use App\Models\FireDoor;
 use App\Models\FireExtinguisher;
@@ -45,6 +49,7 @@ use App\Models\InsuranceClaim;
 use App\Models\InsurancePolicy;
 use App\Models\InterestConfirmation;
 use App\Models\InterestDeclaration;
+use App\Models\ItRenewal;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
@@ -63,12 +68,14 @@ use App\Models\PenaltyCharge;
 use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PpeIssue;
+use App\Models\PressureSystem;
 use App\Models\Probation;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
 use App\Models\RetentionRule;
 use App\Models\SafetyStation;
+use App\Models\ServiceOutage;
 use App\Models\ShiftSwap;
 use App\Models\SiteInduction;
 use App\Models\SoftwareSubscription;
@@ -204,7 +211,7 @@ class SendDueDateReminders extends Command
             + $this->remindAboutSafetyChecks() + $this->remindAboutSafetyRegisters() + $this->remindAboutLeavers()
             + $this->remindAboutPeopleRegisters() + $this->remindManagers() + $this->remindAboutTimesheetsSwapsAndEvents()
             + $this->remindAboutSecurityRegisters() + $this->remindAboutLogisticsRegisters() + $this->remindAboutFinanceRegisters()
-            + $this->remindAboutGovernanceRegisters();
+            + $this->remindAboutGovernanceRegisters() + $this->remindAboutItAndPlantRegisters();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -1769,6 +1776,150 @@ class SendDueDateReminders extends Command
                     "continuity-test:{$plan->id}:{$plan->testDueOn()->toDateString()}:".($point === 'late' ? 0 : $point),
                     $ownerOr($plan->owner, 'continuity.edit'),
                     new DueDateReminder("Test the continuity plan: {$plan->title}", ($point === 14 ? 'Due by '.$plan->testDueOn()->format('j M').'.' : 'It’s due now.').' Recovery target: '.$plan->recoveryLabel().'.', route('continuity.show', $plan, false)),
+                );
+            }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * IT and plant: changes waiting for approval as they come up, changes
+     * finished but not closed, access reviews, domains and certificates
+     * running out, backup checks and test restores due, outages still
+     * open after a day, F-gas leak checks and pressure system examinations
+     * due, and pressure repairs coming up to their date.
+     */
+    private function remindAboutItAndPlantRegisters(): int
+    {
+        $sent = 0;
+        $everyoneWho = [];
+        $peopleWho = function (string $permission) use (&$everyoneWho): Collection {
+            return $everyoneWho[$permission] ??= $this->peopleWhoCan($permission);
+        };
+        $ownerOr = fn (?User $owner, string $permission): Collection => $owner !== null ? collect([$owner]) : $peopleWho($permission);
+        $stage = fn (CarbonInterface $due, array $points): string|int|null => $due->copy()->startOfDay()->lt(today()) ? 'late' : $this->milestone($due, $points);
+
+        foreach (ChangeRequest::with('requestedBy')->where('status', 'pending')->where('starts_at', '<=', now()->addDay())->get() as $change) {
+            $late = $change->isLateForApproval();
+            $sent += $this->sendOnce(
+                "change-approval:{$change->id}:{$change->starts_at->toDateTimeString()}:".($late ? 'late' : 'soon'),
+                $peopleWho('changes.manage')->reject(fn (User $user): bool => $user->id === $change->requested_by_id)->values(),
+                new DueDateReminder(
+                    $late ? "{$change->reference()} should have started and isn’t approved" : "{$change->reference()} starts ".$change->starts_at->format('j M H:i').' and isn’t approved yet',
+                    $change->title.' ('.$change->system.').',
+                    route('changes.show', $change, false),
+                ),
+            );
+        }
+
+        foreach (ChangeRequest::with('requestedBy')->where('status', 'approved')->where('ends_at', '<', now())->get() as $change) {
+            $sent += $this->sendOnce(
+                "change-close:{$change->id}",
+                $ownerOr($change->requestedBy, 'changes.manage'),
+                new DueDateReminder("Say how {$change->reference()} went", $change->title.' finished '.$change->ends_at->format('j M H:i').'. Close it as done or rolled back.', route('changes.show', $change, false)),
+            );
+        }
+
+        foreach (AccessReview::with('reviewer')->where('status', 'open')->get() as $review) {
+            $point = $stage($review->due_on, [7, 0]);
+            if ($point === null) {
+                continue;
+            }
+            $sent += $this->sendOnce(
+                "access-review:{$review->id}:{$review->due_on->toDateString()}:{$point}",
+                $ownerOr($review->reviewer, 'access_reviews.edit'),
+                new DueDateReminder(
+                    $point === 'late' ? "The {$review->system} access review is overdue" : "Review who has access to {$review->system} by ".$review->due_on->format('j M'),
+                    'Keep, remove or change each account, then complete it.',
+                    route('access-reviews.show', $review, false),
+                ),
+            );
+        }
+
+        foreach (ItRenewal::with('owner')->where('status', 'active')->get() as $renewal) {
+            $point = $stage($renewal->expires_on, $renewal->auto_renews ? [7] : [30, 7, 0]);
+            if ($point === null) {
+                continue;
+            }
+            $sent += $this->sendOnce(
+                "it-renewal:{$renewal->id}:{$renewal->expires_on->toDateString()}:{$point}",
+                $ownerOr($renewal->owner, 'renewals.edit'),
+                new DueDateReminder(
+                    $point === 'late' ? "{$renewal->name} has expired" : "{$renewal->name} expires ".$renewal->expires_on->format('j M Y'),
+                    $renewal->kindLabel().($renewal->auto_renews ? ', set to renew itself: check it has.' : '. Renew it and record the new expiry date.'),
+                    route('renewals.show', $renewal, false),
+                ),
+            );
+        }
+
+        foreach (BackupJob::with(['owner', 'latestBackupCheck', 'latestRestoreTest'])->where('status', 'active')->get() as $job) {
+            if ($job->isCheckDue()) {
+                $sent += $this->sendOnce(
+                    "backup-check:{$job->id}:{$job->checkDueOn()->toDateString()}",
+                    $ownerOr($job->owner, 'backups.edit'),
+                    new DueDateReminder("Check the {$job->name} backup ran", $job->frequencyLabel().' to '.$job->destination.'.', route('backups.show', $job, false)),
+                );
+            }
+            if ($job->isRestoreTestDue()) {
+                $sent += $this->sendOnce(
+                    "backup-restore:{$job->id}:{$job->restoreTestDueOn()->toDateString()}",
+                    $ownerOr($job->owner, 'backups.edit'),
+                    new DueDateReminder("Test a restore from the {$job->name} backup", 'Due every '.$job->restore_test_every_months.' months. Record how long it took.', route('backups.show', $job, false)),
+                );
+            }
+        }
+
+        foreach (ServiceOutage::where('status', 'open')->where('started_at', '<=', now()->subDay())->get() as $outage) {
+            $sent += $this->sendOnce(
+                "outage-open:{$outage->id}:".today()->toDateString(),
+                $peopleWho('outages.manage'),
+                new DueDateReminder("{$outage->service} is still not working", $outage->impactLabel().' since '.$outage->started_at->format('j M H:i').'. Post an update, or resolve it if it’s fixed.', route('outages.show', $outage, false)),
+            );
+        }
+
+        foreach (FgasUnit::with('lastCheck')->inUse()->get() as $unit) {
+            $due = $unit->nextDueOn();
+            $point = $due === null ? null : $stage($due, [30, 0]);
+            if ($point === null) {
+                continue;
+            }
+            $sent += $this->sendOnce(
+                "fgas-check:{$unit->id}:{$due->toDateString()}:{$point}",
+                $peopleWho('fgas.edit'),
+                new DueDateReminder(
+                    ($unit->status() === 'leak' ? "Follow-up leak check for {$unit->reference}" : "Leak check for {$unit->reference}").($point === 'late' ? ' is overdue' : ' due by '.$due->format('j M Y')),
+                    $unit->name.': '.number_format($unit->tonnesCo2e(), 2).' tonnes CO2e of '.$unit->refrigerant.'.',
+                    route('fgas.show', $unit, false),
+                ),
+            );
+        }
+
+        foreach (PressureSystem::with('lastExamination')->inUse()->get() as $system) {
+            $due = $system->nextDueOn();
+            $point = $due === null || $system->status() === 'unsafe' ? null : $stage($due, [30, 0]);
+            if ($point !== null) {
+                $sent += $this->sendOnce(
+                    "pressure-exam:{$system->id}:{$due->toDateString()}:{$point}",
+                    $peopleWho('pressure.edit'),
+                    new DueDateReminder(
+                        "Examination of {$system->reference}".($point === 'late' ? ' is overdue' : ' due by '.$due->format('j M Y')),
+                        $system->name.', under written scheme '.$system->scheme_ref.'.',
+                        route('pressure.show', $system, false),
+                    ),
+                );
+            }
+            $exam = $system->lastExamination;
+            $repairs = $exam?->repairsOutstanding() && $exam->repairs_by !== null ? $stage($exam->repairs_by, [7]) : null;
+            if ($repairs !== null) {
+                $sent += $this->sendOnce(
+                    "pressure-repairs:{$exam->id}:{$repairs}",
+                    $peopleWho('pressure.edit'),
+                    new DueDateReminder(
+                        "Repairs to {$system->reference}".($repairs === 'late' ? ' are overdue' : ' due by '.$exam->repairs_by->format('j M Y')),
+                        (string) $exam->findings,
+                        route('pressure.show', $system, false),
+                    ),
                 );
             }
         }
