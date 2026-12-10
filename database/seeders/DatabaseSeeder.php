@@ -19,6 +19,7 @@ use App\Models\CleaningArea;
 use App\Models\CleaningLog;
 use App\Models\CompanyCard;
 use App\Models\CompanyEvent;
+use App\Models\Complaint;
 use App\Models\Contract;
 use App\Models\ContractorVisit;
 use App\Models\CorrectiveAction;
@@ -360,11 +361,12 @@ class DatabaseSeeder extends Seeder
         $this->seedDataBreaches($people);
         $this->seedRetention($people);
         $this->seedWhistleblowing($people);
+        $this->seedComplaints($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
 
-        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit', 'whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage']]);
+        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit', 'whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage', 'complaints.view', 'complaints.create', 'complaints.edit']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
 
         $parser = app(WorkflowParser::class);
@@ -480,7 +482,7 @@ class DatabaseSeeder extends Seeder
             'description' => 'Every permission.',
             'permissions' => array_keys(PagePermissions::all()),
         ]);
-        $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign']]);
+        $helpdesk = Tag::create(['name' => 'Helpdesk', 'description' => 'Picks up, changes and assigns every ticket.', 'permissions' => ['tickets.view', 'tickets.view_all', 'tickets.edit', 'tickets.assign', 'complaints.view', 'complaints.create']]);
         $reception = Tag::create(['name' => 'Reception', 'description' => 'Signs visitors in and out.', 'permissions' => ['visitors.view', 'visitors.create', 'visitors.edit']]);
         $editors = Tag::create(['name' => 'Action editors', 'description' => 'Maintains the shared actions.', 'permissions' => ['shared_actions.view', 'shared_actions.edit']]);
 
@@ -3549,5 +3551,27 @@ class DatabaseSeeder extends Seeder
             'reporter_id' => null, 'anonymous' => true, 'access_code_hash' => Hash::make(WhistleblowingReport::normaliseCode(WhistleblowingReport::newAccessCode())), 'status' => 'received',
             'created_at' => today()->subDays(2)->setTime(21, 10), 'updated_at' => today()->subDays(2)->setTime(21, 10),
         ]);
+    }
+
+    private function seedComplaints($people): void
+    {
+        $owner = $people['Priya Natarajan']->id;
+        // [from, contact, received days ago, channel, about, summary, details, acknowledged days ago, status, outcome, response, remedy, resolved days ago, escalated days ago, note]
+        $complaints = [
+            ['Harbour Café', 'orders@harbour.example', 3, 'email', 'delivery', 'Pallet left out in the rain', 'The driver left the pallet outside the back door; half the boxes were soaked through.', 2, 'open', null, null, null, null, null, null],
+            ['Mr D. Price', '01632 960 112', 1, 'phone', 'staff', 'Driver blocked his driveway', 'Says one of our vans parked across his drive for 40 minutes on Tuesday morning.', null, 'open', null, null, null, null, null, null],
+            ['Greenway Builders', 'accounts@greenway.example', 40, 'letter', 'billing', 'Charged twice for one order', 'Invoice 4471 was paid and then taken again by direct debit.', 39, 'resolved', 'upheld', 'Refunded the second payment and apologised; the duplicate direct debit run has been fixed.', 31200, 30, null, null],
+            ['Ms K. Osei', 'k.osei@example.com', 60, 'web', 'service', 'Waited a week for a call back', 'Asked twice for a call back about a damaged item and heard nothing for a week.', 58, 'escalated', 'partly', 'Apologised for the delay and offered a replacement.', 2500, null, 12, 'Wants a refund rather than a replacement.'],
+        ];
+
+        foreach ($complaints as [$from, $contact, $receivedDaysAgo, $channel, $category, $summary, $details, $acknowledgedDaysAgo, $status, $outcome, $response, $remedy, $resolvedDaysAgo, $escalatedDaysAgo, $note]) {
+            Complaint::forceCreate([
+                'complainant' => $from, 'contact' => $contact, 'received_on' => today()->subDays($receivedDaysAgo), 'channel' => $channel, 'category' => $category, 'summary' => $summary, 'details' => $details,
+                'owner_id' => $owner, 'acknowledged_on' => $acknowledgedDaysAgo === null ? null : today()->subDays($acknowledgedDaysAgo), 'status' => $status,
+                'escalated_on' => $escalatedDaysAgo === null ? null : today()->subDays($escalatedDaysAgo), 'escalation_note' => $note,
+                'outcome' => $outcome, 'response' => $response, 'remedy_cents' => $remedy, 'resolved_on' => $resolvedDaysAgo === null ? null : today()->subDays($resolvedDaysAgo),
+                'logged_by_id' => $people['Tom Achebe']->id, 'created_at' => today()->subDays($receivedDaysAgo)->setTime(10, 0), 'updated_at' => today()->subDays($receivedDaysAgo)->setTime(10, 0),
+            ]);
+        }
     }
 }

@@ -24,6 +24,7 @@ use App\Http\Controllers\CalendarFeedController;
 use App\Http\Controllers\CctvController;
 use App\Http\Controllers\CleaningController;
 use App\Http\Controllers\CompanyCardController;
+use App\Http\Controllers\ComplaintController;
 use App\Http\Controllers\ComplianceReportController;
 use App\Http\Controllers\ContractController;
 use App\Http\Controllers\ContractorVisitController;
@@ -993,6 +994,21 @@ Route::middleware('auth')->group(function () {
             Route::middleware('can:whistleblowing.manage')->group(function () {
                 Route::post('/acknowledge', 'acknowledge')->name('acknowledge');
                 Route::post('/close', 'close')->name('close');
+            });
+        });
+    });
+
+    // Complaints: acknowledged in two working days, answered in twenty, escalated if not satisfied.
+    Route::prefix('complaints')->name('complaints.')->middleware('can:complaints.view')->controller(ComplaintController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:complaints.create')->name('store');
+        Route::prefix('{complaint}')->whereNumber('complaint')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:complaints.edit')->group(function () {
+                Route::post('/acknowledge', 'acknowledge')->name('acknowledge');
+                Route::post('/assign', 'assign')->name('assign');
+                Route::post('/resolve', 'resolve')->name('resolve');
+                Route::post('/escalate', 'escalate')->name('escalate');
             });
         });
     });

@@ -72,6 +72,7 @@ class PagePermissions
         'breaches' => ['label' => 'Data breaches', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'See every breach, assess it, report it and close it']],
         'retention' => ['label' => 'Records retention', 'abilities' => ['view', 'create', 'edit']],
         'whistleblowing' => ['label' => 'Whistleblowing', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'Receive, investigate and close reports']],
+        'complaints' => ['label' => 'Complaints', 'abilities' => ['view', 'create', 'edit']],
         'docks' => ['label' => 'Loading docks', 'abilities' => ['view', 'create', 'edit']],
         'supplies' => ['label' => 'Supplies', 'abilities' => ['view', 'create', 'edit']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],
