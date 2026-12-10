@@ -7,10 +7,15 @@ use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Enums\WidgetScope;
 use App\Http\Controllers\WhereaboutsController;
+use App\Models\AsbestosItem;
 use App\Models\CorrectiveAction;
 use App\Models\DashboardWidget;
+use App\Models\FireExtinguisher;
+use App\Models\Fridge;
 use App\Models\KeyIssue;
+use App\Models\LiftingEquipment;
 use App\Models\Parcel;
+use App\Models\PatAppliance;
 use App\Models\PolicyDocument;
 use App\Models\RoomBooking;
 use App\Models\Shift;
@@ -57,6 +62,12 @@ class DashboardWidgets
             return $this->viewer->can('whereabouts.view') ? $this->whosIn() : ['denied' => 'You don’t have access to the in/out board.'];
         }
 
+        if ($widget->type === DashboardWidgetType::ChecksDue) {
+            $rows = $this->checksDue();
+
+            return $rows === [] ? ['denied' => 'You don’t have access to any of the safety registers.'] : ['rows' => $rows];
+        }
+
         if (! $this->viewer->can('tickets.view')) {
             return ['denied' => 'You don’t have access to tickets.'];
         }
@@ -69,7 +80,7 @@ class DashboardWidgets
             DashboardWidgetType::TicketsByCategory => $this->byCategory($widget->scope),
             DashboardWidgetType::ResolvedTrend => $this->resolvedTrend($widget->scope),
             DashboardWidgetType::RecentActivity => $this->recentActivity($widget->scope),
-            DashboardWidgetType::Table, DashboardWidgetType::MyDay, DashboardWidgetType::WhosIn => [],
+            DashboardWidgetType::Table, DashboardWidgetType::MyDay, DashboardWidgetType::WhosIn, DashboardWidgetType::ChecksDue => [],
         };
     }
 
@@ -280,5 +291,43 @@ class DashboardWidgets
             'inOffice' => $board->where('status', 'office')->pluck('user')->values(),
             'total' => $board->count(),
         ];
+    }
+
+    /**
+     * The registers whose checks run on a timer: for each one the viewer
+     * may see, how many are overdue (or failed) and how many are due soon.
+     *
+     * @return list<array{label: string, url: string, late: int, lateLabel: string, soon: int, soonLabel: string}>
+     */
+    private function checksDue(): array
+    {
+        $rows = [];
+
+        if ($this->viewer->can('pat.view')) {
+            $states = PatAppliance::inUse()->with('lastTest')->get()->countBy(fn (PatAppliance $appliance): string => $appliance->status());
+            $rows[] = ['label' => 'PAT testing', 'url' => route('pat.index'), 'late' => ($states['overdue'] ?? 0) + ($states['failed'] ?? 0), 'lateLabel' => 'overdue or failed', 'soon' => $states['due'] ?? 0, 'soonLabel' => 'due in '.PatAppliance::DUE_SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('fire_safety.view')) {
+            $states = FireExtinguisher::all()->countBy(fn (FireExtinguisher $extinguisher): string => $extinguisher->serviceState());
+            $rows[] = ['label' => 'Extinguishers', 'url' => route('fire-safety.index'), 'late' => $states['overdue'] ?? 0, 'lateLabel' => 'service overdue', 'soon' => $states['soon'] ?? 0, 'soonLabel' => 'due in '.FireExtinguisher::DUE_SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('asbestos.view')) {
+            $states = AsbestosItem::inPlace()->with('lastInspection')->get()->countBy(fn (AsbestosItem $item): string => $item->status());
+            $rows[] = ['label' => 'Asbestos', 'url' => route('asbestos.index'), 'late' => ($states['overdue'] ?? 0) + ($states['damaged'] ?? 0), 'lateLabel' => 'overdue or damaged', 'soon' => $states['due'] ?? 0, 'soonLabel' => 'due in '.AsbestosItem::DUE_SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('lifting.view')) {
+            $states = LiftingEquipment::inUse()->with('lastExamination')->get()->countBy(fn (LiftingEquipment $item): string => $item->status());
+            $rows[] = ['label' => 'Lifting equipment', 'url' => route('lifting.index'), 'late' => ($states['overdue'] ?? 0) + ($states['never'] ?? 0) + ($states['unsafe'] ?? 0) + ($states['repair_overdue'] ?? 0), 'lateLabel' => 'not to be used', 'soon' => $states['due'] ?? 0, 'soonLabel' => 'due in '.LiftingEquipment::DUE_SOON_DAYS.' days'];
+        }
+
+        if ($this->viewer->can('fridges.view')) {
+            $states = Fridge::inUse()->with('lastReading')->get()->countBy(fn (Fridge $fridge): string => $fridge->status());
+            $rows[] = ['label' => 'Fridges', 'url' => route('fridges.index'), 'late' => $states['out'] ?? 0, 'lateLabel' => 'out of range', 'soon' => $states['missing'] ?? 0, 'soonLabel' => 'not read today'];
+        }
+
+        return $rows;
     }
 }

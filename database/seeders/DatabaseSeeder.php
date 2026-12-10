@@ -6,7 +6,9 @@ use App\Enums\DashboardVisibility;
 use App\Enums\DashboardWidgetType;
 use App\Enums\WidgetScope;
 use App\Models\AccessCredential;
+use App\Models\AfterHoursRequest;
 use App\Models\Announcement;
+use App\Models\AsbestosItem;
 use App\Models\Budget;
 use App\Models\Building;
 use App\Models\CleaningArea;
@@ -28,13 +30,17 @@ use App\Models\FireDrill;
 use App\Models\FireExtinguisher;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidTreatment;
+use App\Models\Fridge;
 use App\Models\FuelFillUp;
+use App\Models\GrittingArea;
+use App\Models\GrittingRun;
 use App\Models\HandoverNote;
 use App\Models\Incident;
 use App\Models\Inspection;
 use App\Models\InspectionTemplate;
 use App\Models\Invoice;
 use App\Models\LeaveRequest;
+use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
 use App\Models\Locker;
 use App\Models\LockerBank;
@@ -58,9 +64,12 @@ use App\Models\PestVisit;
 use App\Models\PettyCashTin;
 use App\Models\PolicyDocument;
 use App\Models\PpeIssue;
+use App\Models\PulseAnswer;
+use App\Models\PulseSubmission;
 use App\Models\PurchaseOrder;
 use App\Models\Risk;
 use App\Models\Room;
+use App\Models\SaltDelivery;
 use App\Models\Shift;
 use App\Models\Shipment;
 use App\Models\SiteInduction;
@@ -234,6 +243,13 @@ class DatabaseSeeder extends Seeder
         $this->seedDseAssessments($people);
         $this->seedWhereabouts($people);
         $this->seedPoolVehicleBookings($people);
+        $this->seedReturnToWork($people);
+        $this->seedAsbestos($people);
+        $this->seedFridges($people);
+        $this->seedGritting($people);
+        $this->seedPulse($people);
+        $this->seedLiftingEquipment($people);
+        $this->seedAfterHours($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1933,6 +1949,181 @@ class DatabaseSeeder extends Seeder
             VehicleBooking::create([
                 'vehicle_id' => $leaf->id, 'user_id' => $people[$who]->id, 'purpose' => $purpose,
                 'starts_at' => today()->addDays($fromDay)->setTime($fromHour, 0), 'ends_at' => today()->addDays($toDay)->setTime($toHour, 0),
+            ]);
+        }
+    }
+
+    /**
+     * A spell of sick leave with its return-to-work interview held. Priya's
+     * sick leave from the leave seed is still waiting for one.
+     */
+    private function seedReturnToWork($people): void
+    {
+        $leave = LeaveRequest::create([
+            'user_id' => $people['Derek Lamar']->id, 'type' => 'sick', 'starts_on' => today()->subDays(24), 'ends_on' => today()->subDays(22),
+            'days' => 3, 'reason' => 'Flu', 'status' => 'approved', 'decided_by_id' => $people['Alex Morgan']->id, 'decided_at' => now()->subDays(24),
+        ]);
+        $leave->returnToWorkInterview()->create([
+            'interviewer_id' => $people['Alex Morgan']->id, 'held_on' => today()->subDays(21), 'fit_for_work' => true,
+            'notes' => 'Feeling much better. No adjustments needed.',
+        ]);
+    }
+
+    /**
+     * The asbestos register: a few presumed and sampled materials, one of
+     * them found damaged at its last inspection.
+     */
+    private function seedAsbestos($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [ref, material, building, where, identified, risk, every, months on register, inspections: [months ago, condition, note]]
+        $items = [
+            ['ACM-001', 'Vinyl floor tiles', 'Building C', 'Ground floor canteen', 'presumed', 'low', 12, 30, [[11, 'good', null]]],
+            ['ACM-002', 'Pipe lagging', 'Power house', 'Plant room, north wall', 'confirmed', 'high', 6, 30, [[12, 'fair', null], [6, 'fair', null], [0, 'damaged', 'Lagging torn by the valve; area taped off, contractor booked.']]],
+            ['ACM-003', 'Textured ceiling coating', 'Gatehouse', 'Office ceiling', 'presumed', 'low', 12, 26, [[12, 'good', null]]],
+            ['ACM-004', 'Cement roof sheets', 'Workshop', 'Roof and gutters', 'confirmed', 'medium', 12, 40, [[25, 'good', null], [13, 'fair', 'Some weathering on the south side.']]],
+        ];
+        foreach ($items as [$reference, $material, $in, $where, $identified, $risk, $every, $monthsOn, $inspections]) {
+            $item = AsbestosItem::create(['reference' => $reference, 'material' => $material, 'building_id' => $building($in), 'location' => $where, 'identified' => $identified, 'condition' => $inspections[0][1], 'risk' => $risk, 'reinspect_months' => $every, 'action' => $risk === 'low' ? 'Manage in place, labelled' : 'Manage in place, labelled; no work without a permit']);
+            $item->forceFill(['created_at' => now()->subMonths($monthsOn)])->save();
+            foreach ($inspections as [$monthsAgo, $condition, $note]) {
+                $item->inspections()->create(['inspected_on' => today()->subMonths($monthsAgo)->subDays(3), 'condition' => $condition, 'inspected_by' => 'Northgate Surveys', 'note' => $note, 'user_id' => $people['Alex Morgan']->id]);
+            }
+        }
+    }
+
+    /**
+     * Canteen and first aid fridges with two weeks of readings; one freezer
+     * read warm this morning, and the medicine fridge hasn't been read today.
+     */
+    private function seedFridges($people): void
+    {
+        $canteen = Building::where('name', 'Building C')->value('id');
+        $fridges = [
+            Fridge::create(['name' => 'Canteen fridge 1', 'kind' => 'fridge', 'building_id' => $canteen, 'location' => 'Canteen kitchen', 'min_c' => 0, 'max_c' => 5]),
+            Fridge::create(['name' => 'Canteen fridge 2', 'kind' => 'fridge', 'building_id' => $canteen, 'location' => 'Canteen kitchen', 'min_c' => 0, 'max_c' => 5]),
+            Fridge::create(['name' => 'Canteen freezer', 'kind' => 'freezer', 'building_id' => $canteen, 'location' => 'Canteen store', 'min_c' => -25, 'max_c' => -18]),
+            Fridge::create(['name' => 'First aid medicine fridge', 'kind' => 'medical', 'building_id' => $canteen, 'location' => 'First aid room', 'min_c' => 2, 'max_c' => 8]),
+        ];
+        foreach (range(14, 0) as $daysAgo) {
+            foreach ($fridges as $index => $fridge) {
+                if ($daysAgo === 0 && $fridge->kind === 'medical') {
+                    continue;
+                }
+                $temperature = match ($fridge->kind) {
+                    'freezer' => $daysAgo === 0 ? -14.5 : -20 + ($daysAgo % 3) * 0.5,
+                    'medical' => 4 + ($daysAgo % 4) * 0.5,
+                    default => 2.5 + (($daysAgo + $index) % 4) * 0.5,
+                };
+                $fridge->readings()->create([
+                    'taken_at' => today()->subDays($daysAgo)->setTime(8, 10 + $index * 3), 'temperature_c' => $temperature, 'in_range' => $fridge->isInRange($temperature),
+                    'action' => $fridge->isInRange($temperature) ? null : 'Door not shut properly; closed it, moved stock to the other freezer and asked maintenance to check the seal.',
+                    'user_id' => $people[$daysAgo % 2 ? 'Tom Achebe' : 'Sam Okafor']->id,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * This winter's gritting so far: the usual areas, a salt delivery and a
+     * handful of frosty mornings.
+     */
+    private function seedGritting($people): void
+    {
+        foreach (['Main gate path', 'Staff car park', 'Visitor car park', 'Warehouse B loading yard', 'Building C steps and ramp'] as $position => $name) {
+            GrittingArea::create(['name' => $name, 'position' => $position + 1]);
+        }
+        SaltDelivery::create(['delivered_on' => today()->subDays(50), 'kg' => 2000, 'supplier' => 'Northern Salt Supplies', 'user_id' => $people['Alex Morgan']->id]);
+        // [days ago, hour, kg, air °C, areas (all when null), note]
+        $runs = [[21, 6, 220, -1.5, null, null], [12, 5, 260, -3.0, null, 'Hard frost forecast'], [11, 6, 120, -1.0, ['Main gate path', 'Building C steps and ramp'], null], [3, 5, 300, -4.5, null, 'Snow overnight; second pass on the steps at 8'], [1, 6, 240, -2.0, null, null]];
+        foreach ($runs as [$daysAgo, $hour, $kg, $air, $areas, $note]) {
+            GrittingRun::create([
+                'done_at' => today()->subDays($daysAgo)->setTime($hour, 30), 'areas' => $areas ?? GrittingArea::orderBy('position')->pluck('name')->all(),
+                'salt_kg' => $kg, 'air_temp_c' => $air, 'note' => $note, 'user_id' => $people['Sam Okafor']->id,
+            ]);
+        }
+    }
+
+    /**
+     * Six weeks of pulse answers, a dip three weeks ago, and this week's
+     * started by a few people (not Alex, who can still answer).
+     */
+    private function seedPulse($people): void
+    {
+        $week = PulseAnswer::currentWeek();
+        // [weeks ago, scores, comments]
+        $weeks = [
+            [5, [4, 4, 3, 5, 4, 3, 4, 2], ['Good week, the new rota helps.']],
+            [4, [4, 3, 4, 5, 4, 4, 3], []],
+            [3, [2, 3, 2, 1, 3, 2, 4, 3, 2], ['Too much overtime with two people off.', 'Heating in Building C was off all Tuesday.', 'Felt rushed all week.']],
+            [2, [3, 3, 4, 2, 3, 4, 3, 4], ['Better now the cover is sorted.']],
+            [1, [4, 5, 4, 3, 4, 5, 4, 4, 3], ['Thanks for the pizza on Friday!', 'Quiet, got lots done.']],
+            [0, [4, 3], []],
+        ];
+        foreach ($weeks as [$weeksAgo, $scores, $comments]) {
+            foreach ($scores as $i => $score) {
+                PulseAnswer::create(['week_start' => $week->subWeeks($weeksAgo), 'score' => $score, 'comment' => $comments[$i] ?? null]);
+            }
+        }
+        foreach (['Sam Okafor', 'Priya Natarajan'] as $name) {
+            PulseSubmission::create(['user_id' => $people[$name]->id, 'week_start' => $week]);
+        }
+    }
+
+    /**
+     * Lifting equipment: forklifts in date, a sling with defects to fix, a
+     * hoist overdue, a pallet lift that failed and a new sling not yet examined.
+     */
+    private function seedLiftingEquipment($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [ref, name, kind, building, where, swl kg, lifts people, months, [[days ago, result, defects, fix in days]]]
+        $items = [
+            ['LE-01', 'Counterbalance forklift FL-1', 'forklift', 'Warehouse B', 'Loading bay 1', 2500, false, 12, [[400, 'pass', null, null], [35, 'pass', null, null]]],
+            ['LE-02', 'Reach truck FL-2', 'forklift', 'Warehouse B', 'Racking aisles', 1600, false, 12, [[340, 'pass', null, null]]],
+            ['LE-03', 'Chain sling, 2 leg', 'accessory', 'Warehouse B', 'Sling rack', 2000, false, 6, [[20, 'defects', 'Hook safety latch worn on one leg', 10]]],
+            ['LE-04', 'Electric chain hoist', 'hoist', 'Building C', 'Plant room', 1000, false, 12, [[390, 'pass', null, null]]],
+            ['LE-05', 'Scissor lift', 'platform', 'Warehouse B', 'Charging bay', 230, true, 6, [[60, 'pass', null, null]]],
+            ['LE-06', 'Goods lift', 'lift', 'Building C', 'Rear stairwell', 1500, false, 12, [[15, 'fail', 'Door interlock not working; lift isolated', null]]],
+            ['LE-07', 'Round sling, 1 t', 'accessory', 'Warehouse B', 'Sling rack', 1000, false, 6, []],
+        ];
+        foreach ($items as [$reference, $name, $kind, $buildingName, $where, $swl, $liftsPeople, $months, $exams]) {
+            $item = LiftingEquipment::create([
+                'reference' => $reference, 'name' => $name, 'kind' => $kind, 'building_id' => $building($buildingName), 'location' => $where,
+                'swl_kg' => $swl, 'lifts_people' => $liftsPeople, 'exam_months' => $months,
+            ]);
+            foreach ($exams as [$daysAgo, $result, $defects, $fixIn]) {
+                $item->examinations()->create([
+                    'examined_on' => today()->subDays($daysAgo), 'examiner' => 'Allied Lifting Inspections', 'result' => $result,
+                    'defects' => $defects, 'fix_by' => $fixIn ? today()->subDays($daysAgo)->addDays($fixIn + 20) : null,
+                    'report_ref' => 'ALI-'.(4100 + $daysAgo), 'user_id' => $people['Sam Okafor']->id,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Out-of-hours requests: two approved for tonight, one waiting for
+     * security, one at the weekend, and a declined one from last week.
+     */
+    private function seedAfterHours($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        $today = today();
+        $nextSaturday = $today->copy()->next(Carbon::SATURDAY);
+        // [who, building, area, start, end, reason, status, decided by, note]
+        $requests = [
+            ['Tom Achebe', 'Building C', 'Server room', $today->copy()->setTime(19, 30), $today->copy()->setTime(23, 0), 'Core switch firmware upgrade', 'approved', 'Sam Okafor', null],
+            ['Derek Lamar', 'Warehouse B', 'Goods in', $today->copy()->addDay()->setTime(5, 0), $today->copy()->addDay()->setTime(7, 0), 'Early delivery from the port', 'approved', 'Sam Okafor', 'Gate code changed: ask at the gatehouse'],
+            ['Priya Natarajan', 'Building C', 'Finance office', $today->copy()->addDays(2)->setTime(18, 30), $today->copy()->addDays(2)->setTime(21, 0), 'Month-end close', 'pending', null, null],
+            ['Helena Brandt', 'Warehouse B', null, $nextSaturday->copy()->setTime(8, 0), $nextSaturday->copy()->setTime(13, 0), 'Stocktake prep', 'approved', 'Sam Okafor', null],
+            ['Tom Achebe', 'Building C', 'Roof plant', $today->copy()->subDays(6)->setTime(20, 0), $today->copy()->subDays(6)->setTime(22, 0), 'Look at the chiller alarm', 'declined', 'Sam Okafor', 'Not alone on the roof at night: book it with a contractor'],
+        ];
+        foreach ($requests as [$who, $buildingName, $area, $startsAt, $endsAt, $reason, $status, $decidedBy, $note]) {
+            AfterHoursRequest::create([
+                'user_id' => $people[$who]->id, 'building_id' => $building($buildingName), 'area' => $area, 'starts_at' => $startsAt, 'ends_at' => $endsAt,
+                'reason' => $reason, 'status' => $status, 'decided_by_id' => $decidedBy ? $people[$decidedBy]->id : null,
+                'decided_at' => $decidedBy ? $startsAt->copy()->subDays(1) : null, 'decision_note' => $note,
             ]);
         }
     }

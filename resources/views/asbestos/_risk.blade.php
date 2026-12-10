@@ -1,0 +1,1 @@
+<span @class(['pill', 'pill-fail' => $item->risk === 'high', 'status-waiting' => $item->risk === 'medium', 'status-closed' => $item->risk === 'low'])>{{ \App\Models\AsbestosItem::RISKS[$item->risk] ?? $item->risk }} risk</span>

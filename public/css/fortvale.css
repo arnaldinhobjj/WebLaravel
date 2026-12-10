@@ -2493,3 +2493,47 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .whos-in-counts { list-style: none; margin: 0 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; font-size: 0.9375rem; }
 .whos-in-names { margin: 0 0 8px; line-height: 1.5; }
 .whos-in-link { margin: 0; font-size: 0.875rem; }
+.action-done-form.rtw-form { display: grid; grid-template-columns: 1fr; gap: 8px; min-width: 320px; align-items: start; justify-items: stretch; }
+.rtw-form .field { margin: 0; }
+.rtw-form .plain-fieldset { margin: 0; }
+.rtw-form .plain-fieldset label { display: inline-flex; gap: 6px; align-items: center; margin-right: 16px; width: auto; }
+.rtw-form .plain-fieldset legend { margin-bottom: 4px; }
+.rtw-form button { justify-self: start; }
+.fridge-log-form { flex-wrap: wrap; max-width: 420px; }
+.fridge-log-form .field { margin: 0; }
+.fridge-log-form input[type=number] { width: 110px; }
+.gritting-area { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.gritting-toggle { display: inline; margin: 0; }
+
+/* Pulse survey */
+.pulse-layout { margin-top: 16px; display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .pulse-layout { grid-template-columns: 1fr; } }
+.pulse-scores { border: 0; padding: 0; margin: 0 0 14px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.pulse-scores legend { margin-bottom: 8px; font-weight: 600; }
+.pulse-score { position: relative; cursor: pointer; }
+.pulse-score input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.pulse-score span { display: flex; flex-direction: column; align-items: center; padding: 8px 2px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; color: var(--text-muted); }
+.pulse-score span strong { font-size: 18px; color: var(--text); }
+.pulse-score input:checked + span { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.pulse-score input:focus-visible + span { outline: 2px solid #2456d6; outline-offset: 1px; }
+.pulse-spread { display: flex; width: 160px; height: 12px; border-radius: 4px; overflow: hidden; background: var(--surface-2); }
+.pulse-spread-1 { background: #c0392b; }
+.pulse-spread-2 { background: #e67e22; }
+.pulse-spread-3 { background: #b8b8b8; }
+.pulse-spread-4 { background: #6fbf73; }
+.pulse-spread-5 { background: #2e8b57; }
+.pulse-comments li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.access-table tr.is-selected td { background: var(--accent-soft); }
+
+/* Out-of-hours requests */
+.after-hours-decide { display: grid; gap: 6px; margin-top: 8px; min-width: 200px; }
+.after-hours-buttons { display: flex; gap: 6px; }
+
+/* Checks due widget */
+.checks-due { list-style: none; margin: 0; padding: 0; }
+.checks-due li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.checks-due li:last-child { border-bottom: 0; }
+.checks-due-label { font-weight: 600; }
+.checks-due-count { color: var(--text-muted); }
+.checks-due-count.is-bad strong { color: var(--danger); }
+.checks-due-count.is-warn strong { color: #b26a00; }

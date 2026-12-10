@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Models\AfterHoursRequest;
+use App\Models\AsbestosItem;
 use App\Models\CleaningArea;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
@@ -10,6 +12,9 @@ use App\Models\DseAssessment;
 use App\Models\Equipment;
 use App\Models\FireAlarmTest;
 use App\Models\FireExtinguisher;
+use App\Models\Fridge;
+use App\Models\LeaveRequest;
+use App\Models\LiftingEquipment;
 use App\Models\LoneWorkSession;
 use App\Models\MeetingAction;
 use App\Models\OnCallWeek;
@@ -34,9 +39,10 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 
-#[Signature('reminders:send {--lone-working : Only check for lone workers who have missed a check-in}')]
-#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out, equipment calibration, missed lone-worker check-ins, on-call weeks, supplies requests waiting and pest control visits')]
+#[Signature('reminders:send {--lone-working : Only check for lone workers who have missed a check-in} {--fridges : Only check for fridges with no reading yet today}')]
+#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out, equipment calibration, missed lone-worker check-ins, on-call weeks, supplies requests waiting, pest control visits, meeting actions, PAT retests, DSE assessments, dock bookings, return-to-work interviews, asbestos re-inspections, lifting equipment examinations, unread fridges and out-of-hours requests waiting')]
 class SendDueDateReminders extends Command
 {
     /** Days before a contract's notice-by date to remind its owner. */
@@ -90,8 +96,21 @@ class SendDueDateReminders extends Command
     /** Days before someone's DSE assessment is a year old that they are reminded. */
     public const DSE_MILESTONES = [14, 0];
 
+    /** Days before an asbestos re-inspection is due that it joins the list. */
+    public const ASBESTOS_DAYS = 14;
+
+    /** Days before a LOLER thorough examination is due that it joins the list. */
+    public const LIFTING_DAYS = 14;
+
     public function handle(): int
     {
+        if ($this->option('fridges')) {
+            $sent = $this->remindAboutFridges();
+            $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
+
+            return self::SUCCESS;
+        }
+
         if ($this->option('lone-working')) {
             $sent = $this->remindAboutLoneWorkers();
             $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
@@ -105,7 +124,8 @@ class SendDueDateReminders extends Command
             + $this->remindAboutWaitingPost() + $this->remindAboutExtinguishers() + $this->remindAboutCleaning()
             + $this->remindAboutWaterChecks() + $this->remindAboutInductions() + $this->remindAboutCalibration()
             + $this->remindAboutLoneWorkers() + $this->remindAboutOnCall() + $this->remindAboutWaitingSupplies() + $this->remindAboutPestVisit()
-            + $this->remindAboutMeetingActions() + $this->remindAboutPatRetests() + $this->remindAboutDse() + $this->remindAboutDocksTomorrow();
+            + $this->remindAboutMeetingActions() + $this->remindAboutPatRetests() + $this->remindAboutDse() + $this->remindAboutDocksTomorrow()
+            + $this->remindAboutReturnToWork() + $this->remindAboutAsbestos() + $this->remindAboutLiftingEquipment() + $this->remindAboutOutOfHours();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -732,6 +752,131 @@ class SendDueDateReminders extends Command
     }
 
     /**
+     * Sick leave that has ended without a return-to-work interview, as one
+     * list for whoever approves leave, again whenever the list changes.
+     */
+    private function remindAboutReturnToWork(): int
+    {
+        $waiting = LeaveRequest::awaitingReturnToWork()->with('user')->orderBy('ends_on')->get();
+        if ($waiting->isEmpty()) {
+            return 0;
+        }
+
+        $count = $waiting->count();
+
+        return $this->sendOnce(
+            'return-to-work:'.$waiting->pluck('id')->sort()->implode(','),
+            $this->peopleWhoCan('leave.approve'),
+            new DueDateReminder(
+                "{$count} return-to-work ".str('interview')->plural($count).' to hold',
+                'Back from sick leave: '.$waiting->take(3)->map(fn (LeaveRequest $leave): string => $leave->user->name)->implode(', ').'.',
+                route('return-to-work.index', [], false),
+            ),
+        );
+    }
+
+    /**
+     * Asbestos in place that is poor or damaged, or due or overdue a
+     * re-inspection, once a week and again when the list changes.
+     */
+    private function remindAboutAsbestos(): int
+    {
+        $due = AsbestosItem::inPlace()->with('lastInspection')->orderBy('reference')->get()
+            ->filter(fn (AsbestosItem $item): bool => $item->status() === 'damaged' || $item->nextDueOn()->lte(today()->addDays(self::ASBESTOS_DAYS)))->values();
+        if ($due->isEmpty()) {
+            return 0;
+        }
+
+        $count = $due->count();
+        $damaged = $due->filter(fn (AsbestosItem $item): bool => $item->status() === 'damaged')->count();
+
+        return $this->sendOnce(
+            'asbestos-due:'.today()->format('o-W').':'.$due->pluck('id')->sort()->implode(','),
+            $this->peopleWhoCan('asbestos.edit'),
+            new DueDateReminder(
+                "{$count} asbestos ".str('item')->plural($count).' to inspect',
+                ($damaged ? "{$damaged} poor or damaged. " : '').'First: '.$due->take(3)->pluck('reference')->implode(', ').'.',
+                route('asbestos.index', [], false),
+            ),
+        );
+    }
+
+    /**
+     * Lifting equipment in use that failed, was never examined, has defects
+     * or is due its LOLER examination, once a week and when the list changes.
+     */
+    private function remindAboutLiftingEquipment(): int
+    {
+        $due = LiftingEquipment::inUse()->with('lastExamination')->orderBy('reference')->get()
+            ->filter(fn (LiftingEquipment $item): bool => in_array($item->status(), ['unsafe', 'repair_overdue', 'never', 'overdue', 'defects'], true)
+                || $item->nextDueOn()?->lte(today()->addDays(self::LIFTING_DAYS)))->values();
+        if ($due->isEmpty()) {
+            return 0;
+        }
+
+        $count = $due->count();
+        $stopped = $due->filter(fn (LiftingEquipment $item): bool => ! $item->isSafeToUse())->count();
+
+        return $this->sendOnce(
+            'lifting-due:'.today()->format('o-W').':'.$due->pluck('id')->sort()->implode(','),
+            $this->peopleWhoCan('lifting.edit'),
+            new DueDateReminder(
+                "{$count} lifting ".str('item')->plural($count).' to examine or repair',
+                ($stopped ? "{$stopped} not to be used. " : '').'First: '.$due->take(3)->pluck('reference')->implode(', ').'.',
+                route('lifting.index', [], false),
+            ),
+        );
+    }
+
+    /**
+     * Fridges in use with no reading yet today; run late morning.
+     */
+    private function remindAboutFridges(): int
+    {
+        $missing = Fridge::inUse()->with('lastReading')->orderBy('name')->get()
+            ->filter(fn (Fridge $fridge): bool => $fridge->status() === 'missing')->values();
+        if ($missing->isEmpty()) {
+            return 0;
+        }
+
+        $count = $missing->count();
+
+        return $this->sendOnce(
+            'fridges-unread:'.today()->toDateString(),
+            $this->peopleWhoCan('fridges.log'),
+            new DueDateReminder(
+                "{$count} ".str('fridge')->plural($count).' not read today',
+                $missing->take(3)->pluck('name')->implode(', ').($count > 3 ? ' and more.' : '.'),
+                route('fridges.index', [], false),
+            ),
+        );
+    }
+
+    /**
+     * Out-of-hours requests for tonight that nobody has decided yet.
+     */
+    private function remindAboutOutOfHours(): int
+    {
+        [$from, $until] = AfterHoursRequest::tonight();
+        $waiting = AfterHoursRequest::where('status', 'pending')->overlapping($from, $until)->with('user')->orderBy('starts_at')->get();
+        if ($waiting->isEmpty()) {
+            return 0;
+        }
+
+        $count = $waiting->count();
+
+        return $this->sendOnce(
+            'after-hours-waiting:'.today()->toDateString().':'.$waiting->pluck('id')->sort()->implode(','),
+            $this->peopleWhoCan('after_hours.approve'),
+            new DueDateReminder(
+                "{$count} out-of-hours ".str('request')->plural($count).' for tonight waiting',
+                $waiting->take(3)->map(fn (AfterHoursRequest $request): string => "{$request->user->name} from {$request->starts_at->format('H:i')}")->implode(', ').'.',
+                route('after-hours.index', ['tab' => 'pending'], false),
+            ),
+        );
+    }
+
+    /**
      * Everyone with a permission.
      *
      * @return Collection<int, User>
@@ -757,12 +902,17 @@ class SendDueDateReminders extends Command
     }
 
     /**
-     * Sends the reminder unless one with the same key went out before.
+     * Sends the reminder unless one with the same key went out before. Keys
+     * that list record IDs can outgrow the 120-character column, so a long
+     * key is stored as its prefix and a hash of the whole key.
      *
      * @param  Collection<int, User>  $recipients
      */
     private function sendOnce(string $key, Collection $recipients, DueDateReminder $reminder): int
     {
+        if (strlen($key) > 120) {
+            $key = Str::limit(Str::before($key, ':'), 40, '').':'.hash('sha256', $key);
+        }
         $sent = DB::connection(config('fortvale.connections.people'))->table('sent_reminders');
         if ($recipients->isEmpty() || $sent->clone()->where('reminder_key', $key)->exists()) {
             return 0;

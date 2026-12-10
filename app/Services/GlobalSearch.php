@@ -2,8 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\AfterHoursRequest;
+use App\Models\AsbestosItem;
 use App\Models\Desk;
 use App\Models\DockBooking;
+use App\Models\Fridge;
+use App\Models\LiftingEquipment;
 use App\Models\Locker;
 use App\Models\Meeting;
 use App\Models\Parcel;
@@ -268,6 +272,58 @@ class GlobalSearch
                     'title' => collect([$booking->haulier, $booking->reference])->filter()->implode(' · '),
                     'detail' => "{$booking->dock->name} · {$booking->starts_at->format('D j M')} {$booking->timeRange()}",
                     'url' => route('docks.index', ['date' => $booking->starts_at->toDateString()]).'#dock-booking-'.$booking->id,
+                ])];
+        }
+
+        if ($me->hasPermission('asbestos.view')) {
+            $groups[] = ['Asbestos', route('asbestos.index'), AsbestosItem::query()
+                ->where(fn (Builder $query) => $lower($lower($lower($query, 'reference'), 'material'), 'location'))
+                ->with(['building', 'lastInspection'])->orderByRaw('removed_on is not null')->orderBy('reference')->limit($perGroup)->get()
+                ->map(fn (AsbestosItem $item): array => [
+                    'title' => "{$item->reference} · {$item->material}",
+                    'detail' => $item->removed_on ? 'Removed' : $item->place(),
+                    'url' => route('asbestos.show', $item),
+                ])];
+        }
+
+        if ($me->hasPermission('fridges.view')) {
+            $groups[] = ['Fridges', route('fridges.index'), Fridge::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'name'), 'location'))
+                ->with('building')->orderByRaw('retired_at is not null')->orderBy('name')->limit($perGroup)->get()
+                ->map(fn (Fridge $fridge): array => [
+                    'title' => $fridge->name,
+                    'detail' => $fridge->retired_at ? 'Retired' : $fridge->place(),
+                    'url' => route('fridges.show', $fridge),
+                ])];
+        }
+
+        if ($me->hasPermission('lifting.view')) {
+            $groups[] = ['Lifting equipment', route('lifting.index'), LiftingEquipment::query()
+                ->where(fn (Builder $query) => $lower($lower($lower($query, 'reference'), 'name'), 'location'))
+                ->with('building')->orderByRaw('retired_on is not null')->orderBy('reference')->limit($perGroup)->get()
+                ->map(fn (LiftingEquipment $item): array => [
+                    'title' => "{$item->reference} · {$item->name}",
+                    'detail' => $item->retired_on ? 'Retired' : collect([$item->loadLabel(), $item->place()])->filter()->implode(' · '),
+                    'url' => route('lifting.show', $item),
+                ])];
+        }
+
+        if ($me->hasPermission('after_hours.approve')) {
+            // Requests still standing; past and declined ones are history.
+            $tonightUntil = AfterHoursRequest::tonight()[1];
+            $groups[] = ['Out of hours', route('after-hours.index'), AfterHoursRequest::query()
+                ->live()->where('ends_at', '>', now())
+                ->where(fn (Builder $query) => $query->where(fn (Builder $inner) => $lower($lower($inner, 'reason'), 'area'))
+                    ->orWhereIn('user_id', User::query()->whereRaw('lower(name) like ?', [$like])->limit(50)->pluck('id')))
+                ->with(['user', 'building'])->orderBy('starts_at')->limit($perGroup)->get()
+                ->map(fn (AfterHoursRequest $request): array => [
+                    'title' => "{$request->user->name} · {$request->reason}",
+                    'detail' => $request->when().' · '.AfterHoursRequest::STATUSES[$request->status],
+                    'url' => route('after-hours.index', ['tab' => match (true) {
+                        $request->status === 'pending' => 'pending',
+                        $request->starts_at->lt($tonightUntil) => 'tonight',
+                        default => 'upcoming',
+                    }]).'#request-'.$request->id,
                 ])];
         }
 

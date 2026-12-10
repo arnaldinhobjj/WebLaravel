@@ -45,6 +45,10 @@ class StoreDashboardWidgetRequest extends DashboardWidgetRequest
                     $validator->errors()->add('type', 'You don’t have access to the in/out board.');
                 }
 
+                if ($type === DashboardWidgetType::ChecksDue && ! collect(DashboardWidgetType::CHECKS_DUE_PERMISSIONS)->contains(fn (string $permission): bool => $this->editor()->can($permission))) {
+                    $validator->errors()->add('type', 'You don’t have access to any of the safety registers.');
+                }
+
                 if ($type === DashboardWidgetType::Table) {
                     $available = $this->tables()->availableTo($this->editor());
                     if ($available === []) {

@@ -4,11 +4,13 @@ use App\Http\Controllers\AccessController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\ActionRunController;
 use App\Http\Controllers\ActivityController;
+use App\Http\Controllers\AfterHoursController;
 use App\Http\Controllers\AiController;
 use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\AsbestosController;
 use App\Http\Controllers\AssetReportController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\BudgetController;
@@ -41,7 +43,9 @@ use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\FindController;
 use App\Http\Controllers\FireSafetyController;
 use App\Http\Controllers\FirstAidController;
+use App\Http\Controllers\FridgeController;
 use App\Http\Controllers\FuelFillUpController;
+use App\Http\Controllers\GrittingController;
 use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
@@ -49,6 +53,7 @@ use App\Http\Controllers\InductionController;
 use App\Http\Controllers\InspectionController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LeaveController;
+use App\Http\Controllers\LiftingEquipmentController;
 use App\Http\Controllers\LockerController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\LoneWorkingController;
@@ -71,7 +76,9 @@ use App\Http\Controllers\PettyCashController;
 use App\Http\Controllers\PolicyController;
 use App\Http\Controllers\PoolVehicleController;
 use App\Http\Controllers\PpeController;
+use App\Http\Controllers\PulseController;
 use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\ReturnToWorkController;
 use App\Http\Controllers\RiskController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\SavedReplyController;
@@ -351,6 +358,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->name('store');
         Route::post('/{leave}/decide', 'decide')->whereNumber('leave')->name('decide');
         Route::post('/{leave}/cancel', 'cancel')->whereNumber('leave')->name('cancel');
+    });
+
+    // Return to work: interviews after sick leave, by whoever approves leave.
+    Route::prefix('return-to-work')->name('return-to-work.')->middleware('can:leave.approve')->controller(ReturnToWorkController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/{leave}', 'store')->whereNumber('leave')->name('store');
     });
 
     Route::prefix('announcements')->name('announcements.')->middleware('can:announcements.view')->controller(AnnouncementController::class)->group(function () {
@@ -795,6 +808,62 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{area}', 'destroyArea')->whereNumber('area')->middleware('can:cleaning.edit')->name('areas.destroy');
     });
 
+    // Out of hours: requests to be on site outside normal hours, approved by security.
+    Route::prefix('out-of-hours')->name('after-hours.')->middleware('can:after_hours.view')->controller(AfterHoursController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:after_hours.create')->name('store');
+        Route::prefix('/{afterHours}')->whereNumber('afterHours')->group(function () {
+            Route::post('/approve', 'approve')->middleware('can:after_hours.approve')->name('approve');
+            Route::post('/decline', 'decline')->middleware('can:after_hours.approve')->name('decline');
+            Route::post('/cancel', 'cancel')->name('cancel');
+        });
+    });
+
+    // Lifting equipment: LOLER register and thorough examinations.
+    Route::prefix('lifting')->name('lifting.')->middleware('can:lifting.view')->controller(LiftingEquipmentController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:lifting.edit')->name('store');
+        Route::prefix('/{equipment}')->whereNumber('equipment')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:lifting.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:lifting.edit')->name('retire');
+            Route::post('/examinations', 'storeExamination')->middleware('can:lifting.edit')->name('examinations.store');
+        });
+    });
+
+    // Gritting: winter gritting rounds, the areas they cover and salt stock.
+    Route::prefix('gritting')->name('gritting.')->middleware('can:gritting.view')->controller(GrittingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/runs', 'storeRun')->middleware('can:gritting.log')->name('runs.store');
+        Route::post('/deliveries', 'storeDelivery')->middleware('can:gritting.edit')->name('deliveries.store');
+        Route::post('/areas', 'storeArea')->middleware('can:gritting.edit')->name('areas.store');
+        Route::post('/areas/{area}/toggle', 'toggleArea')->whereNumber('area')->middleware('can:gritting.edit')->name('areas.toggle');
+    });
+
+    // Fridges: daily temperature readings of fridges and freezers.
+    Route::prefix('fridges')->name('fridges.')->middleware('can:fridges.view')->controller(FridgeController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:fridges.edit')->name('store');
+        Route::prefix('/{fridge}')->whereNumber('fridge')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:fridges.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:fridges.edit')->name('retire');
+            Route::post('/readings', 'storeReading')->middleware('can:fridges.log')->name('readings.store');
+        });
+    });
+
+    // Asbestos: the register of asbestos-containing materials and their inspections.
+    Route::prefix('asbestos')->name('asbestos.')->middleware('can:asbestos.view')->controller(AsbestosController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:asbestos.edit')->name('store');
+        Route::prefix('/{item}')->whereNumber('item')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:asbestos.edit')->name('update');
+            Route::post('/remove', 'remove')->middleware('can:asbestos.edit')->name('remove');
+            Route::post('/inspections', 'storeInspection')->middleware('can:asbestos.edit')->name('inspections.store');
+        });
+    });
+
     // PAT testing: portable appliances and their electrical safety tests.
     Route::prefix('pat')->name('pat.')->middleware('can:pat.view')->controller(PatController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -855,6 +924,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/{checklist}', 'show')->whereNumber('checklist')->name('show');
         Route::post('/{checklist}/items/{item}', 'toggle')->whereNumber(['checklist', 'item'])->middleware('can:onboarding.edit')->name('toggle');
         Route::delete('/{checklist}', 'destroy')->whereNumber('checklist')->middleware('can:onboarding.edit')->name('destroy');
+    });
+
+    // Pulse: the anonymous weekly how-was-your-week question.
+    Route::prefix('pulse')->name('pulse.')->middleware('can:pulse.view')->controller(PulseController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
     });
 
     // Thanks: public thank-yous between colleagues.
