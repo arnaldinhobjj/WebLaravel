@@ -15,7 +15,10 @@ use App\Models\CompanyEvent;
 use App\Models\Contract;
 use App\Models\ContractorVisit;
 use App\Models\CorrectiveAction;
+use App\Models\CourierBooking;
+use App\Models\CustomerReturn;
 use App\Models\Defibrillator;
+use App\Models\DeliveryDiscrepancy;
 use App\Models\DockBooking;
 use App\Models\DseAssessment;
 use App\Models\EmergencyLight;
@@ -40,6 +43,7 @@ use App\Models\LoneWorkSession;
 use App\Models\MeetingAction;
 use App\Models\OnCallWeek;
 use App\Models\OneToOne;
+use App\Models\PackagingMovement;
 use App\Models\Parcel;
 use App\Models\PatAppliance;
 use App\Models\PenaltyCharge;
@@ -52,8 +56,10 @@ use App\Models\RackingRun;
 use App\Models\SafetyStation;
 use App\Models\ShiftSwap;
 use App\Models\SiteInduction;
+use App\Models\StockBatch;
 use App\Models\Substance;
 use App\Models\SupplierCertificate;
+use App\Models\SupplierReturn;
 use App\Models\SupplyRequest;
 use App\Models\Timesheet;
 use App\Models\TrainingRecord;
@@ -61,6 +67,7 @@ use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WaterOutlet;
+use App\Models\YardTrailer;
 use App\Notifications\DueDateReminder;
 use App\Services\SafetyCover;
 use Carbon\CarbonInterface;
@@ -178,7 +185,7 @@ class SendDueDateReminders extends Command
             + $this->remindAboutReturnToWork() + $this->remindAboutAsbestos() + $this->remindAboutLiftingEquipment() + $this->remindAboutOutOfHours()
             + $this->remindAboutSafetyChecks() + $this->remindAboutSafetyRegisters() + $this->remindAboutLeavers()
             + $this->remindAboutPeopleRegisters() + $this->remindManagers() + $this->remindAboutTimesheetsSwapsAndEvents()
-            + $this->remindAboutSecurityRegisters();
+            + $this->remindAboutSecurityRegisters() + $this->remindAboutLogisticsRegisters();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -1245,6 +1252,124 @@ class SendDueDateReminders extends Command
                     new DueDateReminder($title, PurchaseOrder::money($charge->amountDueCents()).' to '.$charge->issuer.'.', route('penalty-charges.edit', $charge, false)),
                 );
             }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Logistics: delivery discrepancies the supplier hasn't put right,
+     * supplier returns not sent or not credited, packaging balances that
+     * haven't moved, courier bookings waiting to be booked, missed or not
+     * delivered, trailers left in the yard, batches about to expire or
+     * past their date, and customer returns that haven't arrived or
+     * haven't been inspected.
+     */
+    private function remindAboutLogisticsRegisters(): int
+    {
+        $sent = 0;
+
+        $buyers = null;
+        foreach (DeliveryDiscrepancy::with('supplier')->where('status', 'raised')->whereDate('raised_on', '<', today()->subDays(DeliveryDiscrepancy::CHASE_DAYS))->get() as $discrepancy) {
+            $sent += $this->sendOnce(
+                "discrepancy-chase:{$discrepancy->id}",
+                $buyers ??= $this->peopleWhoCan('discrepancies.edit'),
+                new DueDateReminder("Chase {$discrepancy->supplier?->name} about {$discrepancy->item}", 'Raised with them on '.$discrepancy->raised_on->format('j M').' and not put right yet.', route('discrepancies.edit', $discrepancy, false)),
+            );
+        }
+
+        $returners = null;
+        foreach (SupplierReturn::with('supplier')->whereIn('status', ['authorised', 'sent'])->get()->filter->isLate() as $return) {
+            [$title, $detail] = $return->status === 'authorised'
+                ? ["Send {$return->number()} back to {$return->supplier->name}", 'They authorised it on '.$return->authorised_on->format('j M').'.']
+                : ["No credit yet for {$return->number()} from {$return->supplier->name}", 'Sent back on '.$return->sent_on->format('j M').'.'];
+            $sent += $this->sendOnce(
+                "supplier-return-late:{$return->id}:{$return->status}",
+                $returners ??= $this->peopleWhoCan('supplier_returns.edit'),
+                new DueDateReminder($title, $detail, route('supplier-returns.show', $return, false)),
+            );
+        }
+
+        $idle = PackagingMovement::balances()->filter(fn (array $row): bool => $row['idle']);
+        if ($idle->isNotEmpty()) {
+            $packers = $this->peopleWhoCan('packaging.edit');
+            foreach ($idle as $row) {
+                $count = abs($row['balance']).' '.$row['type']->name;
+                $sent += $this->sendOnce(
+                    'packaging-idle:'.mb_strtolower($row['counterparty']).'|'.$row['type']->id.':'.$row['last_moved_on']->toDateString(),
+                    $packers,
+                    new DueDateReminder(
+                        $row['balance'] > 0 ? "We still hold {$count} from {$row['counterparty']}" : "{$row['counterparty']} still holds {$count} of ours",
+                        'Nothing has moved since '.$row['last_moved_on']->format('j M Y').($row['deposit_cents'] > 0 ? '; '.PurchaseOrder::money($row['deposit_cents']).' in deposits.' : '.'),
+                        route('packaging.index', [], false),
+                    ),
+                );
+            }
+        }
+
+        $couriers = null;
+        foreach (CourierBooking::with('requestedBy')->whereIn('status', ['requested', 'booked', 'collected'])->get() as $booking) {
+            [$key, $title, $detail, $toRequester] = match (true) {
+                $booking->status === 'requested' && $booking->created_at->lt(today()) => [
+                    "courier-unbooked:{$booking->id}", "Book a courier for {$booking->number()} to {$booking->recipient}",
+                    'Asked for on '.$booking->created_at->format('j M').($booking->needed_by ? ', needed by '.$booking->needed_by->format('j M').'.' : '.'), false,
+                ],
+                $booking->missedCollection() => [
+                    "courier-missed:{$booking->id}:{$booking->collection_on->toDateString()}", "{$booking->number()} to {$booking->recipient} wasn’t collected",
+                    "{$booking->carrierLabel()} was booked to collect it on ".$booking->collection_on->format('j M').'.', true,
+                ],
+                $booking->needsChasing() => [
+                    "courier-chase:{$booking->id}", "Chase {$booking->carrierLabel()} about {$booking->number()}",
+                    'Collected on '.$booking->collection_on->format('j M').' and not delivered to '.$booking->recipient.' yet.', true,
+                ],
+                default => [null, null, null, false],
+            };
+            if ($key !== null) {
+                $couriers ??= $this->peopleWhoCan('couriers.edit');
+                $sent += $this->sendOnce(
+                    $key,
+                    $toRequester ? $couriers->concat([$booking->requestedBy])->filter()->unique('id')->values() : $couriers,
+                    new DueDateReminder($title, $detail, route('couriers.show', $booking, false)),
+                );
+            }
+        }
+
+        $yard = null;
+        foreach (YardTrailer::with('building')->onYard()->where('arrived_at', '<', now()->subHours(YardTrailer::DWELL_HOURS))->get() as $trailer) {
+            $sent += $this->sendOnce(
+                "yard-overstay:{$trailer->id}",
+                $yard ??= $this->peopleWhoCan('yard.edit'),
+                new DueDateReminder("{$trailer->trailer_number} has been in the yard since ".$trailer->arrived_at->format('D j M'), "{$trailer->haulier} at {$trailer->building?->name}. Send it on, or ask the haulier to collect it.", route('yard.index', [], false).'#trailer-'.$trailer->id),
+            );
+        }
+
+        $stockKeepers = null;
+        foreach (StockBatch::with(['item', 'warehouse'])->expiring()->orderBy('expires_on')->get() as $batch) {
+            $milestone = $batch->isExpired() ? 'expired' : $this->milestone($batch->expires_on, [StockBatch::EXPIRING_DAYS, 7]);
+            if ($milestone === null) {
+                continue;
+            }
+            $sent += $this->sendOnce(
+                "batch-expiry:{$batch->id}:{$milestone}",
+                $stockKeepers ??= $this->peopleWhoCan('stock.adjust'),
+                new DueDateReminder(
+                    $batch->isExpired() ? "Lot {$batch->lot_number} of {$batch->item->name} has expired" : "Lot {$batch->lot_number} of {$batch->item->name} expires on ".$batch->expires_on->format('j M'),
+                    "{$batch->quantity} {$batch->item->unit} left in {$batch->warehouse->name}.",
+                    route('stock.batches.expiring', [], false),
+                ),
+            );
+        }
+
+        $customerReturns = null;
+        foreach (CustomerReturn::query()->whereIn('status', ['expected', 'received'])->get()->filter->isLate() as $return) {
+            [$title, $detail] = $return->status === 'expected'
+                ? ["{$return->number()} from {$return->customer} hasn’t arrived", 'Expected since '.$return->created_at->format('j M').'. Chase the customer, or cancel it.']
+                : ["Inspect {$return->number()} from {$return->customer}", 'It came back on '.$return->received_on->format('j M').'.'];
+            $sent += $this->sendOnce(
+                "customer-return-late:{$return->id}:{$return->status}",
+                $customerReturns ??= $this->peopleWhoCan('customer_returns.edit'),
+                new DueDateReminder($title, $detail, route('customer-returns.show', $return, false)),
+            );
         }
 
         return $sent;

@@ -14,7 +14,10 @@ use App\Models\CompanyEvent;
 use App\Models\Contract;
 use App\Models\ContractorVisit;
 use App\Models\CorrectiveAction;
+use App\Models\CourierBooking;
+use App\Models\CustomerReturn;
 use App\Models\Defibrillator;
+use App\Models\DeliveryDiscrepancy;
 use App\Models\DockBooking;
 use App\Models\DseAssessment;
 use App\Models\EmergencyLight;
@@ -40,6 +43,8 @@ use App\Models\LockupCheck;
 use App\Models\LoneWorkSession;
 use App\Models\Meeting;
 use App\Models\OnCallWeek;
+use App\Models\PackagingMovement;
+use App\Models\PackagingType;
 use App\Models\Parcel;
 use App\Models\PatAppliance;
 use App\Models\PenaltyCharge;
@@ -55,9 +60,12 @@ use App\Models\Shift;
 use App\Models\ShiftSwap;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
+use App\Models\StockBatch;
+use App\Models\StockItem;
 use App\Models\Substance;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
+use App\Models\SupplierReturn;
 use App\Models\SupplyRequest;
 use App\Models\Tag;
 use App\Models\Timesheet;
@@ -67,8 +75,10 @@ use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleBooking;
+use App\Models\Warehouse;
 use App\Models\WaterCheck;
 use App\Models\WaterOutlet;
+use App\Models\YardTrailer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -603,6 +613,81 @@ class DueDateReminderTest extends TestCase
             'Pay PCN1 by 12 Dec for the discount — £35.00 to Council.',
             'PCN2 for KE22STR is overdue — £70.00 to Council.',
         ], $bells($fleet));
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+    }
+
+    public function test_logistics_registers_remind_whoever_looks_after_them(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $buyer = User::factory()->withPermissions('discrepancies.edit', 'supplier_returns.edit', 'packaging.edit', 'customer_returns.edit')->create();
+        $courierDesk = User::factory()->withPermissions('couriers.edit')->create();
+        $yardLead = User::factory()->withPermissions('yard.edit')->create();
+        $storeman = User::factory()->withPermissions('stock.adjust')->create();
+        $requester = User::factory()->create();
+
+        $nordic = Supplier::factory()->create(['name' => 'Nordic Tools']);
+        DeliveryDiscrepancy::create(['supplier_id' => $nordic->id, 'received_on' => '2026-11-28', 'kind' => 'damaged', 'item' => 'Drill bits', 'status' => 'raised', 'raised_on' => '2026-12-01']);
+        DeliveryDiscrepancy::create(['supplier_id' => $nordic->id, 'received_on' => '2026-12-04', 'kind' => 'short', 'item' => 'Gloves', 'status' => 'raised', 'raised_on' => '2026-12-05']);
+        DeliveryDiscrepancy::create(['supplier_id' => $nordic->id, 'received_on' => '2026-11-01', 'kind' => 'short', 'item' => 'Tape', 'status' => 'open']);
+
+        SupplierReturn::create(['supplier_id' => $nordic->id, 'reason' => 'damaged', 'status' => 'authorised', 'authorised_on' => '2026-12-01']);
+        SupplierReturn::create(['supplier_id' => $nordic->id, 'reason' => 'damaged', 'status' => 'sent', 'sent_on' => '2026-10-20']);
+        SupplierReturn::create(['supplier_id' => $nordic->id, 'reason' => 'damaged', 'status' => 'sent', 'sent_on' => '2026-11-20']);
+
+        $pallet = PackagingType::create(['name' => 'CHEP pallet', 'deposit_cents' => 800]);
+        PackagingMovement::create(['packaging_type_id' => $pallet->id, 'counterparty' => 'Acme Foods', 'direction' => 'in', 'quantity' => 10, 'moved_on' => '2026-09-01']);
+        PackagingMovement::create(['packaging_type_id' => $pallet->id, 'counterparty' => 'Brook Dairy', 'direction' => 'out', 'quantity' => 4, 'moved_on' => '2026-12-01']);
+
+        $parcel = ['requested_by_id' => $requester->id, 'address' => '1 High Street', 'postcode' => 'BA1 1AA', 'contents' => 'Papers', 'parcels' => 1, 'service' => 'standard'];
+        CourierBooking::create([...$parcel, 'recipient' => 'Mill Ltd', 'status' => 'requested', 'needed_by' => '2026-12-11'])->forceFill(['created_at' => '2026-12-09 15:00'])->save();
+        CourierBooking::create([...$parcel, 'recipient' => 'Fresh Ltd', 'status' => 'requested']);
+        CourierBooking::create([...$parcel, 'recipient' => 'Quay Ltd', 'status' => 'booked', 'carrier' => 'dpd', 'collection_on' => '2026-12-09']);
+        CourierBooking::create([...$parcel, 'recipient' => 'Slow Ltd', 'status' => 'collected', 'carrier' => 'ups', 'collection_on' => '2026-12-01']);
+
+        $warehouse = Building::factory()->create(['name' => 'Warehouse']);
+        $trailer = ['building_id' => $warehouse->id, 'purpose' => 'inbound', 'load' => 'loaded'];
+        YardTrailer::create([...$trailer, 'trailer_number' => 'TR 100', 'haulier' => 'Haulfast', 'arrived_at' => '2026-12-07 06:00']);
+        YardTrailer::create([...$trailer, 'trailer_number' => 'TR 200', 'haulier' => 'Haulfast', 'arrived_at' => '2026-12-09 06:00']);
+        YardTrailer::create([...$trailer, 'trailer_number' => 'TR 300', 'haulier' => 'Haulfast', 'arrived_at' => '2026-12-01 06:00', 'departed_at' => '2026-12-02 06:00']);
+
+        $sealant = StockItem::factory()->create(['name' => 'Fire sealant', 'unit' => 'tubes', 'min_level' => 0]);
+        $store = Warehouse::factory()->create(['name' => 'Main store']);
+        $batch = ['stock_item_id' => $sealant->id, 'warehouse_id' => $store->id, 'received_on' => '2026-06-01'];
+        StockBatch::create([...$batch, 'lot_number' => 'A0', 'expires_on' => '2026-12-09', 'quantity' => 2]);
+        StockBatch::create([...$batch, 'lot_number' => 'A1', 'expires_on' => '2026-12-15', 'quantity' => 4]);
+        StockBatch::create([...$batch, 'lot_number' => 'A2', 'expires_on' => '2026-12-15', 'quantity' => 0]);
+        StockBatch::create([...$batch, 'lot_number' => 'A3', 'expires_on' => '2027-03-01', 'quantity' => 6]);
+
+        CustomerReturn::create(['customer' => 'Hillside Clinic', 'reason' => 'faulty', 'item' => 'Filter', 'quantity' => 1, 'status' => 'expected'])->forceFill(['created_at' => '2026-11-20 10:00'])->save();
+        CustomerReturn::create(['customer' => 'Bay Cafe', 'reason' => 'faulty', 'item' => 'Kettle', 'quantity' => 1, 'status' => 'received', 'received_on' => '2026-12-05']);
+        CustomerReturn::create(['customer' => 'Hill Farm', 'reason' => 'faulty', 'item' => 'Kettle', 'quantity' => 1, 'status' => 'received', 'received_on' => '2026-12-09']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertEqualsCanonicalizing([
+            'Chase Nordic Tools about Drill bits — Raised with them on 1 Dec and not put right yet.',
+            'Send RTN-0001 back to Nordic Tools — They authorised it on 1 Dec.',
+            'No credit yet for RTN-0002 from Nordic Tools — Sent back on 20 Oct.',
+            'We still hold 10 CHEP pallet from Acme Foods — Nothing has moved since 1 Sep 2026; £80.00 in deposits.',
+            'CR-0001 from Hillside Clinic hasn’t arrived — Expected since 20 Nov. Chase the customer, or cancel it.',
+            'Inspect CR-0002 from Bay Cafe — It came back on 5 Dec.',
+        ], $bells($buyer));
+        $this->assertEqualsCanonicalizing([
+            'Book a courier for CB-0001 to Mill Ltd — Asked for on 9 Dec, needed by 11 Dec.',
+            'CB-0003 to Quay Ltd wasn’t collected — DPD was booked to collect it on 9 Dec.',
+            'Chase UPS about CB-0004 — Collected on 1 Dec and not delivered to Slow Ltd yet.',
+        ], $bells($courierDesk));
+        $this->assertEqualsCanonicalizing([
+            'CB-0003 to Quay Ltd wasn’t collected — DPD was booked to collect it on 9 Dec.',
+            'Chase UPS about CB-0004 — Collected on 1 Dec and not delivered to Slow Ltd yet.',
+        ], $bells($requester));
+        $this->assertSame(['TR 100 has been in the yard since Mon 7 Dec — Haulfast at Warehouse. Send it on, or ask the haulier to collect it.'], $bells($yardLead));
+        $this->assertEqualsCanonicalizing([
+            'Lot A0 of Fire sealant has expired — 2 tubes left in Main store.',
+            'Lot A1 of Fire sealant expires on 15 Dec — 4 tubes left in Main store.',
+        ], $bells($storeman));
 
         $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
     }
