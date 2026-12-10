@@ -2583,3 +2583,8 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
     tr { break-inside: avoid; }
     a { color: inherit; text-decoration: none; }
 }
+
+/* Knowledge base suggestions on the new ticket form. */
+.kb-suggest { margin: -4px 0 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.kb-suggest-title { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.kb-suggest .plain-list { margin: 0; }

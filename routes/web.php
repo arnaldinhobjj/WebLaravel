@@ -1487,6 +1487,7 @@ Route::middleware('auth')->group(function () {
     // Knowledge base: how-to articles to search before raising a ticket.
     Route::prefix('knowledge-base')->name('kb.')->middleware('can:knowledge_base.view')->controller(KnowledgeBaseController::class)->group(function () {
         Route::get('/', 'index')->name('index');
+        Route::get('/suggest', 'suggest')->middleware('throttle:60,1')->name('suggest');
         Route::get('/create', 'create')->middleware('can:knowledge_base.create')->name('create');
         Route::post('/', 'store')->middleware('can:knowledge_base.create')->name('store');
         Route::prefix('/{article}')->whereNumber('article')->group(function () {

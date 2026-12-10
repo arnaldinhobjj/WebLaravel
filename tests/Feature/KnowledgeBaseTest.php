@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\KbArticle;
+use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -37,6 +38,31 @@ class KnowledgeBaseTest extends TestCase
         $this->assertSame([true], $published->votes()->pluck('helpful')->all());
         $this->get(route('kb.index'))->assertOk()->assertSee('1 of 1 found it helpful');
         $this->post(route('kb.vote', $draft), ['helpful' => '1'])->assertNotFound();
+    }
+
+    public function test_the_new_ticket_form_suggests_articles_that_share_the_most_words(): void
+    {
+        $printer = KbArticle::create(['title' => 'Printer jams on floor two', 'category' => 'IT', 'summary' => 'Clearing paper', 'body' => 'Open the tray.', 'is_published' => true]);
+        $toner = KbArticle::create(['title' => 'Ordering toner', 'category' => 'IT', 'body' => 'Any printer on the network takes the same cartridge.', 'is_published' => true]);
+        KbArticle::create(['title' => 'Printer drivers', 'category' => 'IT', 'body' => 'Not ready yet.', 'is_published' => false]);
+        KbArticle::create(['title' => 'Booking a pool car', 'category' => 'Fleet', 'body' => 'Use the fleet page.', 'is_published' => true]);
+        $popular = KbArticle::create(['title' => 'Printer on the second floor', 'category' => 'IT', 'body' => 'Where it is.', 'is_published' => true]);
+        KbArticle::whereKey($popular->id)->update(['view_count' => 40]);
+        $reader = User::factory()->withPermissions('knowledge_base.view', 'tickets.view', 'tickets.create')->create();
+
+        $this->actingAs($reader)->get(route('tickets.create'))->assertOk()->assertSee('data-kb-suggest="'.route('kb.suggest').'"', false);
+        $this->getJson(route('kb.suggest', ['q' => 'The PRINTER keeps jamming, please help']))->assertOk()->assertExactJson([
+            ['title' => 'Printer jams on floor two', 'summary' => 'Clearing paper', 'url' => route('kb.show', $printer, false)],
+            ['title' => 'Printer on the second floor', 'summary' => null, 'url' => route('kb.show', $popular, false)],
+            ['title' => 'Ordering toner', 'summary' => null, 'url' => route('kb.show', $toner, false)],
+        ]);
+        $this->getJson(route('kb.suggest', ['q' => 'help with this']))->assertOk()->assertExactJson([]);
+        $this->getJson(route('kb.suggest', ['q' => '100%_ printer']))->assertOk()->assertJsonCount(3);
+
+        Tag::everyone()->update(['permissions' => ['tickets.view', 'tickets.create']]);
+        $other = User::factory()->create();
+        $this->actingAs($other)->get(route('tickets.create'))->assertOk()->assertDontSee('data-kb-suggest', false);
+        $this->getJson(route('kb.suggest', ['q' => 'printer']))->assertForbidden();
     }
 
     public function test_writers_change_their_own_articles_and_editors_change_any(): void

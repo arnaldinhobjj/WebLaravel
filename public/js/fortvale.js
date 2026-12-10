@@ -303,6 +303,47 @@
         findInput.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
     }
 
+    // Knowledge base articles that may answer a ticket, under its subject as it is typed.
+    document.querySelectorAll('[data-kb-suggest]').forEach((box) => {
+        const subject = box.closest('form')?.querySelector('input[name="subject"]');
+        const list = box.querySelector('ul');
+        if (!subject || !list) return;
+        let timer = null;
+        let asked = '';
+        const suggest = async () => {
+            const text = subject.value.trim();
+            if (text === asked) return;
+            asked = text;
+            if (text.length < 4) { box.hidden = true; return; }
+            try {
+                const response = await fetch(`${box.dataset.kbSuggest}?q=${encodeURIComponent(text)}`, { headers: { Accept: 'application/json' } });
+                if (!response.ok || text !== asked) return;
+                const articles = await response.json();
+                list.replaceChildren(...articles.map((article) => {
+                    const item = document.createElement('li');
+                    const link = document.createElement('a');
+                    link.href = /^\/(?!\/)/.test(article.url) ? article.url : '#';
+                    link.target = '_blank';
+                    link.rel = 'noopener';
+                    link.textContent = article.title;
+                    item.append(link);
+                    if (article.summary) {
+                        const summary = document.createElement('span');
+                        summary.className = 'muted';
+                        summary.textContent = ` · ${article.summary}`;
+                        item.append(summary);
+                    }
+                    return item;
+                }));
+                box.hidden = articles.length === 0;
+            } catch (e) {
+                box.hidden = true;
+            }
+        };
+        subject.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(suggest, 350); });
+        suggest();
+    });
+
     // Print buttons.
     document.querySelectorAll('[data-print]').forEach((button) => {
         button.addEventListener('click', () => window.print());

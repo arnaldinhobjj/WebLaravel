@@ -6,6 +6,7 @@ use App\Models\KbArticle;
 use App\Models\KbArticleVote;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -36,6 +37,21 @@ class KnowledgeBaseController extends Controller
             'category' => $category,
             'mayWrite' => $mayWrite,
         ]);
+    }
+
+    /**
+     * Articles that may answer a ticket being written, for the new ticket
+     * form to show under the subject.
+     */
+    public function suggest(Request $request): JsonResponse
+    {
+        $text = mb_substr(trim((string) $request->query('q', '')), 0, 300);
+
+        return response()->json(KbArticle::suggestionsFor($text)->map(fn (KbArticle $article): array => [
+            'title' => $article->title,
+            'summary' => $article->summary,
+            'url' => route('kb.show', $article, false),
+        ])->all());
     }
 
     public function create(): View
