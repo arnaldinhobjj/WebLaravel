@@ -11,7 +11,7 @@
     </div>
 
     <div class="fire-status">
-        <div class="card stat-card"><span class="muted">Car miles in {{ \App\Models\MileageJourney::taxYearLabel($start) }}</span><strong>{{ number_format($carMiles, $carMiles == floor($carMiles) ? 0 : 1) }}</strong><span class="muted small">{{ $carMiles >= \App\Models\MileageJourney::FULL_RATE_MILES ? 'now at the reduced rate' : number_format(\App\Models\MileageJourney::FULL_RATE_MILES - $carMiles, 0).' left at the full rate' }}</span></div>
+        <div class="card stat-card"><span class="muted">Car miles in {{ \App\Models\MileageJourney::taxYearLabel($start) }}</span><strong>{{ number_format($carMiles, $carMiles == floor($carMiles) ? 0 : 1) }}</strong><span class="muted small">{{ $fullRateLeft <= 0 ? 'now at the reduced rate' : number_format($fullRateLeft, 0).' left at the full rate' }}</span></div>
         <div class="card stat-card"><span class="muted">Approved</span><strong>{{ \App\Models\PurchaseOrder::money($approvedCents) }}</strong></div>
         <div class="card stat-card"><span class="muted">Waiting</span><strong>{{ \App\Models\PurchaseOrder::money($pendingCents) }}</strong></div>
     </div>

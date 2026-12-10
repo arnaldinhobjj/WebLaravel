@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ExpenseClaim;
+use App\Models\MileageJourney;
 use App\Models\PurchaseOrder;
 use App\Models\User;
 use App\Notifications\DueDateReminder;
@@ -97,6 +98,8 @@ class ExpenseController extends Controller
             return back()->withErrors(['status' => 'This claim has already been decided, so it can’t be cancelled.']);
         }
 
+        $this->repriceMileageAfter($claim);
+
         return back()->with('status', "Cancelled your claim for {$claim->amount()}.");
     }
 
@@ -129,6 +132,9 @@ class ExpenseController extends Controller
             return back()->withErrors(['decision' => 'Someone else has already decided this claim.']);
         }
         $claim->refresh();
+        if ($claim->status === 'rejected') {
+            $this->repriceMileageAfter($claim);
+        }
         $claim->user->notify(new DueDateReminder(
             ($claim->status === 'approved' ? 'Expense approved: ' : 'Expense rejected: ')."{$claim->amount()} on {$claim->spent_on->format('j M')}",
             collect([$me->name, $claim->decision_note])->filter()->implode(' · '),
@@ -136,6 +142,17 @@ class ExpenseController extends Controller
         ));
 
         return back()->with('status', ($claim->status === 'approved' ? 'Approved' : 'Rejected')." {$claim->user->name}’s {$claim->amount()} for {$claim->description}.");
+    }
+
+    /**
+     * A mileage claim that stops counting frees its full-rate miles for the
+     * claimant's later journeys still waiting.
+     */
+    private function repriceMileageAfter(ExpenseClaim $claim): void
+    {
+        if ($claim->category === 'mileage') {
+            MileageJourney::repriceWaiting($claim->user_id, $claim->spent_on);
+        }
     }
 
     /**

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A business journey in someone's own vehicle, paid through an expense
@@ -99,16 +100,37 @@ class MileageJourney extends Model
     }
 
     /**
-     * Car miles someone has already claimed (waiting or approved) in the
-     * tax year of the given date.
+     * @param  Builder<MileageJourney>  $query
      */
-    public static function carMilesInTaxYear(int $userId, CarbonInterface $date): float
+    public function scopeInTaxYear(Builder $query, CarbonInterface $date): void
     {
         $start = self::taxYearStart($date);
+        $query->where('travelled_on', '>=', $start->toDateString())->where('travelled_on', '<', $start->addYear()->toDateString());
+    }
 
-        return (float) self::where('user_id', $userId)->where('vehicle', 'car')->counted()
-            ->where('travelled_on', '>=', $start->toDateString())->where('travelled_on', '<', $start->addYear()->toDateString())
-            ->sum('miles');
+    /**
+     * Holds the claimant's user row until the transaction ends, so working
+     * out and saving their full-rate miles happens one claim at a time.
+     */
+    public static function lockClaimant(int $userId): void
+    {
+        DB::connection((new self)->getConnectionName())->table('users')->where('id', $userId)->lockForUpdate()->first();
+    }
+
+    /**
+     * Car miles someone can still claim at the full rate in the tax year of
+     * the date: FULL_RATE_MILES less those already paid at it on journeys
+     * waiting or approved (or approved only). Counting full-rate miles, not
+     * all miles, means a claim rejected after a later one was approved
+     * gives its full-rate miles back to the next journey.
+     */
+    public static function fullRateMilesLeft(int $userId, CarbonInterface $date, bool $approvedOnly = false): float
+    {
+        $used = (float) self::where('user_id', $userId)->where('vehicle', 'car')->inTaxYear($date)
+            ->whereHas('claim', fn ($claims) => $claims->whereIn('status', $approvedOnly ? ['approved'] : ['pending', 'approved']))
+            ->sum('full_rate_miles');
+
+        return max(0.0, round(self::FULL_RATE_MILES - $used, 1));
     }
 
     /**
@@ -117,14 +139,43 @@ class MileageJourney extends Model
      *
      * @return array{full: float, reduced: float, pence: int}
      */
-    public static function price(string $vehicle, float $miles, int $passengers, float $carMilesBefore): array
+    public static function price(string $vehicle, float $miles, int $passengers, float $fullRateMilesLeft): array
     {
         [$fullRate, $reducedRate] = self::RATES[$vehicle];
-        $full = $vehicle === 'car' ? round(min($miles, max(0, self::FULL_RATE_MILES - $carMilesBefore)), 1) : $miles;
+        $full = $vehicle === 'car' ? round(min($miles, $fullRateMilesLeft), 1) : $miles;
         $reduced = round($miles - $full, 1);
         $passengerPence = $vehicle === 'car' ? $miles * $passengers * self::PASSENGER_PENCE : 0;
 
         return ['full' => $full, 'reduced' => $reduced, 'pence' => (int) round($full * $fullRate + $reduced * $reducedRate + $passengerPence)];
+    }
+
+    /**
+     * Shares the full-rate miles out again over someone's car journeys still
+     * waiting for approval in a tax year, oldest claim first, after one of
+     * their claims stops counting (cancelled or rejected). Approved claims
+     * keep what they were approved for.
+     */
+    public static function repriceWaiting(int $userId, CarbonInterface $date): void
+    {
+        DB::connection((new self)->getConnectionName())->transaction(function () use ($userId, $date): void {
+            self::lockClaimant($userId);
+            $left = self::fullRateMilesLeft($userId, $date, approvedOnly: true);
+            $waiting = self::where('user_id', $userId)->where('vehicle', 'car')->inTaxYear($date)
+                ->whereHas('claim', fn ($claims) => $claims->where('status', 'pending'))->orderBy('id')->get();
+
+            foreach ($waiting as $journey) {
+                $price = self::price('car', $journey->miles, $journey->passengers, $left);
+                $left = max(0.0, round($left - $price['full'], 1));
+                if ($price['full'] === $journey->full_rate_miles) {
+                    continue;
+                }
+                $repriced = ExpenseClaim::whereKey($journey->expense_claim_id)->where('status', 'pending')
+                    ->update(['amount_cents' => $price['pence'], 'updated_at' => now()]);
+                if ($repriced > 0) {
+                    $journey->update(['full_rate_miles' => $price['full'], 'reduced_rate_miles' => $price['reduced']]);
+                }
+            }
+        });
     }
 
     public function route(): string

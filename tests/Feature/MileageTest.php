@@ -67,4 +67,37 @@ class MileageTest extends TestCase
             ->assertSessionHasErrors(['category' => 'Claim mileage on the Mileage page, which works out the rate from the miles.']);
         $this->assertSame(0, ExpenseClaim::count());
     }
+
+    public function test_a_claim_that_stops_counting_gives_its_full_rate_miles_to_later_journeys(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $driver = User::factory()->withPermissions('expenses.view', 'expenses.create')->create();
+        $approver = User::factory()->withPermissions('expenses.view', 'expenses.approve')->create();
+        MileageJourney::create([
+            'user_id' => $driver->id, 'travelled_on' => '2026-06-01', 'from_place' => 'A', 'to_place' => 'B', 'purpose' => 'Visits',
+            'vehicle' => 'car', 'miles' => 9900, 'full_rate_miles' => 9900,
+            'expense_claim_id' => ExpenseClaim::create(['user_id' => $driver->id, 'spent_on' => '2026-06-01', 'category' => 'mileage', 'amount_cents' => 445500, 'description' => 'Visits', 'status' => 'approved'])->id,
+        ]);
+        $journey = ['travelled_on' => '2026-12-09', 'from_place' => 'Building C', 'to_place' => 'Port', 'purpose' => 'Customs', 'miles' => '100', 'vehicle' => 'car'];
+        $claimFor = fn (): ExpenseClaim => ExpenseClaim::where('category', 'mileage')->latest('id')->first();
+
+        $this->actingAs($driver)->post(route('mileage.store'), $journey)->assertSessionHas('status', 'Claimed £45.00 for 100 mi (100 mi at 45p). It now waits for approval.');
+        $first = $claimFor();
+        $this->post(route('mileage.store'), $journey)->assertSessionHas('status', 'Claimed £25.00 for 100 mi (100 mi at 25p). It now waits for approval.');
+        $second = $claimFor();
+        $this->post(route('mileage.store'), $journey)->assertSessionHas('status', 'Claimed £25.00 for 100 mi (100 mi at 25p). It now waits for approval.');
+        $third = $claimFor();
+
+        // Cancelling the first moves its 100 full-rate miles to the second, still waiting.
+        $this->post(route('expenses.cancel', $first))->assertSessionHasNoErrors();
+        $this->assertSame([4500, 100.0], [$second->refresh()->amount_cents, $second->mileageJourney->full_rate_miles]);
+        $this->assertSame(2500, $third->refresh()->amount_cents);
+
+        // Once approved, a claim keeps its amount; rejecting an earlier one passes its miles to the next journey instead.
+        $this->actingAs($approver)->post(route('expenses.decide', $third), ['decision' => 'approve']);
+        $this->post(route('expenses.decide', $second), ['decision' => 'reject', 'decision_note' => 'Duplicate']);
+        $this->assertSame(2500, $third->refresh()->amount_cents);
+        $this->actingAs($driver)->post(route('mileage.store'), $journey)->assertSessionHas('status', 'Claimed £45.00 for 100 mi (100 mi at 45p). It now waits for approval.');
+        $this->get(route('mileage.index'))->assertSee('now at the reduced rate');
+    }
 }

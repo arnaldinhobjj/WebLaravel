@@ -1363,7 +1363,7 @@ class DatabaseSeeder extends Seeder
         foreach ($journeys as [$person, $daysAgo, $from, $to, $return, $purpose, $oneWay, $passengers, $status]) {
             $miles = $oneWay * ($return ? 2 : 1);
             $on = today()->subDays($daysAgo);
-            $price = MileageJourney::price('car', $miles, $passengers, MileageJourney::carMilesInTaxYear($people[$person]->id, $on));
+            $price = MileageJourney::price('car', $miles, $passengers, MileageJourney::fullRateMilesLeft($people[$person]->id, $on));
             $claim = ExpenseClaim::create([
                 'user_id' => $people[$person]->id, 'spent_on' => $on, 'category' => 'mileage', 'amount_cents' => $price['pence'],
                 'description' => "{$from} to {$to}".($return ? ' and back' : '').": {$purpose}", 'status' => $status,

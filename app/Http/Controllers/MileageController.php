@@ -28,8 +28,7 @@ class MileageController extends Controller
         $year = (int) $request->query('year', (string) $current->year);
         $start = $year >= 2000 && $year <= $current->year ? CarbonImmutable::create($year, 4, 6) : $current;
 
-        $journeys = MileageJourney::where('user_id', $me->id)->with('claim')
-            ->where('travelled_on', '>=', $start->toDateString())->where('travelled_on', '<', $start->addYear()->toDateString())
+        $journeys = MileageJourney::where('user_id', $me->id)->with('claim')->inTaxYear($start)
             ->latest('travelled_on')->latest('id')->get();
         $counted = $journeys->filter(fn (MileageJourney $journey): bool => in_array($journey->claim->status, ['pending', 'approved'], true));
         $carMiles = $counted->where('vehicle', 'car')->sum('miles');
@@ -39,6 +38,7 @@ class MileageController extends Controller
             'start' => $start,
             'years' => range($current->year, max($current->year - 5, 2000)),
             'carMiles' => $carMiles,
+            'fullRateLeft' => MileageJourney::fullRateMilesLeft($me->id, $start),
             'approvedCents' => $counted->filter(fn (MileageJourney $journey): bool => $journey->claim->status === 'approved')->sum(fn (MileageJourney $journey): int => $journey->claim->amount_cents),
             'pendingCents' => $counted->filter(fn (MileageJourney $journey): bool => $journey->claim->status === 'pending')->sum(fn (MileageJourney $journey): int => $journey->claim->amount_cents),
         ]);
@@ -69,7 +69,8 @@ class MileageController extends Controller
         $passengers = $data['vehicle'] === 'car' ? (int) ($data['passengers'] ?? 0) : 0;
 
         $journey = DB::connection((new MileageJourney)->getConnectionName())->transaction(function () use ($me, $data, $isReturn, $miles, $passengers): MileageJourney {
-            $price = MileageJourney::price($data['vehicle'], $miles, $passengers, MileageJourney::carMilesInTaxYear($me->id, CarbonImmutable::parse($data['travelled_on'])));
+            MileageJourney::lockClaimant($me->id);
+            $price = MileageJourney::price($data['vehicle'], $miles, $passengers, MileageJourney::fullRateMilesLeft($me->id, CarbonImmutable::parse($data['travelled_on'])));
             $route = "{$data['from_place']} to {$data['to_place']}".($isReturn ? ' and back' : '');
             $claim = ExpenseClaim::create([
                 'user_id' => $me->id, 'status' => 'pending', 'spent_on' => $data['travelled_on'], 'category' => 'mileage',
