@@ -93,12 +93,18 @@ class ExpenseController extends Controller
     public function cancel(ExpenseClaim $claim): RedirectResponse
     {
         abort_unless($claim->canBeCancelledBy(CurrentUser::get()), 403);
-        $cancelled = ExpenseClaim::whereKey($claim->id)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]);
-        if ($cancelled === 0) {
+        $cancelled = DB::connection($claim->getConnectionName())->transaction(function () use ($claim): bool {
+            $this->lockMileageClaimant($claim);
+            if (ExpenseClaim::whereKey($claim->id)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]) === 0) {
+                return false;
+            }
+            $this->repriceMileageAfter($claim);
+
+            return true;
+        });
+        if (! $cancelled) {
             return back()->withErrors(['status' => 'This claim has already been decided, so it can’t be cancelled.']);
         }
-
-        $this->repriceMileageAfter($claim);
 
         return back()->with('status', "Cancelled your claim for {$claim->amount()}.");
     }
@@ -113,6 +119,7 @@ class ExpenseController extends Controller
         ], ['decision_note.required_if' => 'Say why it was rejected.']);
 
         $decided = DB::connection($claim->getConnectionName())->transaction(function () use ($claim, $data, $me): bool {
+            $this->lockMileageClaimant($claim);
             $locked = ExpenseClaim::whereKey($claim->id)->lockForUpdate()->first();
             if ($locked?->status !== 'pending') {
                 return false;
@@ -125,6 +132,9 @@ class ExpenseController extends Controller
                 'status' => $data['decision'] === 'approve' ? 'approved' : 'rejected',
                 'decided_by_id' => $me->id, 'decided_at' => now(), 'decision_note' => $data['decision_note'] ?? null,
             ]);
+            if ($locked->status === 'rejected') {
+                $this->repriceMileageAfter($locked);
+            }
 
             return true;
         });
@@ -132,9 +142,6 @@ class ExpenseController extends Controller
             return back()->withErrors(['decision' => 'Someone else has already decided this claim.']);
         }
         $claim->refresh();
-        if ($claim->status === 'rejected') {
-            $this->repriceMileageAfter($claim);
-        }
         $claim->user->notify(new DueDateReminder(
             ($claim->status === 'approved' ? 'Expense approved: ' : 'Expense rejected: ')."{$claim->amount()} on {$claim->spent_on->format('j M')}",
             collect([$me->name, $claim->decision_note])->filter()->implode(' · '),
@@ -142,6 +149,18 @@ class ExpenseController extends Controller
         ));
 
         return back()->with('status', ($claim->status === 'approved' ? 'Approved' : 'Rejected')." {$claim->user->name}’s {$claim->amount()} for {$claim->description}.");
+    }
+
+    /**
+     * Mileage claims change status under the claimant lock that pricing and
+     * re-pricing hold, so a decision or cancellation can't land part-way
+     * through sharing out the full-rate miles.
+     */
+    private function lockMileageClaimant(ExpenseClaim $claim): void
+    {
+        if ($claim->category === 'mileage') {
+            MileageJourney::lockClaimant($claim->user_id);
+        }
     }
 
     /**
