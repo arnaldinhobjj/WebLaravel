@@ -112,6 +112,7 @@ use App\Models\Shipment;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\Skill;
+use App\Models\StockBatch;
 use App\Models\StockItem;
 use App\Models\Stocktake;
 use App\Models\Substance;
@@ -331,6 +332,7 @@ class DatabaseSeeder extends Seeder
         $this->seedPackaging($people);
         $this->seedCouriers($people);
         $this->seedYard($people);
+        $this->seedStockBatches($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -3258,6 +3260,21 @@ class DatabaseSeeder extends Seeder
             ['trailer_number' => 'GBX 118', 'haulier' => 'GB Express', 'purpose' => 'outbound', 'load' => 'loaded', 'seal_number' => '551903', 'arrived_at' => now()->subDay()->setTime(9, 15), 'departed_at' => now()->subDay()->setTime(15, 5), 'departure_seal' => '551903'],
         ] as $trailer) {
             YardTrailer::create([...$trailer, 'building_id' => $dock->building_id, 'checked_in_by_id' => $people['Alex Morgan']->id, 'checked_out_by_id' => isset($trailer['departed_at']) ? $people['Alex Morgan']->id : null]);
+        }
+    }
+
+    private function seedStockBatches($people): void
+    {
+        // Two batches of gloves: one runs out of date in a fortnight.
+        $gloves = StockItem::where('sku', 'GLOVE-L')->first();
+        $main = Warehouse::where('code', 'MAIN')->first();
+        if ($gloves === null || $main === null) {
+            return;
+        }
+
+        foreach ([['NG-2291', today()->addDays(14), 4], ['NG-2410', today()->addMonths(18), 6]] as [$lot, $expiresOn, $quantity]) {
+            $gloves->record('in', $main->id, $quantity, null, "Batch {$lot}", $people['Priya Natarajan']);
+            StockBatch::receive($gloves->id, $main->id, $lot, $expiresOn->toDateString(), $quantity, $people['Priya Natarajan']->id);
         }
     }
 }

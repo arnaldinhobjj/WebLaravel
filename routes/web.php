@@ -124,6 +124,7 @@ use App\Http\Controllers\SicknessController;
 use App\Http\Controllers\SiteKeyController;
 use App\Http\Controllers\SkillController;
 use App\Http\Controllers\SpaceReportController;
+use App\Http\Controllers\StockBatchController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\SubstanceController;
@@ -1013,6 +1014,11 @@ Route::middleware('auth')->group(function () {
             Route::put('/{stocktake}', 'update')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('update');
             Route::post('/{stocktake}/apply', 'apply')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('apply');
             Route::post('/{stocktake}/cancel', 'cancel')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('cancel');
+        });
+        Route::prefix('batches')->name('batches.')->controller(StockBatchController::class)->group(function () {
+            Route::get('/expiring', 'expiring')->name('expiring');
+            Route::post('/items/{item}', 'store')->whereNumber('item')->middleware('can:stock.adjust')->name('store');
+            Route::post('/{batch}/dispose', 'dispose')->whereNumber('batch')->middleware('can:stock.adjust')->name('dispose');
         });
         Route::prefix('reorder')->name('reorder.')->controller(ReorderController::class)->group(function () {
             Route::get('/', 'index')->name('index');

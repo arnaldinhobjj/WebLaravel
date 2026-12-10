@@ -19,6 +19,7 @@
             <a href="{{ route('stock.warehouses.index') }}" class="btn"><x-icon name="building" :size="16" /> Warehouses</a>
             <a href="{{ route('stock.stocktakes.index') }}" class="btn"><x-icon name="check" :size="16" /> Stocktakes</a>
             <a href="{{ route('stock.reorder.index') }}" class="btn"><x-icon name="package" :size="16" /> Reorder</a>
+            <a href="{{ route('stock.batches.expiring') }}" class="btn"><x-icon name="clock" :size="16" /> Expiring</a>
             <a href="{{ route('stock.export', array_filter($filters)) }}" class="btn"><x-icon name="download" :size="16" /> Export CSV</a>
             @can('stock.create')
                 <a href="{{ route('stock.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> New item</a>

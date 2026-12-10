@@ -45,6 +45,37 @@
                 </div>
             @endif
 
+            @if ($batches->isNotEmpty())
+                <h3 class="sub-title">Batches</h3>
+                <div class="card table-scroll">
+                    <table class="access-table">
+                        <thead><tr><th>Lot</th><th>Warehouse</th><th>Expires</th><th class="num">Left</th>@if ($canAdjust)<th></th>@endif</tr></thead>
+                        <tbody>
+                            @foreach ($batches as $batch)
+                                <tr>
+                                    <td>{{ $batch->lot_number }}</td>
+                                    <td>{{ $batch->warehouse->name }}</td>
+                                    <td class="nowrap">
+                                        {{ $batch->expires_on->format('j M Y') }}
+                                        @if ($batch->isExpired()) <div class="due-badge is-overdue">expired</div> @elseif ($batch->expiresSoon()) <div class="due-badge is-due-today">{{ $batch->daysLeft() === 0 ? 'expires today' : 'in '.$batch->daysLeft().' '.str('day')->plural($batch->daysLeft()) }}</div> @endif
+                                    </td>
+                                    <td class="num">{{ $batch->quantity }}</td>
+                                    @if ($canAdjust)
+                                        <td>
+                                            <form method="POST" action="{{ route('stock.batches.dispose', $batch) }}" data-confirm="Take the {{ $batch->quantity }} {{ $item->unit }} left of batch {{ $batch->lot_number }} out of stock?">
+                                                @csrf
+                                                <button type="submit" class="link-btn danger small">Dispose of</button>
+                                            </form>
+                                        </td>
+                                    @endif
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <p class="muted small">Goods out use the batch that expires first.</p>
+            @endif
+
             <h3 class="sub-title">Movements</h3>
             @if ($movements->isEmpty())
                 <p class="muted">Nothing recorded yet.</p>
@@ -128,6 +159,38 @@
                         <button type="submit" class="btn btn-primary">Record</button>
                     </form>
                 </div>
+            @endif
+            @if ($canAdjust && $warehouses->isNotEmpty())
+                <form method="POST" action="{{ route('stock.batches.store', $item) }}" class="card">
+                    @csrf
+                    <h3 class="sub-title">Goods in with an expiry date</h3>
+                    <label class="field">
+                        <span>Warehouse</span>
+                        <select name="warehouse_id" required>
+                            @foreach ($warehouses as $warehouse)
+                                <option value="{{ $warehouse->id }}" @selected((string) old('warehouse_id') === (string) $warehouse->id)>{{ $warehouse->name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <div class="field-row field-row-2">
+                        <label class="field">
+                            <span>Quantity</span>
+                            <input type="number" name="quantity" min="1" max="1000000" required value="{{ $errors->batch->any() ? old('quantity') : '' }}" @error('quantity', 'batch') aria-invalid="true" @enderror>
+                            @error('quantity', 'batch') <p class="field-error">{{ $message }}</p> @enderror
+                        </label>
+                        <label class="field">
+                            <span>Expires</span>
+                            <input type="date" name="expires_on" required min="{{ today()->addDay()->toDateString() }}" value="{{ old('expires_on') }}" @error('expires_on', 'batch') aria-invalid="true" @enderror>
+                            @error('expires_on', 'batch') <p class="field-error">{{ $message }}</p> @enderror
+                        </label>
+                    </div>
+                    <label class="field">
+                        <span>Lot or batch number</span>
+                        <input type="text" name="lot_number" maxlength="60" required value="{{ old('lot_number') }}" @error('lot_number', 'batch') aria-invalid="true" @enderror>
+                        @error('lot_number', 'batch') <p class="field-error">{{ $message }}</p> @enderror
+                    </label>
+                    <button type="submit" class="btn">Book in batch</button>
+                </form>
             @endif
             <div class="card">
                 <dl class="profile-facts">
