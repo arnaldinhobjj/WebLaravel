@@ -126,6 +126,7 @@ use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\SubstanceController;
 use App\Http\Controllers\SuggestionController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SupplierReturnController;
 use App\Http\Controllers\SupplyRequestController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TeamController;
@@ -826,6 +827,19 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->middleware('can:discrepancies.create')->name('store');
         Route::get('/{discrepancy}/edit', 'edit')->whereNumber('discrepancy')->middleware('can:discrepancies.edit')->name('edit');
         Route::put('/{discrepancy}', 'update')->whereNumber('discrepancy')->middleware('can:discrepancies.edit')->name('update');
+    });
+
+    // Returns to supplier: authorised, sent back and credited.
+    Route::prefix('supplier-returns')->name('supplier-returns.')->middleware('can:supplier_returns.view')->controller(SupplierReturnController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:supplier_returns.create')->name('create');
+        Route::post('/', 'store')->middleware('can:supplier_returns.create')->name('store');
+        Route::prefix('{supplierReturn}')->whereNumber('supplierReturn')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/authorise', 'authorise')->middleware('can:supplier_returns.edit')->name('authorise');
+            Route::post('/send', 'send')->middleware('can:supplier_returns.edit')->name('send');
+            Route::post('/close', 'close')->middleware('can:supplier_returns.edit')->name('close');
+        });
     });
 
     // Access control: badges, keys and fobs, what they open and whether they came back.

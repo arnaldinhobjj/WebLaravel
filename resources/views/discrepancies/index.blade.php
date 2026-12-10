@@ -80,6 +80,11 @@
                                 @can('discrepancies.edit')
                                     <a href="{{ route('discrepancies.edit', $discrepancy) }}" class="btn btn-sm">Edit</a>
                                 @endcan
+                                @if ($discrepancy->isOpen() && $discrepancy->supplier_id)
+                                    @can('supplier_returns.create')
+                                        <a href="{{ route('supplier-returns.create', ['discrepancy' => $discrepancy->id]) }}" class="btn btn-sm">Send back</a>
+                                    @endcan
+                                @endif
                             </td>
                         </tr>
                     @endforeach

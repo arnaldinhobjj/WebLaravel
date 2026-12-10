@@ -116,6 +116,7 @@ use App\Models\Suggestion;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
 use App\Models\SupplierRating;
+use App\Models\SupplierReturn;
 use App\Models\SupplyRequest;
 use App\Models\Tag;
 use App\Models\Team;
@@ -322,6 +323,7 @@ class DatabaseSeeder extends Seeder
         $this->seedEvCharging($people);
         $this->seedPenaltyCharges($people);
         $this->seedDiscrepancies($people);
+        $this->seedSupplierReturns($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -685,7 +687,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -3174,5 +3176,23 @@ class DatabaseSeeder extends Seeder
             'supplier_id' => Supplier::where('name', 'CleanCo Facilities')->value('id'), 'received_on' => today()->subDay(), 'kind' => 'paperwork',
             'item' => 'Floor cleaner, 5 litre', 'details' => 'No delivery note with the pallet.', 'status' => 'open', 'recorded_by_id' => $people['Tom Achebe']->id,
         ]);
+    }
+
+    private function seedSupplierReturns($people): void
+    {
+        // The crushed gloves went back and were credited; a faulty drill is waiting for Nordic's return number.
+        $gloves = DeliveryDiscrepancy::where('item', 'like', 'Cut-resistant gloves%')->first();
+        $sent = SupplierReturn::create([
+            'supplier_id' => $gloves?->supplier_id ?? Supplier::where('name', 'SafeGuard Supplies')->value('id'), 'delivery_discrepancy_id' => $gloves?->id, 'reason' => 'damaged',
+            'status' => 'credited', 'rma_reference' => 'SG-RMA-2291', 'authorised_on' => today()->subDays(28), 'carrier' => 'DPD', 'tracking_number' => '15507781',
+            'sent_on' => today()->subDays(27), 'credit_cents' => 2560, 'closed_on' => today()->subDays(20), 'created_by_id' => $people['Sam Okafor']->id,
+        ]);
+        $sent->lines()->create(['description' => 'Cut-resistant gloves, size 9 (torn)', 'quantity' => 16, 'unit_cents' => 160]);
+
+        $drill = SupplierReturn::create([
+            'supplier_id' => Supplier::where('name', 'Nordic Fixings')->value('id'), 'reason' => 'faulty', 'status' => 'requested',
+            'notes' => 'Chuck slips under load; bought three weeks ago.', 'created_by_id' => $people['Tom Achebe']->id,
+        ]);
+        $drill->lines()->create(['description' => 'Cordless hammer drill, 18 V', 'quantity' => 1, 'unit_cents' => 14900]);
     }
 }
