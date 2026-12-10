@@ -29,7 +29,7 @@ class MileageController extends Controller
         $start = $year >= 2000 && $year <= $current->year ? CarbonImmutable::create($year, 4, 6) : $current;
 
         $journeys = MileageJourney::where('user_id', $me->id)->with('claim')
-            ->whereBetween('travelled_on', [$start->toDateString(), $start->addYear()->subDay()->toDateString()])
+            ->where('travelled_on', '>=', $start->toDateString())->where('travelled_on', '<', $start->addYear()->toDateString())
             ->latest('travelled_on')->latest('id')->get();
         $counted = $journeys->filter(fn (MileageJourney $journey): bool => in_array($journey->claim->status, ['pending', 'approved'], true));
         $carMiles = $counted->where('vehicle', 'car')->sum('miles');

@@ -47,10 +47,11 @@ class MileageTest extends TestCase
         $earlier('pending', 980, '2027-03-01');
         $earlier('rejected', 500, '2027-03-02');
         $earlier('approved', 5000, '2026-04-05');
+        $earlier('approved', 5, '2027-04-05');
 
         $journey = ['travelled_on' => '2027-03-19', 'from_place' => 'Building C', 'to_place' => 'Port', 'purpose' => 'Customs', 'miles' => '30', 'vehicle' => 'car'];
         $this->actingAs($driver)->post(route('mileage.store'), $journey)
-            ->assertSessionHas('status', 'Claimed £11.50 for 30 mi (20 mi at 45p, 10 mi at 25p). It now waits for approval.');
+            ->assertSessionHas('status', 'Claimed £10.50 for 30 mi (15 mi at 45p, 15 mi at 25p). It now waits for approval.');
         $this->post(route('mileage.store'), ['vehicle' => 'bicycle', 'passengers' => 2] + $journey)
             ->assertSessionHas('status', 'Claimed £6.00 for 30 mi (30 mi at 20p). It now waits for approval.');
 

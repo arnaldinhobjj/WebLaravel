@@ -107,7 +107,7 @@ class MileageJourney extends Model
         $start = self::taxYearStart($date);
 
         return (float) self::where('user_id', $userId)->where('vehicle', 'car')->counted()
-            ->whereBetween('travelled_on', [$start->toDateString(), $start->addYear()->subDay()->toDateString()])
+            ->where('travelled_on', '>=', $start->toDateString())->where('travelled_on', '<', $start->addYear()->toDateString())
             ->sum('miles');
     }
 
