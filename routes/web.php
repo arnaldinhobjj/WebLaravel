@@ -33,6 +33,7 @@ use App\Http\Controllers\CustomerReturnController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
+use App\Http\Controllers\DataRequestController;
 use App\Http\Controllers\DefaultDashboardController;
 use App\Http\Controllers\DefibrillatorController;
 use App\Http\Controllers\DeliveryDiscrepancyController;
@@ -929,6 +930,21 @@ Route::middleware('auth')->group(function () {
         Route::prefix('{interestDeclaration}')->whereNumber('interestDeclaration')->group(function () {
             Route::post('/end', 'end')->name('end');
             Route::post('/review', 'review')->middleware('can:interests.manage')->name('review');
+        });
+    });
+
+    // Data requests: logged on arrival, answered within a month of it or of proof of identity.
+    Route::prefix('data-requests')->name('data-requests.')->middleware('can:data_requests.view')->controller(DataRequestController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:data_requests.create')->name('store');
+        Route::prefix('{dataRequest}')->whereNumber('dataRequest')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:data_requests.edit')->group(function () {
+                Route::post('/identity', 'identity')->name('identity');
+                Route::post('/extend', 'extend')->name('extend');
+                Route::post('/assign', 'assign')->name('assign');
+                Route::post('/close', 'close')->name('close');
+            });
         });
     });
 

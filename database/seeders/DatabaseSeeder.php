@@ -25,6 +25,7 @@ use App\Models\CorrectiveAction;
 use App\Models\CourierBooking;
 use App\Models\CustomerReturn;
 use App\Models\Dashboard;
+use App\Models\DataRequest;
 use App\Models\Defibrillator;
 use App\Models\DeliveryDiscrepancy;
 use App\Models\Department;
@@ -349,11 +350,12 @@ class DatabaseSeeder extends Seeder
         $this->seedInsurance($people);
         $this->seedGifts($people);
         $this->seedInterests($people);
+        $this->seedDataRequests($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
 
-        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage']]);
+        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
 
         $parser = app(WorkflowParser::class);
@@ -3435,6 +3437,29 @@ class DatabaseSeeder extends Seeder
 
         foreach ([['Sam Okafor', 30, false], ['Tom Achebe', 10, true], ['Priya Natarajan', 400, false]] as [$person, $daysAgo, $nothing]) {
             InterestConfirmation::create(['user_id' => $people[$person]->id, 'confirmed_on' => today()->subDays($daysAgo), 'nothing_to_declare' => $nothing]);
+        }
+    }
+
+    private function seedDataRequests($people): void
+    {
+        $officer = $people['Derek Lamar']->id;
+        // [kind, from, contact, staff member, details, received days ago, ID asked days ago, ID checked days ago, extended days ago, reason, status, closed days ago, outcome]
+        $requests = [
+            ['access', 'Jordan Ellis', 'jordan.ellis@example.com', null, 'A copy of the CCTV of my van at the north gate on the 3rd, and any emails about the delivery dispute.', 12, null, null, null, null, 'open', null, null],
+            ['erasure', 'Casey Ward', '07700 900123', null, 'Please remove me from your visitor sign-in records and mailing list.', 6, 5, null, null, null, 'open', null, null],
+            ['access', 'Former agency driver', 'Via their solicitor', null, 'Every record about me from 2023 to 2025, including timesheets and incident reports.', 40, null, null, 15, 'Records sit in three systems and include footage that needs redacting.', 'open', null, null],
+            ['rectification', 'Tom Achebe', null, 'Tom Achebe', 'My home address on the emergency contacts list is out of date.', 50, null, null, null, null, 'done', 48, 'Updated the address and confirmed by email.'],
+        ];
+
+        foreach ($requests as [$kind, $from, $contact, $staff, $details, $receivedDaysAgo, $askedDaysAgo, $checkedDaysAgo, $extendedDaysAgo, $reason, $status, $closedDaysAgo, $outcome]) {
+            DataRequest::forceCreate([
+                'kind' => $kind, 'requester_name' => $from, 'requester_contact' => $contact, 'user_id' => $staff === null ? null : $people[$staff]->id,
+                'received_on' => today()->subDays($receivedDaysAgo), 'details' => $details,
+                'identity_requested_on' => $askedDaysAgo === null ? null : today()->subDays($askedDaysAgo), 'identity_verified_on' => $checkedDaysAgo === null ? null : today()->subDays($checkedDaysAgo),
+                'extended_on' => $extendedDaysAgo === null ? null : today()->subDays($extendedDaysAgo), 'extension_reason' => $reason,
+                'assigned_to_id' => $officer, 'status' => $status, 'closed_on' => $closedDaysAgo === null ? null : today()->subDays($closedDaysAgo), 'outcome' => $outcome,
+                'logged_by_id' => $officer, 'created_at' => today()->subDays($receivedDaysAgo)->setTime(11, 0), 'updated_at' => today()->subDays($receivedDaysAgo)->setTime(11, 0),
+            ]);
         }
     }
 }

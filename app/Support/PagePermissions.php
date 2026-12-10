@@ -68,6 +68,7 @@ class PagePermissions
         'insurance' => ['label' => 'Insurance', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'gifts' => ['label' => 'Gifts and hospitality', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'See everyone’s declarations and approve or decline them']],
         'interests' => ['label' => 'Declarations of interest', 'abilities' => ['view', 'create'], 'extras' => ['manage' => 'See everyone’s declarations, review them and see who hasn’t confirmed']],
+        'data_requests' => ['label' => 'Data requests', 'abilities' => ['view', 'create', 'edit']],
         'docks' => ['label' => 'Loading docks', 'abilities' => ['view', 'create', 'edit']],
         'supplies' => ['label' => 'Supplies', 'abilities' => ['view', 'create', 'edit']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],
