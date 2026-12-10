@@ -11,6 +11,7 @@ use App\Models\Announcement;
 use App\Models\AsbestosItem;
 use App\Models\Budget;
 use App\Models\Building;
+use App\Models\BuildingCertificate;
 use App\Models\CleaningArea;
 use App\Models\CleaningLog;
 use App\Models\Contract;
@@ -266,6 +267,7 @@ class DatabaseSeeder extends Seeder
         $this->seedSafetyStations($people);
         $this->seedLeavers($people);
         $this->seedFireRiskAssessments($people);
+        $this->seedBuildingCertificates($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2568,6 +2570,37 @@ class DatabaseSeeder extends Seeder
                     'done_on' => $done ? today()->subDays(max(0, $daysAgo - $daysAfter + 2)) : null, 'done_by_id' => $done ? $people['Derek Lamar']->id : null,
                 ]);
             }
+        }
+    }
+
+    /**
+     * Building certificates: most in date, a fire alarm service about to
+     * expire, a lapsed sprinkler service and an unsatisfactory EICR, plus
+     * a renewed gas safety certificate with its history.
+     */
+    private function seedBuildingCertificates($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [building, kind, issued days ago, issued by, reference, satisfactory, notes]
+        $certificates = [
+            ['Building C', 'gas_safety', 665, 'North Heating Ltd', 'GS-2291', true, null],
+            ['Building C', 'gas_safety', 300, 'North Heating Ltd', 'GS-2417', true, null],
+            ['Building C', 'eicr', 1460, 'Brightline Electrical', 'EICR-0388', true, null],
+            ['Building C', 'fire_alarm', 170, 'Firewatch Systems', null, true, null],
+            ['Building C', 'epc', 900, 'GreenRate Assessors', '0312-4471-8820', true, 'Rating C (69)'],
+            ['Warehouse B', 'sprinklers', 380, 'Aqua Fire Protection', 'SP-114', true, null],
+            ['Warehouse B', 'eicr', 30, 'Brightline Electrical', 'EICR-0511', false, 'C2: damaged distribution board cover in goods in; no RCD protection on the yard sockets.'],
+            ['Warehouse B', 'fire_alarm', 60, 'Firewatch Systems', null, true, null],
+            ['Radiation lab', 'boiler', 100, 'North Heating Ltd', null, true, null],
+            ['Radiation lab', 'legionella', 400, 'Clearwater Consultants', 'LRA-77', true, null],
+            ['Power house', 'lightning', 200, 'Strike Safe', 'LP-9', true, null],
+        ];
+        foreach ($certificates as [$buildingName, $kind, $daysAgo, $issuedBy, $reference, $satisfactory, $notes]) {
+            BuildingCertificate::create([
+                'building_id' => $building($buildingName), 'kind' => $kind, 'reference' => $reference, 'issued_on' => today()->subDays($daysAgo),
+                'expires_on' => today()->subDays($daysAgo)->addMonthsNoOverflow(BuildingCertificate::KINDS[$kind]['months']),
+                'issued_by' => $issuedBy, 'satisfactory' => $satisfactory, 'notes' => $notes, 'user_id' => $people['Alex Morgan']->id,
+            ]);
         }
     }
 }

@@ -14,6 +14,7 @@ use App\Http\Controllers\AsbestosController;
 use App\Http\Controllers\AssetReportController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\BudgetController;
+use App\Http\Controllers\BuildingCertificateController;
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CalendarFeedController;
@@ -500,6 +501,14 @@ Route::middleware('auth')->group(function () {
             Route::post('/actions', 'storeAction')->middleware('can:fire_safety.edit')->name('actions.store');
             Route::post('/actions/{action}/done', 'completeAction')->whereNumber('action')->middleware('can:fire_safety.edit')->name('actions.done');
         });
+    });
+
+    // Building certificates: gas safety, EICR, EPC, services, with expiry dates.
+    Route::prefix('building-certificates')->name('building-certificates.')->middleware('can:building_certificates.view')->controller(BuildingCertificateController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:building_certificates.edit')->name('store');
+        Route::get('/{certificate}', 'show')->whereNumber('certificate')->name('show');
+        Route::delete('/{certificate}', 'destroy')->whereNumber('certificate')->middleware('can:building_certificates.edit')->name('destroy');
     });
 
     // Ladders: the register and its detailed inspections.
