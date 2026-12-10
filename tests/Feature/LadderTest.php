@@ -51,4 +51,17 @@ class LadderTest extends TestCase
         $this->actingAs(User::factory()->withPermissions('ladders.view')->create())->get(route('ladders.show', $ladder))->assertOk()->assertDontSee('Record an inspection');
         $this->post(route('ladders.inspections.store', $ladder), ['inspected_on' => today()->toDateString(), 'ok' => array_keys(Ladder::CHECKS)])->assertForbidden();
     }
+
+    public function test_an_inspection_with_nothing_ticked_stays_unticked_after_a_failed_save(): void
+    {
+        $ladder = Ladder::create(['reference' => 'LAD-01', 'kind' => 'stepladder', 'inspect_months' => 6]);
+        $this->actingAs(User::factory()->withPermissions('ladders.view', 'ladders.edit')->create());
+        $this->get(route('ladders.show', $ladder))->assertSee('value="stiles" checked', false);
+
+        $page = $this->from(route('ladders.show', $ladder))->followingRedirects()->post(route('ladders.inspections.store', $ladder), ['inspected_on' => today()->toDateString()])
+            ->assertSee('Say what is wrong with it.');
+        foreach (array_keys(Ladder::CHECKS) as $check) {
+            $page->assertSee('value="'.$check.'"', false)->assertDontSee('value="'.$check.'" checked', false);
+        }
+    }
 }

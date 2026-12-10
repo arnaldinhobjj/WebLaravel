@@ -62,7 +62,7 @@
                             <fieldset class="field check-list">
                                 <legend>Untick anything that isn’t right</legend>
                                 @foreach ($station->checkList() as $key => $label)
-                                    <label class="check"><input type="checkbox" name="ok[]" value="{{ $key }}" @checked(in_array($key, old('ok', array_keys($station->checkList())), true))> {{ $label }}</label>
+                                    <label class="check"><input type="checkbox" name="ok[]" value="{{ $key }}" @checked(in_array($key, $errors->hasBag('check') ? old('ok', []) : array_keys($station->checkList()), true))> {{ $label }}</label>
                                 @endforeach
                             </fieldset>
                             <label class="field">

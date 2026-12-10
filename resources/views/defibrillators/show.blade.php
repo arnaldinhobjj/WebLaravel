@@ -62,7 +62,7 @@
                         <fieldset class="field check-list">
                             <legend>Untick anything that isn’t right</legend>
                             @foreach (\App\Models\Defibrillator::CHECKS as $key => $label)
-                                <label class="check"><input type="checkbox" name="ok[]" value="{{ $key }}" @checked(in_array($key, old('ok', array_keys(\App\Models\Defibrillator::CHECKS)), true))> {{ $label }}</label>
+                                <label class="check"><input type="checkbox" name="ok[]" value="{{ $key }}" @checked(in_array($key, $errors->hasBag('check') ? old('ok', []) : array_keys(\App\Models\Defibrillator::CHECKS), true))> {{ $label }}</label>
                             @endforeach
                         </fieldset>
                         <label class="field">

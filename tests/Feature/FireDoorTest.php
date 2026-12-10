@@ -51,4 +51,18 @@ class FireDoorTest extends TestCase
         $this->actingAs(User::factory()->withPermissions('fire_safety.view')->create())->get(route('fire-doors.show', $door))->assertOk()->assertDontSee('Record an inspection');
         $this->post(route('fire-doors.inspections.store', $door), ['inspected_on' => today()->toDateString(), 'ok' => array_keys(FireDoor::CHECKS)])->assertForbidden();
     }
+
+    public function test_an_inspection_with_nothing_ticked_stays_unticked_after_a_failed_save(): void
+    {
+        $door = FireDoor::create(['reference' => 'FD-01', 'location' => 'Stair 1', 'rating' => 'FD30', 'inspect_months' => 6]);
+        $this->actingAs(User::factory()->withPermissions('fire_safety.view', 'fire_safety.edit')->create());
+        $first = array_key_first(FireDoor::CHECKS);
+        $this->get(route('fire-doors.show', $door))->assertSee('value="'.$first.'" checked', false);
+
+        $page = $this->from(route('fire-doors.show', $door))->followingRedirects()->post(route('fire-doors.inspections.store', $door), ['inspected_on' => today()->toDateString()])
+            ->assertSee('Say what needs fixing.');
+        foreach (array_keys(FireDoor::CHECKS) as $check) {
+            $page->assertSee('value="'.$check.'"', false)->assertDontSee('value="'.$check.'" checked', false);
+        }
+    }
 }

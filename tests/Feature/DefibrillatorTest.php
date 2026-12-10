@@ -60,4 +60,17 @@ class DefibrillatorTest extends TestCase
         $this->get(route('defibrillators.show', $defibrillator))->assertOk()->assertDontSee('Record a check');
         $this->post(route('defibrillators.checks.store', $defibrillator), ['checked_on' => today()->toDateString(), 'ok' => array_keys(Defibrillator::CHECKS)])->assertForbidden();
     }
+
+    public function test_a_check_with_nothing_ticked_stays_unticked_after_a_failed_save(): void
+    {
+        $defibrillator = Defibrillator::create(['reference' => 'AED-01', 'location' => 'Reception']);
+        $this->actingAs(User::factory()->withPermissions('defibrillators.view', 'defibrillators.edit')->create());
+        $this->get(route('defibrillators.show', $defibrillator))->assertSee('value="ready" checked', false);
+
+        $page = $this->from(route('defibrillators.show', $defibrillator))->followingRedirects()->post(route('defibrillators.checks.store', $defibrillator), ['checked_on' => today()->toDateString()])
+            ->assertSee('Say what is wrong with it.');
+        foreach (array_keys(Defibrillator::CHECKS) as $check) {
+            $page->assertSee('value="'.$check.'"', false)->assertDontSee('value="'.$check.'" checked', false);
+        }
+    }
 }

@@ -59,4 +59,18 @@ class SafetyStationTest extends TestCase
         $this->get(route('safety-stations.index'))->assertOk()->assertSee('EW-01')->assertSee('Not checked yet');
         $this->post(route('safety-stations.checks.store', $station), ['checked_on' => today()->toDateString(), 'ok' => array_keys($station->checkList())])->assertForbidden();
     }
+
+    public function test_a_check_with_nothing_ticked_stays_unticked_after_a_failed_save(): void
+    {
+        $station = SafetyStation::create(['reference' => 'SK-01', 'kind' => 'spill_general', 'location' => 'Yard']);
+        $this->actingAs(User::factory()->withPermissions('safety_stations.view', 'safety_stations.check')->create());
+        $first = array_key_first($station->checkList());
+        $this->get(route('safety-stations.show', $station))->assertSee('value="'.$first.'" checked', false);
+
+        $page = $this->from(route('safety-stations.show', $station))->followingRedirects()->post(route('safety-stations.checks.store', $station), ['checked_on' => today()->toDateString()])
+            ->assertSee('Say what is wrong with it.');
+        foreach (array_keys($station->checkList()) as $check) {
+            $page->assertSee('value="'.$check.'"', false)->assertDontSee('value="'.$check.'" checked', false);
+        }
+    }
 }
