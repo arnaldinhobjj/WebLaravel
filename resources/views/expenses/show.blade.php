@@ -22,7 +22,11 @@
             <div class="card">
                 <dl class="profile-facts">
                     <dt>Claimed by</dt><dd>{{ $claim->user->name }} on {{ $claim->created_at->format('j M Y') }}</dd>
-                    <dt>Spent on</dt><dd>{{ $claim->spent_on->format('D j M Y') }}</dd>
+                    <dt>{{ $claim->category === 'mileage' ? 'Travelled on' : 'Spent on' }}</dt><dd>{{ $claim->spent_on->format('D j M Y') }}</dd>
+                    @if ($journey = $claim->mileageJourney)
+                        <dt>Journey</dt><dd>{{ $journey->route() }} · {{ $journey->purpose }}</dd>
+                        <dt>Miles</dt><dd>{{ \App\Models\MileageJourney::miles($journey->miles) }} by {{ mb_strtolower(\App\Models\MileageJourney::VEHICLES[$journey->vehicle] ?? $journey->vehicle) }} · {{ $journey->breakdown() }}</dd>
+                    @endif
                     @if ($claim->merchant)
                         <dt>Where</dt><dd>{{ $claim->merchant }}</dd>
                     @endif

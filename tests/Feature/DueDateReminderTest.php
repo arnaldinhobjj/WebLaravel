@@ -8,14 +8,19 @@ use App\Models\CleaningArea;
 use App\Models\CleaningLog;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
+use App\Models\Defibrillator;
 use App\Models\DockBooking;
 use App\Models\DseAssessment;
+use App\Models\EmergencyLight;
 use App\Models\Equipment;
 use App\Models\EquipmentCalibration;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
+use App\Models\FireDoor;
 use App\Models\FireExtinguisher;
 use App\Models\Fridge;
+use App\Models\Ladder;
+use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
 use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
@@ -27,7 +32,9 @@ use App\Models\PatAppliance;
 use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PpeIssue;
+use App\Models\SafetyStation;
 use App\Models\SiteInduction;
+use App\Models\SiteKey;
 use App\Models\Substance;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
@@ -353,5 +360,46 @@ class DueDateReminderTest extends TestCase
         $this->assertStringStartsWith('return-to-work:', $key);
         $this->assertLessThanOrEqual(120, strlen($key));
         $this->assertSame('40 return-to-work interviews to hold', $manager->notifications->sole()->data['title']);
+    }
+
+    public function test_safety_registers_and_leavers_are_reminded(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $fireMarshal = User::factory()->withPermissions('fire_safety.view', 'fire_safety.edit')->create();
+        $facilities = User::factory()->withPermissions('ladders.view', 'ladders.edit', 'safety_stations.view', 'safety_stations.check')->create();
+        $firstAider = User::factory()->withPermissions('defibrillators.view', 'defibrillators.edit')->create();
+        $hr = User::factory()->withPermissions('onboarding.view', 'onboarding.edit')->create();
+
+        $light = EmergencyLight::create(['reference' => 'EL-02', 'kind' => 'maintained', 'location' => 'Stair 1']);
+        $light->tests()->create(['tested_on' => '2026-12-01', 'kind' => 'monthly', 'result' => 'fail', 'notes' => 'Dead']);
+        $door = FireDoor::create(['reference' => 'FD-01', 'location' => 'Stair 1', 'rating' => 'FD30', 'inspect_months' => 6]);
+        $door->inspections()->create(['inspected_on' => '2026-11-01', 'passed' => true]);
+        $ladder = Ladder::create(['reference' => 'LAD-02', 'kind' => 'extension', 'inspect_months' => 3]);
+        $ladder->inspections()->create(['inspected_on' => '2026-12-01', 'passed' => false, 'faults' => ['feet']]);
+        Ladder::create(['reference' => 'LAD-05', 'kind' => 'kick_stool', 'inspect_months' => 6]);
+        $aed = Defibrillator::create(['reference' => 'AED-01', 'location' => 'Reception', 'pads_expire_on' => '2026-12-01']);
+        $aed->checks()->create(['checked_on' => '2026-12-09', 'passed' => true]);
+        $kit = SafetyStation::create(['reference' => 'SK-01', 'kind' => 'spill_oil', 'location' => 'Goods in']);
+        $kit->checks()->create(['checked_on' => '2026-12-01', 'passed' => true]);
+
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        $leaving = LeaverChecklist::create(['user_id' => $tom->id, 'leaves_on' => '2026-12-13']);
+        $leaving->items()->create(['title' => 'Exit interview', 'position' => 0]);
+        SiteKey::factory()->create(['code' => 'K-101', 'opens' => 'Plant room'])->issueTo($tom, $hr, null, null);
+        $done = LeaverChecklist::create(['user_id' => User::factory()->create()->id, 'leaves_on' => '2026-12-10']);
+        $done->items()->create(['title' => 'Exit interview', 'position' => 0, 'done_at' => now()]);
+
+        // EL-02 failed; FD-01 is in date; LAD-02 failed and LAD-05 never inspected; AED-01's pads expired; SK-01 is in date; Tom leaves in 3 days.
+        $this->artisan('reminders:send')->expectsOutput('Sent 4 reminders.')->assertSuccessful();
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+        $this->assertSame(['1 emergency light to test or repair', '1 failed. First: EL-02.'], [$fireMarshal->notifications->sole()->data['title'], $fireMarshal->notifications->sole()->data['detail']]);
+        $this->assertSame(['2 ladders to inspect or repair', '1 failed and not to be used. First: LAD-02, LAD-05.'], [$facilities->notifications->sole()->data['title'], $facilities->notifications->sole()->data['detail']]);
+        $this->assertSame(['1 defibrillator to check', '1 not ready. First: AED-01.'], [$firstAider->notifications->sole()->data['title'], $firstAider->notifications->sole()->data['detail']]);
+        $this->assertSame(['Tom Achebe leaves on Sun 13 Dec', '1 task left. Still to hand back: K-101 Plant room.'], [$hr->notifications->sole()->data['title'], $hr->notifications->sole()->data['detail']]);
+
+        $this->travelTo('2026-12-13 07:00:00');
+        $this->artisan('reminders:send');
+        $this->assertSame('Tom Achebe’s last day is today', $hr->fresh()->notifications()->latest('id')->first()->data['title']);
     }
 }

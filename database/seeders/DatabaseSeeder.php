@@ -16,16 +16,19 @@ use App\Models\CleaningLog;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
+use App\Models\Defibrillator;
 use App\Models\Department;
 use App\Models\Desk;
 use App\Models\DeskBooking;
 use App\Models\DseAssessment;
 use App\Models\EmergencyContact;
+use App\Models\EmergencyLight;
 use App\Models\Equipment;
 use App\Models\EquipmentCalibration;
 use App\Models\ExpenseClaim;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
+use App\Models\FireDoor;
 use App\Models\FireDrill;
 use App\Models\FireExtinguisher;
 use App\Models\FirstAidKit;
@@ -39,7 +42,10 @@ use App\Models\Incident;
 use App\Models\Inspection;
 use App\Models\InspectionTemplate;
 use App\Models\Invoice;
+use App\Models\Ladder;
+use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
+use App\Models\LeaverTask;
 use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
 use App\Models\Locker;
@@ -50,6 +56,7 @@ use App\Models\MaintenanceTask;
 use App\Models\Material;
 use App\Models\Meeting;
 use App\Models\Meter;
+use App\Models\MileageJourney;
 use App\Models\OnboardingChecklist;
 use App\Models\OnboardingTask;
 use App\Models\OnCallWeek;
@@ -69,6 +76,7 @@ use App\Models\PulseSubmission;
 use App\Models\PurchaseOrder;
 use App\Models\Risk;
 use App\Models\Room;
+use App\Models\SafetyStation;
 use App\Models\SaltDelivery;
 use App\Models\Shift;
 use App\Models\Shipment;
@@ -250,6 +258,12 @@ class DatabaseSeeder extends Seeder
         $this->seedPulse($people);
         $this->seedLiftingEquipment($people);
         $this->seedAfterHours($people);
+        $this->seedEmergencyLighting($people);
+        $this->seedFireDoors($people);
+        $this->seedLadders($people);
+        $this->seedDefibrillators($people);
+        $this->seedSafetyStations($people);
+        $this->seedLeavers($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -1338,6 +1352,29 @@ class DatabaseSeeder extends Seeder
                 'decision_note' => $status === 'rejected' ? 'Order it through a purchase order instead.' : null,
             ]);
         }
+
+        // Mileage: [person, days ago, from, to, return, purpose, one-way miles, passengers, status]
+        $journeys = [
+            ['Tom Achebe', 40, 'Building C', 'Leeds depot', true, 'Depot audit', 42, 1, 'approved'],
+            ['Sam Okafor', 26, 'Warehouse B', 'Hull docks', true, 'Customs inspection', 38.5, 0, 'approved'],
+            ['Derek Lamar', 12, 'Workshop', 'Electrical wholesaler', false, 'Collect switchgear', 14, 0, 'approved'],
+            ['Tom Achebe', 4, 'Building C', 'Sheffield supplier', true, 'Quarterly supplier review', 36, 2, 'pending'],
+        ];
+        foreach ($journeys as [$person, $daysAgo, $from, $to, $return, $purpose, $oneWay, $passengers, $status]) {
+            $miles = $oneWay * ($return ? 2 : 1);
+            $on = today()->subDays($daysAgo);
+            $price = MileageJourney::price('car', $miles, $passengers, MileageJourney::fullRateMilesLeft($people[$person]->id, $on));
+            $claim = ExpenseClaim::create([
+                'user_id' => $people[$person]->id, 'spent_on' => $on, 'category' => 'mileage', 'amount_cents' => $price['pence'],
+                'description' => "{$from} to {$to}".($return ? ' and back' : '').": {$purpose}", 'status' => $status,
+                'decided_by_id' => $status === 'pending' ? null : $alex->id, 'decided_at' => $status === 'pending' ? null : today()->subDays($daysAgo - 2)->setTime(10, 0),
+            ]);
+            MileageJourney::create([
+                'user_id' => $people[$person]->id, 'expense_claim_id' => $claim->id, 'travelled_on' => $on, 'from_place' => $from, 'to_place' => $to,
+                'is_return' => $return, 'purpose' => $purpose, 'vehicle' => 'car', 'miles' => $miles, 'passengers' => $passengers,
+                'full_rate_miles' => $price['full'], 'reduced_rate_miles' => $price['reduced'],
+            ]);
+        }
     }
 
     /**
@@ -1617,6 +1654,25 @@ class DatabaseSeeder extends Seeder
         foreach ($tasks as $position => $title) {
             $done = $position < 6 && $position !== 2;
             $checklist->items()->create(['title' => $title, 'position' => $position, 'done_by_id' => $done ? $helena->id : null, 'done_at' => $done ? today()->subDays(6 - $position)->setTime(10, 0) : null]);
+        }
+    }
+
+    /**
+     * The standard leaver list, and Derek's checklist for his last day next
+     * week.
+     */
+    private function seedLeavers($people): void
+    {
+        $tasks = ['Agree the last day and confirm it in writing', 'Hand over open work and tickets', 'Book an exit interview', 'Collect keys, badge and fobs', 'Collect equipment, laptop and phone', 'Empty and free the locker', 'End the parking permit', 'Close accounts and forward email', 'Send final pay details to payroll', 'Remove from the on-call rota and rotas'];
+        foreach ($tasks as $position => $title) {
+            LeaverTask::create(['title' => $title, 'position' => $position]);
+        }
+
+        $helena = $people['Helena Brandt'];
+        $checklist = LeaverChecklist::create(['user_id' => $people['Derek Lamar']->id, 'leaves_on' => today()->addDays(9), 'created_by_id' => $helena->id]);
+        foreach ($tasks as $position => $title) {
+            $done = $position < 3;
+            $checklist->items()->create(['title' => $title, 'position' => $position, 'done_by_id' => $done ? $helena->id : null, 'done_at' => $done ? today()->subDays(3 - $position)->setTime(11, 0) : null]);
         }
     }
 
@@ -2097,6 +2153,148 @@ class DatabaseSeeder extends Seeder
                     'examined_on' => today()->subDays($daysAgo), 'examiner' => 'Allied Lifting Inspections', 'result' => $result,
                     'defects' => $defects, 'fix_by' => $fixIn ? today()->subDays($daysAgo)->addDays($fixIn + 20) : null,
                     'report_ref' => 'ALI-'.(4100 + $daysAgo), 'user_id' => $people['Sam Okafor']->id,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Emergency lighting: monthly rounds kept up in Building C with one exit
+     * sign that failed last week, Warehouse B a month behind, and a new
+     * light in the workshop not yet tested.
+     */
+    private function seedEmergencyLighting($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [ref, kind, building, where, days since last monthly, last result, note, days since annual]
+        $lights = [
+            ['EL-01', 'non_maintained', 'Building C', 'Ground floor, stair 1', 12, 'pass', null, 200],
+            ['EL-02', 'non_maintained', 'Building C', 'First floor, stair 1', 12, 'pass', null, 200],
+            ['EL-03', 'exit_sign', 'Building C', 'Main entrance', 8, 'fail', 'Battery not holding charge; sign dark within a minute', 200],
+            ['EL-04', 'maintained', 'Warehouse B', 'Loading bay exit', 45, 'pass', null, 340],
+            ['EL-05', 'non_maintained', 'Warehouse B', 'Racking aisle 3', 45, 'pass', null, 340],
+            ['EL-06', 'exit_sign', 'Workshop', 'Fire exit, rear', null, null, null, null],
+        ];
+        foreach ($lights as [$reference, $kind, $buildingName, $where, $monthlyAgo, $result, $note, $annualAgo]) {
+            $light = EmergencyLight::create(['reference' => $reference, 'kind' => $kind, 'building_id' => $building($buildingName), 'location' => $where]);
+            if ($annualAgo !== null) {
+                $light->tests()->create(['tested_on' => today()->subDays($annualAgo), 'kind' => 'annual', 'result' => 'pass', 'user_id' => $people['Sam Okafor']->id]);
+            }
+            if ($monthlyAgo !== null) {
+                $light->tests()->create(['tested_on' => today()->subDays($monthlyAgo + 30), 'kind' => 'monthly', 'result' => 'pass', 'user_id' => $people['Sam Okafor']->id]);
+                $light->tests()->create(['tested_on' => today()->subDays($monthlyAgo), 'kind' => 'monthly', 'result' => $result, 'notes' => $note, 'user_id' => $people['Sam Okafor']->id]);
+            }
+        }
+    }
+
+    /**
+     * Fire doors: most in date, a stair door that failed (wedged open, closer
+     * broken), a busy corridor door overdue, and a new one not yet inspected.
+     */
+    private function seedFireDoors($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [ref, building, where, rating, months, [[days ago, failed checks, notes]]]
+        $doors = [
+            ['FD-01', 'Building C', 'Stair 1, ground floor', 'FD30', 6, [[200, [], null], [20, [], null]]],
+            ['FD-02', 'Building C', 'Stair 1, first floor', 'FD30', 6, [[20, ['closes', 'not_propped'], 'Closer arm broken; found wedged open with a fire extinguisher']]],
+            ['FD-03', 'Building C', 'Ground floor corridor', 'FD30', 3, [[110, [], null]]],
+            ['FD-04', 'Warehouse B', 'Office to warehouse', 'FD60', 6, [[60, ['seals'], 'Smoke seal torn at the top; replaced the same day'], [59, [], null]]],
+            ['FD-05', 'Power house', 'Switch room', 'FD60', 6, [[150, [], null]]],
+            ['FD-06', 'Workshop', 'Paint store', 'FD60', 6, []],
+        ];
+        foreach ($doors as [$reference, $buildingName, $where, $rating, $months, $inspections]) {
+            $door = FireDoor::create(['reference' => $reference, 'building_id' => $building($buildingName), 'location' => $where, 'rating' => $rating, 'inspect_months' => $months]);
+            foreach ($inspections as [$daysAgo, $faults, $notes]) {
+                $door->inspections()->create([
+                    'inspected_on' => today()->subDays($daysAgo), 'passed' => $faults === [], 'faults' => $faults ?: null,
+                    'notes' => $notes, 'user_id' => $people['Derek Lamar']->id,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Ladders: most in date, one failed and labelled do-not-use, one
+     * overdue and a new kick stool not inspected yet.
+     */
+    private function seedLadders($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [ref, kind, building, kept, months, [[days ago, failed checks, notes]]]
+        $ladders = [
+            ['LAD-01', 'stepladder', 'Building C', 'Cleaners’ cupboard, ground floor', 6, [[160, [], null]]],
+            ['LAD-02', 'extension', 'Warehouse B', 'Goods in, wall rack', 3, [[100, [], null], [12, ['stiles', 'feet'], 'Stile dented near the third rung; one foot missing']]],
+            ['LAD-03', 'platform', 'Warehouse B', 'Aisle 4', 3, [[95, [], null]]],
+            ['LAD-04', 'leaning', 'Workshop', 'Back wall', 6, [[40, [], null]]],
+            ['LAD-05', 'kick_stool', 'Building C', 'Post room', 6, []],
+        ];
+        foreach ($ladders as [$reference, $kind, $buildingName, $kept, $months, $inspections]) {
+            $ladder = Ladder::create(['reference' => $reference, 'kind' => $kind, 'building_id' => $building($buildingName), 'location' => $kept, 'inspect_months' => $months]);
+            foreach ($inspections as [$daysAgo, $faults, $notes]) {
+                $ladder->inspections()->create([
+                    'inspected_on' => today()->subDays($daysAgo), 'passed' => $faults === [], 'faults' => $faults ?: null,
+                    'notes' => $notes, 'user_id' => $people['Derek Lamar']->id,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Defibrillators: two ready, one with pads about to expire, one whose
+     * weekly check is overdue and one that failed its check today.
+     */
+    private function seedDefibrillators($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [ref, building, where, model, outside, pads expire in days, battery expires in days, [[days ago, failed checks, notes]]]
+        $defibrillators = [
+            ['AED-01', 'Building C', 'Reception, by the lifts', 'ZOLL AED Plus', false, 400, 900, [[8, [], null], [1, [], null]]],
+            ['AED-02', 'Warehouse B', 'Goods in office', 'Philips HeartStart FRx', false, 20, 700, [[3, [], null]]],
+            ['AED-03', 'Building C', 'Main gate', 'Mindray BeneHeart C2', true, 500, 1200, [[2, [], null]]],
+            ['AED-04', 'Workshop', 'Canteen', 'ZOLL AED Plus', false, 300, 600, [[15, [], null]]],
+            ['AED-05', 'Power house', 'Control room', 'Philips HeartStart FRx', false, 250, 30, [[7, [], null], [0, ['ready', 'battery'], 'Low battery chirp; spare ordered']]],
+        ];
+        foreach ($defibrillators as [$reference, $buildingName, $where, $model, $outside, $padsDays, $batteryDays, $checks]) {
+            $defibrillator = Defibrillator::create([
+                'reference' => $reference, 'building_id' => $building($buildingName), 'location' => $where, 'model' => $model, 'outside' => $outside,
+                'pads_expire_on' => today()->addDays($padsDays), 'battery_expires_on' => today()->addDays($batteryDays),
+            ]);
+            foreach ($checks as [$daysAgo, $faults, $notes]) {
+                $defibrillator->checks()->create([
+                    'checked_on' => today()->subDays($daysAgo), 'passed' => $faults === [], 'faults' => $faults ?: null,
+                    'notes' => $notes, 'user_id' => $people['Helena Brandt']->id,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Eyewash stations and spill kits: a plumbed eyewash flushed this week,
+     * one overdue, bottles about to expire and a spill kit used and not
+     * restocked.
+     */
+    private function seedSafetyStations($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [ref, kind, building, where, contents expire in days, [[days ago, failed checks, notes]]]
+        $stations = [
+            ['EW-01', 'eyewash_plumbed', 'Warehouse B', 'Battery charging bay', null, [[9, [], null], [2, [], null]]],
+            ['EW-02', 'eyewash_plumbed', 'Workshop', 'Paint store', null, [[11, [], null]]],
+            ['EW-03', 'eyewash_bottles', 'Workshop', 'Grinding bench', 18, [[20, [], null]]],
+            ['DS-01', 'drench_shower', 'Workshop', 'Chemical store', null, [[4, [], null]]],
+            ['SK-01', 'spill_oil', 'Warehouse B', 'Forklift refuelling point', 400, [[25, [], null]]],
+            ['SK-02', 'spill_chemical', 'Workshop', 'Chemical store', 250, [[6, ['stocked', 'seal'], 'Used on a solvent spill last week; pads and bags not replaced']]],
+        ];
+        foreach ($stations as [$reference, $kind, $buildingName, $where, $expiresIn, $checks]) {
+            $station = SafetyStation::create([
+                'reference' => $reference, 'kind' => $kind, 'building_id' => $building($buildingName), 'location' => $where,
+                'expires_on' => $expiresIn === null ? null : today()->addDays($expiresIn),
+            ]);
+            foreach ($checks as [$daysAgo, $faults, $notes]) {
+                $station->checks()->create([
+                    'checked_on' => today()->subDays($daysAgo), 'passed' => $faults === [], 'faults' => $faults ?: null,
+                    'notes' => $notes, 'user_id' => $people['Tom Achebe']->id,
                 ]);
             }
         }

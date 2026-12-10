@@ -7,12 +7,17 @@ use App\Models\AsbestosItem;
 use App\Models\CleaningArea;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
+use App\Models\Defibrillator;
 use App\Models\DockBooking;
 use App\Models\DseAssessment;
+use App\Models\EmergencyLight;
 use App\Models\Equipment;
 use App\Models\FireAlarmTest;
+use App\Models\FireDoor;
 use App\Models\FireExtinguisher;
 use App\Models\Fridge;
+use App\Models\Ladder;
+use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
 use App\Models\LiftingEquipment;
 use App\Models\LoneWorkSession;
@@ -23,6 +28,7 @@ use App\Models\PatAppliance;
 use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PpeIssue;
+use App\Models\SafetyStation;
 use App\Models\SiteInduction;
 use App\Models\Substance;
 use App\Models\SupplierCertificate;
@@ -36,13 +42,14 @@ use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
 #[Signature('reminders:send {--lone-working : Only check for lone workers who have missed a check-in} {--fridges : Only check for fridges with no reading yet today}')]
-#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out, equipment calibration, missed lone-worker check-ins, on-call weeks, supplies requests waiting, pest control visits, meeting actions, PAT retests, DSE assessments, dock bookings, return-to-work interviews, asbestos re-inspections, lifting equipment examinations, unread fridges and out-of-hours requests waiting')]
+#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out, equipment calibration, missed lone-worker check-ins, on-call weeks, supplies requests waiting, pest control visits, meeting actions, PAT retests, DSE assessments, dock bookings, return-to-work interviews, asbestos re-inspections, lifting equipment examinations, unread fridges, out-of-hours requests waiting, emergency lights, fire doors, ladders, defibrillators, eyewash stations and spill kits needing attention, and leavers’ last days')]
 class SendDueDateReminders extends Command
 {
     /** Days before a contract's notice-by date to remind its owner. */
@@ -102,6 +109,9 @@ class SendDueDateReminders extends Command
     /** Days before a LOLER thorough examination is due that it joins the list. */
     public const LIFTING_DAYS = 14;
 
+    /** Days before a leaver's last day that people managers are reminded. */
+    public const LEAVER_DAYS = 3;
+
     public function handle(): int
     {
         if ($this->option('fridges')) {
@@ -125,7 +135,8 @@ class SendDueDateReminders extends Command
             + $this->remindAboutWaterChecks() + $this->remindAboutInductions() + $this->remindAboutCalibration()
             + $this->remindAboutLoneWorkers() + $this->remindAboutOnCall() + $this->remindAboutWaitingSupplies() + $this->remindAboutPestVisit()
             + $this->remindAboutMeetingActions() + $this->remindAboutPatRetests() + $this->remindAboutDse() + $this->remindAboutDocksTomorrow()
-            + $this->remindAboutReturnToWork() + $this->remindAboutAsbestos() + $this->remindAboutLiftingEquipment() + $this->remindAboutOutOfHours();
+            + $this->remindAboutReturnToWork() + $this->remindAboutAsbestos() + $this->remindAboutLiftingEquipment() + $this->remindAboutOutOfHours()
+            + $this->remindAboutSafetyChecks() + $this->remindAboutLeavers();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -826,6 +837,82 @@ class SendDueDateReminders extends Command
                 route('lifting.index', [], false),
             ),
         );
+    }
+
+    /**
+     * Emergency lights, fire doors, ladders, defibrillators, eyewash
+     * stations and spill kits in use that failed, ran out or are due or
+     * overdue a check: one list per register to whoever looks after it,
+     * once a week and again when the list changes.
+     */
+    private function remindAboutSafetyChecks(): int
+    {
+        // [key, items, who looks after them, one, many, what to do, the worst statuses, and what to call them, page]
+        $registers = [
+            ['emergency-lights', EmergencyLight::inUse()->with(['lastTest', 'lastAnnualTest']), 'fire_safety.edit', 'emergency light', 'emergency lights', 'to test or repair', ['failed'], 'failed', 'emergency-lighting.index'],
+            ['fire-doors', FireDoor::inUse()->with('lastInspection'), 'fire_safety.edit', 'fire door', 'fire doors', 'to inspect or repair', ['failed'], 'failed', 'fire-doors.index'],
+            ['ladders', Ladder::inUse()->with('lastInspection'), 'ladders.edit', 'ladder', 'ladders', 'to inspect or repair', ['failed'], 'failed and not to be used', 'ladders.index'],
+            ['defibrillators', Defibrillator::inUse()->with('lastCheck'), 'defibrillators.edit', 'defibrillator', 'defibrillators', 'to check', ['failed', 'expired'], 'not ready', 'defibrillators.index'],
+            ['safety-stations', SafetyStation::inUse()->with('lastCheck'), 'safety_stations.check', 'eyewash station or spill kit', 'eyewash stations and spill kits', 'to check', ['failed', 'expired'], 'failed or expired', 'safety-stations.index'],
+        ];
+
+        $sent = 0;
+        foreach ($registers as [$key, $query, $permission, $one, $many, $todo, $worst, $worstLabel, $page]) {
+            $due = $query->orderBy('reference')->get()->filter(fn (Model $item): bool => $item->status() !== 'ok')->values();
+            if ($due->isEmpty()) {
+                continue;
+            }
+
+            $count = $due->count();
+            $bad = $due->filter(fn (Model $item): bool => in_array($item->status(), $worst, true))->count();
+            $sent += $this->sendOnce(
+                "{$key}-due:".today()->format('o-W').':'.$due->pluck('id')->sort()->implode(','),
+                $this->peopleWhoCan($permission),
+                new DueDateReminder(
+                    "{$count} ".($count === 1 ? $one : $many)." {$todo}",
+                    ($bad ? "{$bad} {$worstLabel}. " : '').'First: '.$due->take(3)->pluck('reference')->implode(', ').'.',
+                    route($page, [], false),
+                ),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Leavers three days before and on their last day, while tasks are
+     * left on their checklist or the registers say they still have things
+     * to hand back.
+     */
+    private function remindAboutLeavers(): int
+    {
+        $leavers = LeaverChecklist::with('user')->withCount(['items as left_count' => fn ($query) => $query->whereNull('done_at')])
+            ->where('leaves_on', '>=', today()->toDateString())->where('leaves_on', '<', today()->addDays(self::LEAVER_DAYS + 1)->toDateString())->get();
+
+        $sent = 0;
+        foreach ($leavers as $checklist) {
+            $milestone = $this->milestone($checklist->leaves_on, [self::LEAVER_DAYS, 0]);
+            $holdings = $checklist->holdings();
+            if ($milestone === null || $checklist->user === null || ($checklist->left_count === 0 && $holdings === [])) {
+                continue;
+            }
+
+            $name = $checklist->user->name;
+            $sent += $this->sendOnce(
+                "leaver:{$checklist->id}:{$milestone}",
+                $this->peopleWhoCan('onboarding.edit'),
+                new DueDateReminder(
+                    $milestone === 0 ? "{$name}’s last day is today" : "{$name} leaves on {$checklist->leaves_on->format('D j M')}",
+                    collect([
+                        $checklist->left_count ? "{$checklist->left_count} ".str('task')->plural($checklist->left_count).' left' : null,
+                        $holdings ? 'Still to hand back: '.collect($holdings)->take(3)->pluck('detail')->implode(', ').(count($holdings) > 3 ? ' and '.(count($holdings) - 3).' more' : '') : null,
+                    ])->filter()->implode('. ').'.',
+                    route('leavers.show', $checklist, false),
+                ),
+            );
+        }
+
+        return $sent;
     }
 
     /**

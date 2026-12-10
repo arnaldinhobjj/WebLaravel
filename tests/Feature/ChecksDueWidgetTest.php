@@ -6,10 +6,15 @@ use App\Enums\DashboardVisibility;
 use App\Enums\DashboardWidgetType;
 use App\Models\AsbestosItem;
 use App\Models\Dashboard;
+use App\Models\Defibrillator;
+use App\Models\EmergencyLight;
+use App\Models\FireDoor;
 use App\Models\FireExtinguisher;
 use App\Models\Fridge;
+use App\Models\Ladder;
 use App\Models\LiftingEquipment;
 use App\Models\PatAppliance;
+use App\Models\SafetyStation;
 use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -60,5 +65,32 @@ class ChecksDueWidgetTest extends TestCase
         $this->actingAs($outsider)->get(route('dashboards.show', $dashboard))->assertOk()->assertSee('You don’t have access to any of the safety registers.');
         $own = Dashboard::factory()->create(['user_id' => $outsider->id]);
         $this->post(route('dashboards.widgets.store', $own), ['type' => 'checks_due'])->assertSessionHasErrors(['type' => 'You don’t have access to any of the safety registers.']);
+    }
+
+    public function test_checks_due_covers_lighting_doors_ladders_defibrillators_and_safety_stations(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        Tag::everyone()->update(['permissions' => ['dashboards.view', 'dashboards.create', 'dashboards.edit']]);
+        $viewer = User::factory()->withPermissions('fire_safety.view', 'ladders.view', 'defibrillators.view', 'safety_stations.view')->create();
+
+        EmergencyLight::create(['reference' => 'EL-01', 'kind' => 'maintained', 'location' => 'Stair 1']);
+        $door = FireDoor::create(['reference' => 'FD-01', 'location' => 'Stair 1', 'rating' => 'FD30', 'inspect_months' => 6]);
+        $door->inspections()->create(['inspected_on' => '2026-06-15', 'passed' => true]);
+        $ladder = Ladder::create(['reference' => 'LAD-01', 'kind' => 'stepladder', 'inspect_months' => 6]);
+        $ladder->inspections()->create(['inspected_on' => '2026-12-01', 'passed' => false, 'faults' => ['feet']]);
+        $aed = Defibrillator::create(['reference' => 'AED-01', 'location' => 'Reception', 'pads_expire_on' => '2026-12-20']);
+        $aed->checks()->create(['checked_on' => '2026-12-09', 'passed' => true]);
+        $kit = SafetyStation::create(['reference' => 'SK-01', 'kind' => 'spill_oil', 'location' => 'Goods in', 'expires_on' => '2027-06-01']);
+        $kit->checks()->create(['checked_on' => '2026-11-15', 'passed' => true]);
+
+        $dashboard = Dashboard::factory()->create(['user_id' => $viewer->id]);
+        $this->actingAs($viewer)->post(route('dashboards.widgets.store', $dashboard), ['type' => 'checks_due'])->assertSessionHasNoErrors();
+        $this->get(route('dashboards.show', $dashboard))->assertOk()->assertSeeTextInOrder([
+            'Emergency lighting', '1 failed or overdue', '0 due in 7 days',
+            'Fire doors', '0 failed or overdue', '1 due in 14 days',
+            'Ladders', '1 not to be used', '0 due in 14 days',
+            'Defibrillators', '0 not ready or check overdue', '1 pads or battery expiring',
+            'Eyewash and spill kits', '0 failed, expired or overdue', '1 due soon or expiring',
+        ]);
     }
 }

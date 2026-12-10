@@ -2537,3 +2537,6 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .checks-due-count { color: var(--text-muted); }
 .checks-due-count.is-bad strong { color: var(--danger); }
 .checks-due-count.is-warn strong { color: #b26a00; }
+
+/* Test rounds: a long list of lights scrolls inside the form. */
+.round-list { max-height: 280px; overflow-y: auto; }

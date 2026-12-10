@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ExpenseClaim;
+use App\Models\MileageJourney;
 use App\Models\PurchaseOrder;
 use App\Models\User;
 use App\Notifications\DueDateReminder;
@@ -44,7 +45,7 @@ class ExpenseController extends Controller
         $me = CurrentUser::get();
         $data = $request->validate([
             'spent_on' => ['required', 'date', 'before_or_equal:today', 'after_or_equal:'.today()->subDays(ExpenseClaim::CLAIM_WITHIN_DAYS)->toDateString()],
-            'category' => ['required', Rule::in(array_keys(ExpenseClaim::CATEGORIES))],
+            'category' => ['required', Rule::in(array_keys(ExpenseClaim::CATEGORIES)), Rule::notIn(['mileage'])],
             'amount' => ['required', 'decimal:0,2', 'min:0.01', 'max:'.(ExpenseClaim::MAX_CENTS / 100)],
             'merchant' => ['nullable', 'string', 'max:120'],
             'description' => ['required', 'string', 'max:200'],
@@ -52,6 +53,7 @@ class ExpenseController extends Controller
         ], [
             'spent_on.before_or_equal' => 'Claim expenses once you have spent the money.',
             'spent_on.after_or_equal' => 'Expenses have to be claimed within '.ExpenseClaim::CLAIM_WITHIN_DAYS.' days.',
+            'category.not_in' => 'Claim mileage on the Mileage page, which works out the rate from the miles.',
             'amount.decimal' => 'Enter the amount in pounds and pence, such as 12.50.',
             'description.required' => 'Say what it was for.',
             'receipt.uploaded' => 'The receipt couldn’t be uploaded; it may be larger than the server allows.',
@@ -85,14 +87,22 @@ class ExpenseController extends Controller
     {
         abort_unless($claim->isVisibleTo(CurrentUser::get()), 404);
 
-        return view('expenses.show', ['claim' => $claim->load(['user', 'decidedBy']), 'receipts' => Attachables::filesFor('expense', $claim->id)]);
+        return view('expenses.show', ['claim' => $claim->load(['user', 'decidedBy', 'mileageJourney']), 'receipts' => Attachables::filesFor('expense', $claim->id)]);
     }
 
     public function cancel(ExpenseClaim $claim): RedirectResponse
     {
         abort_unless($claim->canBeCancelledBy(CurrentUser::get()), 403);
-        $cancelled = ExpenseClaim::whereKey($claim->id)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]);
-        if ($cancelled === 0) {
+        $cancelled = DB::connection($claim->getConnectionName())->transaction(function () use ($claim): bool {
+            $this->lockMileageClaimant($claim);
+            if (ExpenseClaim::whereKey($claim->id)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]) === 0) {
+                return false;
+            }
+            $this->repriceMileageAfter($claim);
+
+            return true;
+        });
+        if (! $cancelled) {
             return back()->withErrors(['status' => 'This claim has already been decided, so it can’t be cancelled.']);
         }
 
@@ -109,6 +119,7 @@ class ExpenseController extends Controller
         ], ['decision_note.required_if' => 'Say why it was rejected.']);
 
         $decided = DB::connection($claim->getConnectionName())->transaction(function () use ($claim, $data, $me): bool {
+            $this->lockMileageClaimant($claim);
             $locked = ExpenseClaim::whereKey($claim->id)->lockForUpdate()->first();
             if ($locked?->status !== 'pending') {
                 return false;
@@ -121,6 +132,9 @@ class ExpenseController extends Controller
                 'status' => $data['decision'] === 'approve' ? 'approved' : 'rejected',
                 'decided_by_id' => $me->id, 'decided_at' => now(), 'decision_note' => $data['decision_note'] ?? null,
             ]);
+            if ($locked->status === 'rejected') {
+                $this->repriceMileageAfter($locked);
+            }
 
             return true;
         });
@@ -135,6 +149,29 @@ class ExpenseController extends Controller
         ));
 
         return back()->with('status', ($claim->status === 'approved' ? 'Approved' : 'Rejected')." {$claim->user->name}’s {$claim->amount()} for {$claim->description}.");
+    }
+
+    /**
+     * Mileage claims change status under the claimant lock that pricing and
+     * re-pricing hold, so a decision or cancellation can't land part-way
+     * through sharing out the full-rate miles.
+     */
+    private function lockMileageClaimant(ExpenseClaim $claim): void
+    {
+        if ($claim->category === 'mileage') {
+            MileageJourney::lockClaimant($claim->user_id);
+        }
+    }
+
+    /**
+     * A mileage claim that stops counting frees its full-rate miles for the
+     * claimant's later journeys still waiting.
+     */
+    private function repriceMileageAfter(ExpenseClaim $claim): void
+    {
+        if ($claim->category === 'mileage') {
+            MileageJourney::repriceWaiting($claim->user_id, $claim->spent_on);
+        }
     }
 
     /**
