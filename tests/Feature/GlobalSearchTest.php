@@ -10,7 +10,10 @@ use App\Models\BuildingCertificate;
 use App\Models\CctvRequest;
 use App\Models\CompanyEvent;
 use App\Models\ContractorVisit;
+use App\Models\CourierBooking;
+use App\Models\CustomerReturn;
 use App\Models\Defibrillator;
+use App\Models\DeliveryDiscrepancy;
 use App\Models\Desk;
 use App\Models\DockBooking;
 use App\Models\DrivingLicenceCheck;
@@ -41,16 +44,22 @@ use App\Models\SafetyRole;
 use App\Models\SafetyStation;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
+use App\Models\StockBatch;
+use App\Models\StockItem;
 use App\Models\Substance;
 use App\Models\Suggestion;
+use App\Models\Supplier;
+use App\Models\SupplierReturn;
 use App\Models\SupplyRequest;
 use App\Models\Tag;
 use App\Models\ToolboxTalk;
 use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\Warehouse;
 use App\Models\WaterOutlet;
 use App\Models\WorkPermit;
+use App\Models\YardTrailer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -335,5 +344,40 @@ class GlobalSearchTest extends TestCase
         $groups = $this->actingAs($other)->getJson(route('find', ['q' => 'kestrel']))->json('groups');
         $this->assertSame(['Penalty charges'], array_column($groups, 'label'));
         $this->assertSame(['PCN2 · KE22STR'], array_column($groups[0]['items'], 'title'));
+    }
+
+    public function test_search_finds_the_new_logistics_registers(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $stores = User::factory()->withPermissions('discrepancies.view', 'supplier_returns.view', 'customer_returns.view', 'couriers.view', 'couriers.edit', 'yard.view', 'stock.view')->create();
+        $other = User::factory()->create();
+        $kestrel = Supplier::factory()->create(['name' => 'Kestrel Fixings']);
+        $item = StockItem::factory()->create(['name' => 'Kestrel sealant']);
+        $warehouse = Warehouse::factory()->create(['name' => 'Main store']);
+        DeliveryDiscrepancy::create(['supplier_id' => $kestrel->id, 'received_on' => '2026-12-09', 'kind' => 'short', 'item' => 'Kestrel bolts', 'status' => 'open']);
+        $return = SupplierReturn::create(['supplier_id' => $kestrel->id, 'reason' => 'faulty', 'status' => 'requested']);
+        $return->lines()->create(['description' => 'Kestrel drill', 'quantity' => 1]);
+        $customerReturn = CustomerReturn::create(['customer' => 'Kestrel Builders', 'reason' => 'wrong', 'item' => 'Bolts', 'quantity' => 2, 'status' => 'expected']);
+        $courier = ['address' => '1 High St', 'postcode' => 'BA1 1AA', 'contents' => 'Papers', 'parcels' => 1, 'service' => 'standard', 'status' => 'requested'];
+        CourierBooking::create([...$courier, 'recipient' => 'Kestrel Legal', 'requested_by_id' => $stores->id]);
+        CourierBooking::create([...$courier, 'recipient' => 'Kestrel Law', 'requested_by_id' => $other->id]);
+        YardTrailer::create(['trailer_number' => 'KT 100', 'haulier' => 'Kestrel Haulage', 'building_id' => Building::factory()->create(['name' => 'Warehouse B'])->id, 'purpose' => 'inbound', 'load' => 'loaded', 'arrived_at' => '2026-12-10 08:00']);
+        StockBatch::create(['stock_item_id' => $item->id, 'warehouse_id' => $warehouse->id, 'lot_number' => 'KESTREL-7', 'expires_on' => '2027-01-31', 'quantity' => 4, 'received_on' => '2026-12-01']);
+
+        $groups = $this->actingAs($stores)->getJson(route('find', ['q' => 'kestrel']))->assertOk()->json('groups');
+        $byLabel = collect($groups)->mapWithKeys(fn (array $group): array => [$group['label'] => array_column($group['items'], 'title')])->all();
+        $this->assertSame(['Kestrel bolts'], $byLabel['Delivery discrepancies']);
+        $this->assertSame(['RTN-0001 · Kestrel Fixings'], $byLabel['Supplier returns']);
+        $this->assertSame(['CR-0001 · Kestrel Builders'], $byLabel['Customer returns']);
+        $this->assertSame(['CB-0002 · Kestrel Law', 'CB-0001 · Kestrel Legal'], $byLabel['Couriers']);
+        $this->assertSame(['KT 100 · Kestrel Haulage'], $byLabel['Yard trailers']);
+        $this->assertSame(['Lot KESTREL-7 · Kestrel sealant'], $byLabel['Stock batches']);
+        $this->assertSame([route('customer-returns.show', $customerReturn)], array_column(collect($groups)->firstWhere('label', 'Customer returns')['items'], 'url'));
+        $this->assertSame(['RTN-0001 · Kestrel Fixings'], array_column($this->getJson(route('find', ['q' => 'rtn-1']))->json('groups.0.items'), 'title'));
+
+        $groups = $this->actingAs($other)->getJson(route('find', ['q' => 'kestrel']))->json('groups');
+        // Everyone can see stock, and their own courier bookings.
+        $this->assertSame(['Couriers', 'Stock batches'], array_column($groups, 'label'));
+        $this->assertSame(['CB-0002 · Kestrel Law'], array_column($groups[0]['items'], 'title'));
     }
 }

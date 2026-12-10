@@ -10,7 +10,10 @@ use App\Models\BuildingCertificate;
 use App\Models\CctvRequest;
 use App\Models\CompanyEvent;
 use App\Models\ContractorVisit;
+use App\Models\CourierBooking;
+use App\Models\CustomerReturn;
 use App\Models\Defibrillator;
+use App\Models\DeliveryDiscrepancy;
 use App\Models\Desk;
 use App\Models\DockBooking;
 use App\Models\EmergencyLight;
@@ -39,8 +42,10 @@ use App\Models\SafetyRoleHolder;
 use App\Models\SafetyStation;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
+use App\Models\StockBatch;
 use App\Models\Substance;
 use App\Models\Suggestion;
+use App\Models\SupplierReturn;
 use App\Models\SupplyRequest;
 use App\Models\ToolboxTalk;
 use App\Models\TrainingCourse;
@@ -49,6 +54,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WaterOutlet;
 use App\Models\WorkPermit;
+use App\Models\YardTrailer;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -607,6 +613,83 @@ class GlobalSearch
                     'title' => "{$cctv->cameras} · {$cctv->reasonLabel()}",
                     'detail' => $cctv->footage_from->format('j M Y, H:i').' · '.$cctv->statusLabel(),
                     'url' => route('cctv.show', $cctv),
+                ])];
+        }
+
+        if ($me->hasPermission('discrepancies.view')) {
+            // Delivery discrepancies by item, details or the supplier's reference.
+            $groups[] = ['Delivery discrepancies', route('discrepancies.index', ['tab' => 'all']), DeliveryDiscrepancy::query()->with('supplier')
+                ->where(fn (Builder $query) => $lower($lower($lower($query, 'item'), 'details'), 'supplier_reference'))
+                ->orderByDesc('received_on')->limit($perGroup)->get()
+                ->map(fn (DeliveryDiscrepancy $discrepancy): array => [
+                    'title' => $discrepancy->item,
+                    'detail' => ($discrepancy->supplier?->name ?? 'No supplier').' · '.DeliveryDiscrepancy::KINDS[$discrepancy->kind].' · '.DeliveryDiscrepancy::STATUSES[$discrepancy->status],
+                    'url' => $me->hasPermission('discrepancies.edit') ? route('discrepancies.edit', $discrepancy) : route('discrepancies.index', ['tab' => 'all']),
+                ])];
+        }
+
+        if ($me->hasPermission('supplier_returns.view')) {
+            // Supplier returns by number, the supplier's return number, tracking or what's going back.
+            $number = preg_match('/^rtn-?0*(\d+)$/i', $term, $match) ? (int) $match[1] : null;
+            $groups[] = ['Supplier returns', route('supplier-returns.index', ['tab' => 'all']), SupplierReturn::query()->with('supplier')
+                ->where(fn (Builder $builder) => $lower($lower($lower($builder->when($number !== null, fn (Builder $byNumber) => $byNumber->orWhere('id', $number)), 'rma_reference'), 'tracking_number'), 'notes')
+                    ->orWhereHas('lines', fn (Builder $lines) => $lines->whereRaw('lower(description) like ?', [$like])))
+                ->orderByDesc('id')->limit($perGroup)->get()
+                ->map(fn (SupplierReturn $return): array => [
+                    'title' => "{$return->number()} · {$return->supplier->name}",
+                    'detail' => SupplierReturn::REASONS[$return->reason].' · '.SupplierReturn::STATUSES[$return->status],
+                    'url' => route('supplier-returns.show', $return),
+                ])];
+        }
+
+        if ($me->hasPermission('customer_returns.view')) {
+            // Customer returns by number, customer, their order number or the item.
+            $number = preg_match('/^cr-?0*(\d+)$/i', $term, $match) ? (int) $match[1] : null;
+            $groups[] = ['Customer returns', route('customer-returns.index', ['tab' => 'all']), CustomerReturn::query()
+                ->where(fn (Builder $builder) => $lower($lower($lower($builder->when($number !== null, fn (Builder $byNumber) => $byNumber->orWhere('id', $number)), 'customer'), 'order_reference'), 'item'))
+                ->orderByDesc('id')->limit($perGroup)->get()
+                ->map(fn (CustomerReturn $return): array => [
+                    'title' => "{$return->number()} · {$return->customer}",
+                    'detail' => "{$return->quantity} × {$return->item} · ".CustomerReturn::STATUSES[$return->status],
+                    'url' => route('customer-returns.show', $return),
+                ])];
+        }
+
+        if ($me->hasPermission('couriers.view')) {
+            // Courier bookings by number, recipient, postcode or tracking number; people find their own.
+            $number = preg_match('/^cb-?0*(\d+)$/i', $term, $match) ? (int) $match[1] : null;
+            $groups[] = ['Couriers', route('couriers.index', ['tab' => 'all']), CourierBooking::query()
+                ->visibleTo($me)
+                ->where(fn (Builder $builder) => $lower($lower($lower($lower($builder->when($number !== null, fn (Builder $byNumber) => $byNumber->orWhere('id', $number)), 'recipient'), 'postcode'), 'tracking_number'), 'contents'))
+                ->orderByDesc('id')->limit($perGroup)->get()
+                ->map(fn (CourierBooking $booking): array => [
+                    'title' => "{$booking->number()} · {$booking->recipient}",
+                    'detail' => $booking->postcode.' · '.CourierBooking::STATUSES[$booking->status].($booking->tracking_number ? " · {$booking->tracking_number}" : ''),
+                    'url' => route('couriers.show', $booking),
+                ])];
+        }
+
+        if ($me->hasPermission('yard.view')) {
+            // Trailers by number, haulier or seal, those in the yard first.
+            $groups[] = ['Yard trailers', route('yard.index'), YardTrailer::query()->with('building')
+                ->where(fn (Builder $builder) => $lower($lower($lower($lower($builder, 'trailer_number'), 'haulier'), 'seal_number'), 'departure_seal'))
+                ->orderByRaw('case when departed_at is null then 0 else 1 end')->orderByDesc('arrived_at')->limit($perGroup)->get()
+                ->map(fn (YardTrailer $trailer): array => [
+                    'title' => "{$trailer->trailer_number} · {$trailer->haulier}",
+                    'detail' => $trailer->isOnYard() ? 'In the yard at '.$trailer->building?->name.' since '.$trailer->arrived_at->format('j M, H:i') : 'Left '.$trailer->departed_at->format('j M Y, H:i'),
+                    'url' => $trailer->isOnYard() ? route('yard.index').'#trailer-'.$trailer->id : route('yard.index', ['tab' => 'history']),
+                ])];
+        }
+
+        if ($me->hasPermission('stock.view')) {
+            // Batches by lot number, for a recall.
+            $groups[] = ['Stock batches', route('stock.batches.expiring'), StockBatch::query()->with(['item', 'warehouse'])
+                ->where(fn (Builder $builder) => $lower($builder, 'lot_number'))
+                ->orderBy('expires_on')->limit($perGroup)->get()
+                ->map(fn (StockBatch $batch): array => [
+                    'title' => "Lot {$batch->lot_number} · {$batch->item->name}",
+                    'detail' => "{$batch->quantity} left in {$batch->warehouse->name} · expires ".$batch->expires_on->format('j M Y'),
+                    'url' => route('stock.show', $batch->item),
                 ])];
         }
 
