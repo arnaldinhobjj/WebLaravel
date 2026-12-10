@@ -46,6 +46,36 @@ class CctvRequestTest extends TestCase
         $this->get(route('cctv.show', $cctv))->assertOk()->assertSeeInOrder(['Copy deleted', 'Released to', 'PC 4412 Morris', 'Encrypted USB stick', 'Copy kept until', '31 Jan 2027', 'Copy deleted', '2 Feb 2027']);
     }
 
+    public function test_a_late_decision_or_release_does_not_overwrite_what_someone_else_saved(): void
+    {
+        $this->travelTo('2026-12-10 09:00:00');
+        $asker = User::factory()->withPermissions('cctv.view', 'cctv.create')->create();
+        $this->actingAs(User::factory()->withPermissions('cctv.view', 'cctv.manage')->create());
+        $cctv = CctvRequest::create(['requested_by_id' => $asker->id, 'requester_name' => 'Thames Valley Police', 'reason' => 'police', 'cameras' => 'Gate camera', 'footage_from' => '2026-12-08 22:00', 'footage_to' => '2026-12-08 23:00', 'status' => 'pending']);
+
+        // Another manager saves their change after this request has loaded the row.
+        $meanwhile = function (array $changes) use ($cctv): void {
+            CctvRequest::flushEventListeners();
+            $done = false;
+            CctvRequest::retrieved(function (CctvRequest $loaded) use (&$done, $changes, $cctv): void {
+                if (! $done && $loaded->id === $cctv->id) {
+                    $done = true;
+                    CctvRequest::query()->whereKey($cctv->id)->toBase()->update($changes);
+                }
+            });
+        };
+
+        $meanwhile(['status' => 'refused', 'decision_note' => 'Ask the force to send a formal request.']);
+        $this->post(route('cctv.decide', $cctv), ['decision' => 'approved'])->assertStatus(409);
+        $this->assertSame(['refused', 'Ask the force to send a formal request.'], [$cctv->fresh()->status, $cctv->fresh()->decision_note]);
+        $this->assertCount(0, $asker->fresh()->notifications);
+
+        CctvRequest::query()->whereKey($cctv->id)->toBase()->update(['status' => 'approved', 'decision_note' => null]);
+        $meanwhile(['status' => 'released', 'released_to' => 'PC 4412 Morris', 'release_method' => 'usb', 'keep_until' => '2027-01-31']);
+        $this->post(route('cctv.release', $cctv), ['released_to' => 'Insurer', 'release_method' => 'viewed'])->assertStatus(409);
+        $this->assertSame(['released', 'PC 4412 Morris', '2027-01-31'], [$cctv->fresh()->status, $cctv->fresh()->released_to, $cctv->fresh()->keep_until->toDateString()]);
+    }
+
     public function test_people_only_see_their_own_requests_and_footage_only_viewed_leaves_no_copy(): void
     {
         Tag::everyone()->update(['permissions' => []]);

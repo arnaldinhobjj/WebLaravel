@@ -103,7 +103,7 @@ class CctvController extends Controller
             'decision_note' => ['nullable', 'string', 'max:500', 'required_if:decision,refused'],
         ], ['decision_note.required_if' => 'Say why, so whoever asked knows where they stand.']);
 
-        $cctvRequest->update(['status' => $data['decision'], 'decision_note' => $data['decision_note'] ?? null, 'decided_by_id' => CurrentUser::get()->id, 'decided_at' => now()]);
+        $this->moveOn($cctvRequest, 'pending', ['status' => $data['decision'], 'decision_note' => $data['decision_note'] ?? null, 'decided_by_id' => CurrentUser::get()->id, 'decided_at' => now()]);
         $cctvRequest->requestedBy?->notify(new DueDateReminder(
             'CCTV request '.($data['decision'] === 'approved' ? 'approved' : 'refused'),
             $cctvRequest->cameras.', '.$cctvRequest->footage_from->format('j M H:i').($cctvRequest->decision_note ? ': '.$cctvRequest->decision_note : '.'),
@@ -128,7 +128,7 @@ class CctvController extends Controller
         ], ['keep_until.required' => 'Say until when the copy is kept, so it gets deleted.']);
         $viewedOnly = $data['release_method'] === 'viewed';
 
-        $cctvRequest->update([
+        $this->moveOn($cctvRequest, 'approved', [
             'released_to' => trim($data['released_to']),
             'release_method' => $data['release_method'],
             'released_at' => now(),
@@ -143,8 +143,22 @@ class CctvController extends Controller
     public function deleteCopy(CctvRequest $cctvRequest): RedirectResponse
     {
         abort_unless($cctvRequest->status === 'released', 409, 'There is no copy held for this request.');
-        $cctvRequest->update(['status' => 'closed', 'copy_deleted_at' => now()]);
+        $this->moveOn($cctvRequest, 'released', ['status' => 'closed', 'copy_deleted_at' => now()]);
 
         return redirect()->route('cctv.show', $cctvRequest)->with('status', 'Recorded that the copy was deleted.');
+    }
+
+    /**
+     * Saves the changes only while the request is still where this person
+     * saw it, so two people deciding or releasing at once can't overwrite
+     * each other, then reloads it with what was saved.
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    private function moveOn(CctvRequest $cctvRequest, string $from, array $changes): void
+    {
+        $changed = CctvRequest::whereKey($cctvRequest->id)->where('status', $from)->update([...$changes, 'updated_at' => now()]);
+        abort_unless($changed === 1, 409, 'Someone else has just changed this request; reload the page.');
+        $cctvRequest->refresh();
     }
 }
