@@ -69,4 +69,31 @@ class TimesheetTest extends TestCase
         $this->post(route('timesheets.decide', $timesheet), ['decision' => 'approved'])->assertSessionHasNoErrors();
         $this->assertSame('approved', $timesheet->fresh()->status);
     }
+
+    public function test_a_timesheet_that_changes_while_someone_saves_or_decides_it_is_not_overwritten(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $manager = User::factory()->create();
+        $sam = User::factory()->create(['manager_id' => $manager->id]);
+        $timesheet = Timesheet::create(['user_id' => $sam->id, 'week_starts_on' => '2026-12-07', 'status' => 'draft']);
+        $timesheet->entries()->create(['worked_on' => '2026-12-07', 'hours' => 7.5]);
+        $changeOnLoad = null;
+        Timesheet::retrieved(function (Timesheet $loaded) use (&$changeOnLoad): void {
+            if ($changeOnLoad !== null) {
+                [$change, $changeOnLoad] = [$changeOnLoad, null];
+                Timesheet::whereKey($loaded->id)->update($change);
+            }
+        });
+
+        // Sent from another tab just after this draft save loads it.
+        $changeOnLoad = ['status' => 'submitted', 'submitted_at' => now()];
+        $this->actingAs($sam)->put(route('timesheets.save', '2026-12-07'), ['action' => 'save', 'hours' => ['2026-12-07' => 9]])
+            ->assertSessionHasErrors(['hours' => 'This timesheet has been sent and can’t be changed now.'], errorBag: 'timesheet');
+        $this->assertEquals([7.5], $timesheet->entries()->pluck('hours')->map(fn (mixed $hours): float => (float) $hours)->all());
+
+        // Another approver sends it back just after this one opens it.
+        $changeOnLoad = ['status' => 'rejected', 'decision_note' => 'Wrong week'];
+        $this->actingAs($manager)->post(route('timesheets.decide', $timesheet), ['decision' => 'approved'])->assertStatus(409);
+        $this->assertSame('rejected', $timesheet->refresh()->status);
+    }
 }

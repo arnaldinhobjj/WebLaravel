@@ -97,7 +97,14 @@ class TimesheetController extends Controller
         }
 
         DB::connection(config('fortvale.connections.people'))->transaction(function () use ($me, $weekStart, $timesheet, $rows, $submitting): void {
-            $timesheet ??= Timesheet::create(['user_id' => $me->id, 'week_starts_on' => $weekStart, 'status' => 'draft']);
+            // Recheck under a lock: another tab may have sent it, or its
+            // manager decided it, since it was loaded above.
+            $timesheet = $timesheet === null
+                ? Timesheet::create(['user_id' => $me->id, 'week_starts_on' => $weekStart, 'status' => 'draft'])
+                : Timesheet::whereKey($timesheet->id)->lockForUpdate()->firstOrFail();
+            if (! $timesheet->isEditable()) {
+                throw ValidationException::withMessages(['hours' => 'This timesheet has been sent and can’t be changed now.'])->errorBag('timesheet');
+            }
             $timesheet->entries()->delete();
             foreach ($rows as $day => $row) {
                 $timesheet->entries()->create(['worked_on' => $day, 'hours' => $row['hours'], 'note' => $row['note'] === '' ? null : $row['note']]);
@@ -134,7 +141,12 @@ class TimesheetController extends Controller
             'decision_note' => ['nullable', 'string', 'max:500', 'required_if:decision,rejected'],
         ], ['decision_note.required_if' => 'Say what needs changing.']);
 
-        $timesheet->update(['status' => $data['decision'], 'decision_note' => $data['decision_note'] ?? null, 'decided_by_id' => $me->id, 'decided_at' => now()]);
+        DB::connection(config('fortvale.connections.people'))->transaction(function () use ($timesheet, $data, $me): void {
+            // Another approver may have decided it since it was loaded.
+            $locked = Timesheet::whereKey($timesheet->id)->lockForUpdate()->firstOrFail();
+            abort_unless($locked->status === 'submitted', 409, 'This timesheet has already been decided.');
+            $timesheet->update(['status' => $data['decision'], 'decision_note' => $data['decision_note'] ?? null, 'decided_by_id' => $me->id, 'decided_at' => now()]);
+        });
         $week = $timesheet->week_starts_on->format('j M');
         $timesheet->user?->notify(new DueDateReminder(
             $data['decision'] === 'approved' ? "Timesheet approved: week of {$week}" : "Timesheet sent back: week of {$week}",
