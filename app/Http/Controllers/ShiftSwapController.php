@@ -23,6 +23,8 @@ use Illuminate\View\View;
  */
 class ShiftSwapController extends Controller
 {
+    private const CHANGED = 'This swap has changed since you opened it. Reload the page to see where it stands.';
+
     public const TABS = ['offers' => 'Up for grabs', 'mine' => 'Mine', 'approve' => 'To approve'];
 
     public function index(Request $request): View
@@ -81,7 +83,7 @@ class ShiftSwapController extends Controller
         abort_unless($swap->canBeTakenBy($me), 403);
         $this->ensureFree($me, $swap, 'take');
 
-        $swap->update(['taken_by_id' => $me->id, 'status' => 'taken']);
+        abort_unless($this->moveOn($swap, ['taken_by_id' => $me->id, 'status' => 'taken']), 409, 'Someone else took this shift first, or the offer was withdrawn.');
 
         return redirect()->route('shift-swaps.index', ['tab' => 'mine'])->with('status', 'You’ve taken it. A rota planner will approve the swap.');
     }
@@ -103,11 +105,11 @@ class ShiftSwapController extends Controller
             $this->ensureFree($swap->takenBy, $swap, 'decision'.$swap->id);
 
             DB::connection(config('fortvale.connections.people'))->transaction(function () use ($swap, $shift, $data, $me): void {
-                $shift->update(['user_id' => $swap->taken_by_id]);
-                $swap->update(['status' => 'approved', 'decision_note' => $data['decision_note'] ?? null, 'decided_by_id' => $me->id, 'decided_at' => now()]);
+                abort_unless($this->moveOn($swap, ['status' => 'approved', 'decision_note' => $data['decision_note'] ?? null, 'decided_by_id' => $me->id, 'decided_at' => now()]), 409, self::CHANGED);
+                abort_unless(Shift::whereKey($shift->id)->where('user_id', $swap->from_user_id)->update(['user_id' => $swap->taken_by_id]) === 1, 409, self::CHANGED);
             });
         } else {
-            $swap->update(['status' => 'declined', 'decision_note' => $data['decision_note'], 'decided_by_id' => $me->id, 'decided_at' => now()]);
+            abort_unless($this->moveOn($swap, ['status' => 'declined', 'decision_note' => $data['decision_note'], 'decided_by_id' => $me->id, 'decided_at' => now()]), 409, self::CHANGED);
         }
 
         $when = $swap->shift?->starts_at->format('D j M') ?? 'the shift';
@@ -129,9 +131,28 @@ class ShiftSwapController extends Controller
         abort_unless($swap->from_user_id === $me->id || $me->can('shifts.edit'), 403);
         abort_unless(in_array($swap->status, ShiftSwap::OPEN, true), 409, 'This swap is already closed.');
 
-        $swap->update(['status' => 'cancelled']);
+        abort_unless($this->moveOn($swap, ['status' => 'cancelled']), 409, self::CHANGED);
 
         return redirect()->route('shift-swaps.index', ['tab' => 'mine'])->with('status', 'Offer withdrawn. The shift stays yours.');
+    }
+
+    /**
+     * Saves the changes only if nobody has moved the swap on since it was
+     * loaded: it must still have the same status and taker, so two people
+     * acting on it at once can't both succeed.
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    private function moveOn(ShiftSwap $swap, array $changes): bool
+    {
+        $moved = ShiftSwap::query()->whereKey($swap->id)->where('status', $swap->status)
+            ->where(fn ($query) => $swap->taken_by_id === null ? $query->whereNull('taken_by_id') : $query->where('taken_by_id', $swap->taken_by_id))
+            ->update($changes) === 1;
+        if ($moved) {
+            $swap->forceFill($changes)->syncOriginal();
+        }
+
+        return $moved;
     }
 
     /**

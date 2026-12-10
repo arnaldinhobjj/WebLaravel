@@ -66,4 +66,36 @@ class ShiftSwapTest extends TestCase
         $this->actingAs($sam)->post(route('shift-swaps.take', $swap))->assertForbidden();
         $this->assertSame([$tom->id, 'cancelled'], [$shift->fresh()->user_id, $swap->fresh()->status]);
     }
+
+    public function test_a_swap_that_changes_while_someone_acts_on_it_is_not_overwritten(): void
+    {
+        $this->travelTo('2026-12-10 09:00:00');
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        $sam = User::factory()->create(['name' => 'Sam Okafor']);
+        $priya = User::factory()->create(['name' => 'Priya Natarajan']);
+        $planner = User::factory()->withPermissions('shifts.view', 'shifts.edit')->create();
+        $shift = Shift::create(['user_id' => $tom->id, 'starts_at' => '2026-12-14 06:00', 'ends_at' => '2026-12-14 14:00']);
+        $swap = ShiftSwap::create(['shift_id' => $shift->id, 'from_user_id' => $tom->id, 'status' => 'offered']);
+
+        // Another request changes the row after this one has loaded it.
+        $meanwhile = function (array $changes) use ($swap): void {
+            $done = false;
+            ShiftSwap::retrieved(function (ShiftSwap $loaded) use (&$done, $changes, $swap): void {
+                if (! $done && $loaded->id === $swap->id) {
+                    $done = true;
+                    ShiftSwap::query()->whereKey($swap->id)->toBase()->update($changes);
+                }
+            });
+        };
+
+        $meanwhile(['taken_by_id' => $priya->id, 'status' => 'taken']);
+        $this->actingAs($sam)->post(route('shift-swaps.take', $swap))->assertStatus(409);
+        $this->assertSame([$priya->id, 'taken'], [$swap->fresh()->taken_by_id, $swap->fresh()->status]);
+
+        ShiftSwap::flushEventListeners();
+        $meanwhile(['status' => 'cancelled']);
+        $this->actingAs($planner)->post(route('shift-swaps.decide', $swap), ['decision' => 'approved'])->assertStatus(409);
+        $this->assertSame([$tom->id, 'cancelled'], [$shift->fresh()->user_id, $swap->fresh()->status]);
+        $this->assertCount(0, $priya->notifications);
+    }
 }
