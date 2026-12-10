@@ -64,6 +64,7 @@ class PagePermissions
         ],
         'budgets' => ['label' => 'Budgets', 'abilities' => ['view', 'edit']],
         'contracts' => ['label' => 'Contracts', 'abilities' => ['view', 'create', 'edit', 'delete']],
+        'subscriptions' => ['label' => 'Software subscriptions', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'docks' => ['label' => 'Loading docks', 'abilities' => ['view', 'create', 'edit']],
         'supplies' => ['label' => 'Supplies', 'abilities' => ['view', 'create', 'edit']],
         'shipments' => ['label' => 'Shipments', 'abilities' => ['view', 'create', 'edit', 'delete']],

@@ -126,6 +126,7 @@ use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\SicknessController;
 use App\Http\Controllers\SiteKeyController;
 use App\Http\Controllers\SkillController;
+use App\Http\Controllers\SoftwareSubscriptionController;
 use App\Http\Controllers\SpaceReportController;
 use App\Http\Controllers\StockBatchController;
 use App\Http\Controllers\StockController;
@@ -914,6 +915,20 @@ Route::middleware('auth')->group(function () {
             Route::get('/', 'show')->name('show');
             Route::post('/explain', 'explain')->name('explain');
             Route::post('/decide', 'decide')->middleware('can:card_transactions.manage')->name('decide');
+        });
+    });
+
+    // Software subscriptions: costs, licences in use and renewal dates.
+    Route::prefix('subscriptions')->name('subscriptions.')->middleware('can:subscriptions.view')->controller(SoftwareSubscriptionController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:subscriptions.create')->name('create');
+        Route::post('/', 'store')->middleware('can:subscriptions.create')->name('store');
+        Route::prefix('{subscription}')->whereNumber('subscription')->group(function () {
+            Route::get('/edit', 'edit')->middleware('can:subscriptions.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:subscriptions.edit')->name('update');
+            Route::post('/renew', 'renew')->middleware('can:subscriptions.edit')->name('renew');
+            Route::post('/cancel', 'cancel')->middleware('can:subscriptions.edit')->name('cancel');
+            Route::delete('/', 'destroy')->middleware('can:subscriptions.delete')->name('destroy');
         });
     });
 

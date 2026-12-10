@@ -116,6 +116,7 @@ use App\Models\Shipment;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\Skill;
+use App\Models\SoftwareSubscription;
 use App\Models\StockBatch;
 use App\Models\StockItem;
 use App\Models\Stocktake;
@@ -340,6 +341,7 @@ class DatabaseSeeder extends Seeder
         $this->seedCustomerReturns($people);
         $this->seedPurchaseRequests($people);
         $this->seedCompanyCards($people);
+        $this->seedSubscriptions($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -703,7 +705,7 @@ class DatabaseSeeder extends Seeder
      */
     private function seedPurchaseOrders($people): void
     {
-        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit', 'packaging.view', 'packaging.create', 'packaging.edit', 'customer_returns.view', 'customer_returns.create', 'customer_returns.edit', 'purchase_requests.manage', 'card_transactions.manage']]);
+        $purchasing = Tag::create(['name' => 'Purchasing', 'description' => 'Approves purchase orders and keeps the supplier list.', 'permissions' => ['purchase_orders.view', 'purchase_orders.create', 'purchase_orders.approve', 'suppliers.create', 'suppliers.edit', 'invoices.view', 'invoices.create', 'invoices.edit', 'budgets.view', 'stock.create', 'stock.edit', 'stock.adjust', 'contracts.view', 'contracts.create', 'contracts.edit', 'equipment.edit', 'equipment.lend', 'suppliers.rate', 'discrepancies.view', 'discrepancies.create', 'discrepancies.edit', 'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.edit', 'packaging.view', 'packaging.create', 'packaging.edit', 'customer_returns.view', 'customer_returns.create', 'customer_returns.edit', 'purchase_requests.manage', 'card_transactions.manage', 'subscriptions.view', 'subscriptions.create', 'subscriptions.edit']]);
         $people['Priya Natarajan']->tags()->syncWithoutDetaching([$purchasing->id]);
         $supplier = fn (string $name): int => Supplier::where('name', $name)->value('id');
 
@@ -3335,5 +3337,24 @@ class DatabaseSeeder extends Seeder
                 'decided_by_id' => $status === 'approved' ? $by : null, 'decided_at' => $status === 'approved' ? now()->subDays($daysAgo - 3) : null,
             ])->forceFill(['created_at' => now()->subDays(max(0, $daysAgo - 2))])->save();
         }
+    }
+
+    private function seedSubscriptions($people): void
+    {
+        // [name, from, kind, billing, pence, licences, in use, renews in days, renews by itself, notice days, looked after by]
+        $subscriptions = [
+            ['Office suite', 'Northwind Cloud', 'productivity', 'monthly', 31250, 25, 18, 18, true, 0, 'Alex Morgan'],
+            ['Payroll and HR', 'Ledgerline', 'finance', 'annual', 240000, null, null, 260, true, 60, 'Helena Brandt'],
+            ['CAD drawing', 'Draftwell', 'design', 'annual', 120000, 3, 3, 36, true, 30, 'Derek Lamar'],
+            ['Fleet tracking', 'RouteBeacon', 'operations', 'monthly', 8900, 12, 9, 5, true, 30, 'Sam Okafor'],
+        ];
+        foreach ($subscriptions as [$name, $vendor, $category, $billing, $cents, $seats, $used, $days, $autoRenews, $notice, $owner]) {
+            SoftwareSubscription::create([
+                'name' => $name, 'vendor' => $vendor, 'category' => $category, 'billing' => $billing, 'cost_cents' => $cents,
+                'seats_total' => $seats, 'seats_used' => $used, 'renews_on' => today()->addDays($days), 'auto_renews' => $autoRenews,
+                'notice_days' => $notice, 'owner_id' => $people[$owner]->id, 'status' => 'active',
+            ]);
+        }
+        SoftwareSubscription::create(['name' => 'Old helpdesk', 'vendor' => 'Ticketly', 'category' => 'other', 'billing' => 'monthly', 'cost_cents' => 4500, 'renews_on' => today()->subMonths(2), 'auto_renews' => false, 'notice_days' => 30, 'status' => 'cancelled', 'cancelled_on' => today()->subMonths(2), 'notes' => 'Replaced by Fort Vale tickets.']);
     }
 }
