@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Http\Controllers\DrivingLicenceController;
+use App\Http\Controllers\RightToWorkController;
 use App\Models\AfterHoursRequest;
 use App\Models\AsbestosItem;
 use App\Models\BuildingCertificate;
@@ -21,6 +23,8 @@ use App\Models\FireRiskAssessment;
 use App\Models\Forklift;
 use App\Models\ForkliftOperator;
 use App\Models\Fridge;
+use App\Models\HealthSurveillanceCheck;
+use App\Models\HealthSurveillanceEnrolment;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
@@ -29,11 +33,13 @@ use App\Models\LiftingEquipment;
 use App\Models\LoneWorkSession;
 use App\Models\MeetingAction;
 use App\Models\OnCallWeek;
+use App\Models\OneToOne;
 use App\Models\Parcel;
 use App\Models\PatAppliance;
 use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PpeIssue;
+use App\Models\Probation;
 use App\Models\RackingRun;
 use App\Models\SafetyStation;
 use App\Models\SiteInduction;
@@ -41,6 +47,7 @@ use App\Models\Substance;
 use App\Models\SupplierCertificate;
 use App\Models\SupplyRequest;
 use App\Models\TrainingRecord;
+use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WaterOutlet;
@@ -144,7 +151,8 @@ class SendDueDateReminders extends Command
             + $this->remindAboutLoneWorkers() + $this->remindAboutOnCall() + $this->remindAboutWaitingSupplies() + $this->remindAboutPestVisit()
             + $this->remindAboutMeetingActions() + $this->remindAboutPatRetests() + $this->remindAboutDse() + $this->remindAboutDocksTomorrow()
             + $this->remindAboutReturnToWork() + $this->remindAboutAsbestos() + $this->remindAboutLiftingEquipment() + $this->remindAboutOutOfHours()
-            + $this->remindAboutSafetyChecks() + $this->remindAboutSafetyRegisters() + $this->remindAboutLeavers();
+            + $this->remindAboutSafetyChecks() + $this->remindAboutSafetyRegisters() + $this->remindAboutLeavers()
+            + $this->remindAboutPeopleRegisters() + $this->remindManagers();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -948,6 +956,125 @@ class SendDueDateReminders extends Command
                     "{$count} ".($count === 1 ? $one : $many)." {$todo}",
                     ($bad ? "{$bad} {$badLabel}. " : '').'First: '.$due->take(3)->implode(', ').'.',
                     route($page, [], false),
+                ),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Weekly nudges to whoever runs each people register: right-to-work
+     * follow-ups, driver checks, health surveillance, probations (HR) and
+     * approved training waiting to be booked.
+     */
+    private function remindAboutPeopleRegisters(): int
+    {
+        $week = today()->format('o-W');
+        $rightToWork = User::with('lastRightToWorkCheck')->orderBy('name')->get(['id', 'name'])
+            ->filter(fn (User $person): bool => RightToWorkController::statusOf($person) !== 'ok');
+        $drivers = DrivingLicenceController::drivers()->filter(fn (User $person): bool => DrivingLicenceController::statusOf($person) !== 'ok');
+        $health = HealthSurveillanceEnrolment::withLastChecks(HealthSurveillanceEnrolment::with('user:id,name')->get())
+            ->filter(fn (HealthSurveillanceEnrolment $enrolment): bool => $enrolment->status() !== 'ok')->sortBy('user.name');
+        $probations = Probation::with(['user', 'reviews'])->whereNull('outcome')->orderBy('ends_on')->get()
+            ->filter(fn (Probation $probation): bool => $probation->status() !== 'on_track');
+        $toBook = TrainingRequest::with(['user', 'course'])->where('status', 'approved')->orderBy('decided_at')->get();
+
+        // [key, what needs action (id => label), how many are worst, who looks after it, one, many, what to do, what to call the worst, page]
+        $registers = [
+            ['right-to-work', $rightToWork->mapWithKeys(fn (User $person): array => [$person->id => $person->name]),
+                $rightToWork->filter(fn (User $person): bool => RightToWorkController::statusOf($person) !== 'due')->count(),
+                'right_to_work.edit', 'right-to-work check', 'right-to-work checks', 'missing or due a follow-up', 'missing or run out', 'right-to-work.index'],
+            ['driver-checks', $drivers->mapWithKeys(fn (User $person): array => [$person->id => $person->name]),
+                $drivers->filter(fn (User $person): bool => DrivingLicenceController::statusOf($person) !== 'due')->count(),
+                'driving_licences.edit', 'driver', 'drivers', 'needing a licence check', 'overdue, missing or not to drive', 'driving-licences.index'],
+            ['health-surveillance', $health->mapWithKeys(fn (HealthSurveillanceEnrolment $enrolment): array => [$enrolment->id => $enrolment->user->name.' '.mb_strtolower(HealthSurveillanceCheck::kindLabel($enrolment->kind))]),
+                $health->filter(fn (HealthSurveillanceEnrolment $enrolment): bool => $enrolment->status() !== 'due')->count(),
+                'health_surveillance.edit', 'health check', 'health checks', 'to arrange or follow up', 'overdue, never done or referred', 'health-surveillance.index'],
+            ['probation', $probations->mapWithKeys(fn (Probation $probation): array => [$probation->id => $probation->user->name]),
+                $probations->filter(fn (Probation $probation): bool => $probation->status() === 'overdue')->count(),
+                'probation.view_all', 'probation', 'probations', 'with a review due', 'past their end date', 'probation.index'],
+            ['training-to-book', $toBook->mapWithKeys(fn (TrainingRequest $request): array => [$request->id => "{$request->user->name} {$request->name()}"]), 0,
+                'training_requests.manage', 'approved training request', 'approved training requests', 'to book', '', 'training-requests.index'],
+        ];
+
+        $sent = 0;
+        foreach ($registers as [$key, $due, $bad, $permission, $one, $many, $todo, $badLabel, $page]) {
+            if ($due->isEmpty()) {
+                continue;
+            }
+
+            $count = $due->count();
+            $sent += $this->sendOnce(
+                "{$key}-due:{$week}:".$due->keys()->sort()->implode(','),
+                $this->peopleWhoCan($permission),
+                new DueDateReminder(
+                    "{$count} ".($count === 1 ? $one : $many)." {$todo}",
+                    ($bad ? "{$bad} {$badLabel}. " : '').'First: '.$due->take(3)->implode(', ').'.',
+                    route($page, [], false),
+                ),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Managers hear about their own reports: a probation review coming due,
+     * a training request waiting for them, and (weekly) appraisals and
+     * one-to-ones that are overdue.
+     */
+    private function remindManagers(): int
+    {
+        $sent = 0;
+
+        foreach (Probation::with(['user.manager', 'reviews'])->whereNull('outcome')->get() as $probation) {
+            $status = $probation->status();
+            $manager = $probation->user->manager;
+            if ($status === 'on_track' || $manager === null) {
+                continue;
+            }
+
+            $title = match ($status) {
+                'midpoint_due' => "{$probation->user->name}’s midpoint probation review is due",
+                'final_due' => "{$probation->user->name}’s probation ends {$probation->ends_on->format('j M Y')}: hold the end review",
+                default => "{$probation->user->name}’s probation ended {$probation->ends_on->format('j M Y')} without an end review",
+            };
+            $sent += $this->sendOnce(
+                "probation-review:{$probation->id}:{$status}:{$probation->ends_on->toDateString()}",
+                collect([$manager]),
+                new DueDateReminder($title, $status === 'midpoint_due' ? 'Talk through how they’re getting on and write it up.' : 'Pass, extend or end it at the end review.', route('probation.show', $probation, false)),
+            );
+        }
+
+        foreach (TrainingRequest::with(['user.manager', 'course'])->where('status', 'pending')->get() as $request) {
+            if ($request->user->manager === null) {
+                continue;
+            }
+            $sent += $this->sendOnce(
+                "training-request:{$request->id}",
+                collect([$request->user->manager]),
+                new DueDateReminder("{$request->user->name} asked for training: {$request->name()}", 'Approve or decline it.', route('training-requests.show', $request, false)),
+            );
+        }
+
+        $week = today()->format('o-W');
+        $reports = User::with(['manager', 'lastAppraisal', 'lastOneToOne'])->whereNotNull('manager_id')->orderBy('name')->get();
+        foreach ($reports->groupBy('manager_id') as $team) {
+            $manager = $team->first()->manager;
+            $late = $team->filter(fn (User $person): bool => OneToOne::appraisalStatus($person) === 'overdue' || OneToOne::oneToOneStatus($person) === 'overdue');
+            if ($manager === null || $late->isEmpty()) {
+                continue;
+            }
+
+            $count = $late->count();
+            $sent += $this->sendOnce(
+                "one-to-ones-due:{$manager->id}:{$week}:".$late->pluck('id')->sort()->implode(','),
+                collect([$manager]),
+                new DueDateReminder(
+                    "{$count} ".($count === 1 ? 'person in your team is' : 'people in your team are').' overdue an appraisal or one-to-one',
+                    'First: '.$late->take(3)->pluck('name')->implode(', ').'.',
+                    route('appraisals.index', [], false),
                 ),
             );
         }

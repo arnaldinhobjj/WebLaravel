@@ -27,7 +27,7 @@ class DrivingLicenceController extends Controller
             return redirect()->route('driving-licences.show', User::findOrFail((int) $request->query('person')));
         }
 
-        $drivers = $this->drivers();
+        $drivers = self::drivers();
         $order = ['invalid' => 0, 'expired' => 1, 'missing' => 2, 'overdue' => 3, 'due' => 4, 'ok' => 5];
 
         return view('driving-licences.index', [
@@ -81,9 +81,12 @@ class DrivingLicenceController extends Controller
     }
 
     /**
+     * People who drive for work: anyone who booked a pool vehicle recently
+     * or already has a check on file.
+     *
      * @return Collection<int, User>
      */
-    private function drivers(): Collection
+    public static function drivers(): Collection
     {
         $bookers = VehicleBooking::where('ends_at', '>=', now()->subDays(self::RECENT_BOOKING_DAYS))->distinct()->pluck('user_id');
         $checked = DrivingLicenceCheck::distinct()->pluck('user_id');

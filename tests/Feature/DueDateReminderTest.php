@@ -25,6 +25,7 @@ use App\Models\FireRiskAssessment;
 use App\Models\Forklift;
 use App\Models\ForkliftOperator;
 use App\Models\Fridge;
+use App\Models\HealthSurveillanceEnrolment;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
@@ -39,7 +40,9 @@ use App\Models\PatAppliance;
 use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PpeIssue;
+use App\Models\Probation;
 use App\Models\RackingRun;
+use App\Models\RightToWorkCheck;
 use App\Models\SafetyRole;
 use App\Models\SafetyStation;
 use App\Models\SiteInduction;
@@ -51,8 +54,10 @@ use App\Models\SupplyRequest;
 use App\Models\Tag;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
+use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\VehicleBooking;
 use App\Models\WaterCheck;
 use App\Models\WaterOutlet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -460,5 +465,44 @@ class DueDateReminderTest extends TestCase
         $this->artisan('reminders:send');
         $this->assertCount(4, $bells($facilities));
         $this->assertCount(3, $bells($warehouse));
+    }
+
+    public function test_people_registers_remind_hr_fleet_training_and_managers(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $hr = User::factory()->withPermissions('right_to_work.edit', 'health_surveillance.edit', 'probation.view_all')->create();
+        $fleet = User::factory()->withPermissions('driving_licences.edit')->create();
+        $trainer = User::factory()->withPermissions('training_requests.manage')->create();
+        $priya = User::factory()->create(['name' => 'Priya Natarajan']);
+        $sam = User::factory()->create(['name' => 'Sam Okafor', 'started_on' => '2025-11-01', 'manager_id' => $priya->id]);
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        foreach (User::whereKeyNot($sam->id)->get() as $person) {
+            RightToWorkCheck::create(['user_id' => $person->id, 'checked_on' => '2026-01-05', 'method' => 'manual', 'document' => 'passport_uk']);
+        }
+
+        VehicleBooking::create(['vehicle_id' => Vehicle::factory()->create()->id, 'user_id' => $tom->id, 'starts_at' => '2026-12-14 09:00', 'ends_at' => '2026-12-14 17:00', 'purpose' => 'Site visit']);
+        HealthSurveillanceEnrolment::create(['user_id' => $sam->id, 'kind' => 'hearing']);
+        Probation::create(['user_id' => $sam->id, 'starts_on' => '2026-09-01', 'midpoint_on' => '2026-12-01', 'ends_on' => '2027-03-01']);
+        TrainingRequest::create(['user_id' => $sam->id, 'title' => 'Forklift novice', 'reason' => 'Goods-in', 'status' => 'pending']);
+        TrainingRequest::create(['user_id' => $tom->id, 'title' => 'First aid at work', 'reason' => 'Nights', 'status' => 'approved', 'decided_at' => now()]);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertEqualsCanonicalizing([
+            '1 right-to-work check missing or due a follow-up — 1 missing or run out. First: Sam Okafor.',
+            '1 health check to arrange or follow up — 1 overdue, never done or referred. First: Sam Okafor hearing (audiometry).',
+            '1 probation with a review due — First: Sam Okafor.',
+        ], $bells($hr));
+        $this->assertSame(['1 driver needing a licence check — 1 overdue, missing or not to drive. First: Tom Achebe.'], $bells($fleet));
+        $this->assertSame(['1 approved training request to book — First: Tom Achebe First aid at work.'], $bells($trainer));
+        $this->assertEqualsCanonicalizing([
+            'Sam Okafor’s midpoint probation review is due — Talk through how they’re getting on and write it up.',
+            'Sam Okafor asked for training: Forklift novice — Approve or decline it.',
+            '1 person in your team is overdue an appraisal or one-to-one — First: Sam Okafor.',
+        ], $bells($priya));
+        $this->assertSame([], $bells($sam));
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
     }
 }
