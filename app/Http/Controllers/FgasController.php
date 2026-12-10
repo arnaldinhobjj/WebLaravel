@@ -114,13 +114,16 @@ class FgasController extends Controller
         })->validateWithBag('check');
 
         $leak = $data['result'] === 'leak';
-        $fgasUnit->checks()->create([
+        $check = $fgasUnit->checks()->create([
             'checked_on' => $data['checked_on'], 'engineer' => trim($data['engineer']), 'leak_found' => $leak, 'repaired' => $leak && (bool) ($data['repaired'] ?? false),
             'refilled_kg' => $data['refilled_kg'] ?? null, 'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null, 'user_id' => CurrentUser::get()->id,
         ]);
         $fgasUnit->load('lastCheck');
+        $later = $fgasUnit->lastCheck->is($check) ? null : $fgasUnit->lastCheck;
 
         $message = match (true) {
+            $later !== null => ($leak ? "Leak recorded on {$fgasUnit->reference}." : 'Check saved.')
+                ." The one on {$later->checked_on->format('j M Y')} is later, so it still sets {$fgasUnit->reference}’s status.",
             $leak && ($data['repaired'] ?? false) => "Leak recorded on {$fgasUnit->reference} and repaired. Check it again by {$fgasUnit->nextDueOn()->format('j M Y')} to show the repair worked.",
             $leak => "Leak recorded on {$fgasUnit->reference}. Repair it as soon as possible and check it again by {$fgasUnit->nextDueOn()->format('j M Y')}.",
             $fgasUnit->nextDueOn() === null => 'Check saved. It doesn’t need regular leak checks.',

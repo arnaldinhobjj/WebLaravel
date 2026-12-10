@@ -104,7 +104,11 @@ class ShiftSwapController extends Controller
             }
             $this->ensureFree($swap->takenBy, $swap, 'decision'.$swap->id);
 
+            // Checked again with the person taking it locked, so two planners
+            // approving different swaps to them can't give them two shifts at once.
             DB::connection(config('fortvale.connections.people'))->transaction(function () use ($swap, $shift, $data, $me): void {
+                User::whereKey($swap->taken_by_id)->lockForUpdate()->first();
+                $this->ensureFree($swap->takenBy, $swap, 'decision'.$swap->id);
                 abort_unless($this->moveOn($swap, ['status' => 'approved', 'decision_note' => $data['decision_note'] ?? null, 'decided_by_id' => $me->id, 'decided_at' => now()]), 409, self::CHANGED);
                 abort_unless(Shift::whereKey($shift->id)->where('user_id', $swap->from_user_id)->update(['user_id' => $swap->taken_by_id]) === 1, 409, self::CHANGED);
             });

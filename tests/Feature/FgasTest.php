@@ -51,6 +51,12 @@ class FgasTest extends TestCase
             ->assertSessionHas('status', 'Check saved. Next one due by 10 Mar 2027. Only recycled or reclaimed refrigerant can be used to top it up.');
         $this->post(route('fgas.checks.store', $units['HP 1']), ['checked_on' => '2026-12-10', 'engineer' => 'CoolAir', 'result' => 'none'])
             ->assertSessionHas('status', 'Check saved. It doesn’t need regular leak checks.');
+        // An older check typed in late doesn't set what happens next; the later one does.
+        $this->post(route('fgas.checks.store', $units['HP 1']), ['checked_on' => '2026-11-20', 'engineer' => 'CoolAir', 'result' => 'leak', 'notes' => 'Valve cap missing.'])
+            ->assertSessionHas('status', 'Leak recorded on HP 1. The one on 10 Dec 2026 is later, so it still sets HP 1’s status.');
+        $this->post(route('fgas.checks.store', $units['CH 1']), ['checked_on' => '2026-12-05', 'engineer' => 'CoolAir', 'result' => 'leak', 'notes' => 'Weeping flange.'])
+            ->assertSessionHas('status', 'Leak recorded on CH 1. The one on 10 Dec 2026 is later, so it still sets CH 1’s status.');
+        $this->assertSame(['exempt', 'ok'], [$units['HP 1']->fresh()->status(), $units['CH 1']->fresh()->status()]);
 
         // 1.5 kg of R410A and 2 kg of R404A: 3.13 + 7.84 tonnes.
         $this->get(route('fgas.index', ['tab' => 'all']))->assertSeeInOrder(['Leaking', '0', 'Overdue or never checked', '1', 'Topped up, last 12 months', '3.50 kg', '10.98 t CO2e']);

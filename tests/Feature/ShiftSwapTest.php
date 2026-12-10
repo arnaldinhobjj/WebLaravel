@@ -6,6 +6,7 @@ use App\Models\Shift;
 use App\Models\ShiftSwap;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ShiftSwapTest extends TestCase
@@ -65,6 +66,33 @@ class ShiftSwapTest extends TestCase
         $this->actingAs($tom)->post(route('shift-swaps.cancel', $swap))->assertSessionHas('status', 'Offer withdrawn. The shift stays yours.');
         $this->actingAs($sam)->post(route('shift-swaps.take', $swap))->assertForbidden();
         $this->assertSame([$tom->id, 'cancelled'], [$shift->fresh()->user_id, $swap->fresh()->status]);
+    }
+
+    public function test_two_planners_approving_overlapping_swaps_to_one_person_cannot_both_succeed(): void
+    {
+        $this->travelTo('2026-12-10 09:00:00');
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        $priya = User::factory()->create(['name' => 'Priya Natarajan']);
+        $sam = User::factory()->create(['name' => 'Sam Okafor']);
+        $planner = User::factory()->withPermissions('shifts.view', 'shifts.edit')->create();
+        $early = Shift::create(['user_id' => $tom->id, 'starts_at' => '2026-12-14 06:00', 'ends_at' => '2026-12-14 14:00']);
+        $late = Shift::create(['user_id' => $priya->id, 'starts_at' => '2026-12-14 12:00', 'ends_at' => '2026-12-14 20:00']);
+        ShiftSwap::create(['shift_id' => $early->id, 'from_user_id' => $tom->id, 'taken_by_id' => $sam->id, 'status' => 'taken']);
+        $second = ShiftSwap::create(['shift_id' => $late->id, 'from_user_id' => $priya->id, 'taken_by_id' => $sam->id, 'status' => 'taken']);
+
+        // The other planner's approval lands just after this one has checked Sam is free.
+        $done = false;
+        DB::connection($late->getConnectionName())->listen(function ($query) use (&$done, $early, $sam): void {
+            if (! $done && str_contains($query->sql, 'exists') && str_contains($query->sql, 'shifts')) {
+                $done = true;
+                Shift::query()->whereKey($early->id)->toBase()->update(['user_id' => $sam->id]);
+            }
+        });
+
+        $this->actingAs($planner)->post(route('shift-swaps.decide', $second), ['decision' => 'approved'])
+            ->assertSessionHasErrors(['shift_id' => 'Sam Okafor already has a shift that overlaps it.'], errorBag: 'decision'.$second->id);
+        $this->assertTrue($done);
+        $this->assertSame([$priya->id, 'taken'], [$late->fresh()->user_id, $second->fresh()->status]);
     }
 
     public function test_a_swap_that_changes_while_someone_acts_on_it_is_not_overwritten(): void
