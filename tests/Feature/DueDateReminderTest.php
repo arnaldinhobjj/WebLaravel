@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\AfterHoursRequest;
 use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
+use App\Models\Audit;
+use App\Models\AuditFinding;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
 use App\Models\CardTransaction;
@@ -13,11 +15,15 @@ use App\Models\CleaningArea;
 use App\Models\CleaningLog;
 use App\Models\CompanyCard;
 use App\Models\CompanyEvent;
+use App\Models\Complaint;
+use App\Models\ContinuityPlan;
 use App\Models\Contract;
 use App\Models\ContractorVisit;
 use App\Models\CorrectiveAction;
 use App\Models\CourierBooking;
 use App\Models\CustomerReturn;
+use App\Models\DataBreach;
+use App\Models\DataRequest;
 use App\Models\Defibrillator;
 use App\Models\DeliveryDiscrepancy;
 use App\Models\DockBooking;
@@ -42,6 +48,7 @@ use App\Models\InterestDeclaration;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
+use App\Models\LegalRequirement;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
@@ -60,6 +67,7 @@ use App\Models\PpeIssue;
 use App\Models\Probation;
 use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
+use App\Models\RetentionRule;
 use App\Models\RightToWorkCheck;
 use App\Models\SafetyRole;
 use App\Models\SafetyStation;
@@ -86,6 +94,7 @@ use App\Models\VehicleBooking;
 use App\Models\Warehouse;
 use App\Models\WaterCheck;
 use App\Models\WaterOutlet;
+use App\Models\WhistleblowingReport;
 use App\Models\YardTrailer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -773,6 +782,87 @@ class DueDateReminderTest extends TestCase
             'Give back the gift from Nordic Fixings — It was declined on 25 Nov. Mark the day you gave it back.',
             'Confirm your declarations of interest — Please confirm that what you’ve declared is up to date.',
         ], $bells($sam));
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.')->assertSuccessful();
+    }
+
+    public function test_governance_registers_remind_whoever_looks_after_them_and_keep_concerns_anonymous(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $privacy = User::factory()->withPermissions('data_requests.edit', 'breaches.manage')->create();
+        $assignee = User::factory()->create();
+        $handler = User::factory()->withPermissions('whistleblowing.manage')->create();
+        $raisedOne = User::factory()->withPermissions('whistleblowing.manage')->create();
+        $complaints = User::factory()->withPermissions('complaints.edit', 'audits.edit', 'legal.edit')->create();
+        $owner = User::factory()->create();
+
+        DataRequest::create(['kind' => 'access', 'requester_name' => 'Jordan Ellis', 'received_on' => '2026-11-17', 'details' => 'X', 'status' => 'open', 'assigned_to_id' => $assignee->id]);
+        DataRequest::create(['kind' => 'erasure', 'requester_name' => 'Pat Doyle', 'received_on' => '2026-11-05', 'details' => 'X', 'status' => 'open']);
+        DataRequest::create(['kind' => 'access', 'requester_name' => 'Lee Hart', 'received_on' => '2026-10-01', 'identity_requested_on' => '2026-10-02', 'details' => 'X', 'status' => 'open']);
+
+        $breach = ['description' => 'X', 'status' => 'open'];
+        DataBreach::create([...$breach, 'title' => 'Payroll file emailed out', 'discovered_at' => '2026-12-09 10:00:00']);
+        DataBreach::create([...$breach, 'title' => 'Visitor book left out', 'discovered_at' => '2026-12-07 09:00:00', 'risk' => 'risk', 'handled_by_id' => $assignee->id]);
+        DataBreach::create([...$breach, 'title' => 'Laptop stolen', 'discovered_at' => '2026-12-01 09:00:00']);
+        DataBreach::create([...$breach, 'title' => 'Wrong address on a letter', 'discovered_at' => '2026-12-01 09:00:00', 'risk' => 'unlikely']);
+
+        RetentionRule::create(['record' => 'Accident book', 'category' => 'health_safety', 'keep_months' => 36, 'from_event' => 'the last entry', 'disposal' => 'shred', 'dispose_every_months' => 12, 'owner_id' => $owner->id, 'last_reviewed_on' => '2025-11-01'])->forceFill(['created_at' => '2025-01-01 09:00'])->save();
+        RetentionRule::create(['record' => 'CCTV footage', 'category' => 'security', 'keep_months' => 1, 'from_event' => 'recording', 'disposal' => 'delete', 'owner_id' => $owner->id, 'last_reviewed_on' => '2026-06-01']);
+
+        $concern = ['category' => 'safety', 'details' => 'Secret details', 'status' => 'received'];
+        WhistleblowingReport::create([...$concern, 'reference' => 'WB-AAA111', 'summary' => 'Secret one', 'anonymous' => true])->forceFill(['created_at' => '2026-12-04 09:00'])->save();
+        WhistleblowingReport::create([...$concern, 'reference' => 'WB-BBB222', 'summary' => 'Secret two', 'reporter_id' => $raisedOne->id])->forceFill(['created_at' => '2026-11-20 09:00'])->save();
+        WhistleblowingReport::create([...$concern, 'reference' => 'WB-CCC333', 'summary' => 'Secret three', 'anonymous' => true, 'status' => 'investigating', 'acknowledged_at' => '2026-09-15 10:00', 'handler_id' => $handler->id])->forceFill(['created_at' => '2026-09-14 09:00'])->save();
+
+        $complaint = ['received_on' => '2026-12-07', 'channel' => 'phone', 'category' => 'staff', 'details' => 'X', 'status' => 'open'];
+        Complaint::create([...$complaint, 'complainant' => 'Kestrel Foods', 'summary' => 'Rude driver', 'owner_id' => $owner->id]);
+        Complaint::create([...$complaint, 'complainant' => 'Ann Bell', 'summary' => 'Late pallets', 'received_on' => '2026-11-09', 'acknowledged_on' => '2026-11-10']);
+
+        Audit::create(['title' => 'Fire safety', 'planned_on' => '2026-12-15', 'status' => 'planned', 'lead_auditor_id' => $owner->id]);
+        Audit::create(['title' => 'Key register', 'planned_on' => '2026-12-01', 'status' => 'planned']);
+        Audit::create(['title' => 'Stock', 'planned_on' => '2027-03-01', 'status' => 'planned', 'lead_auditor_id' => $owner->id]);
+        $done = Audit::create(['title' => 'Waste', 'planned_on' => '2026-11-01', 'done_on' => '2026-11-01', 'status' => 'done']);
+        AuditFinding::create(['audit_id' => $done->id, 'kind' => 'minor', 'description' => 'Skip labels missing.', 'owner_id' => $owner->id, 'due_on' => '2026-12-05']);
+        AuditFinding::create(['audit_id' => $done->id, 'kind' => 'minor', 'description' => 'Bins overfull.', 'owner_id' => $owner->id, 'due_on' => '2026-12-20']);
+
+        $evaluated = LegalRequirement::create(['title' => 'Equality Act 2010', 'area' => 'employment', 'applies_how' => 'X', 'evaluate_every_months' => 12, 'owner_id' => $owner->id]);
+        $evaluated->evaluations()->create(['evaluated_on' => '2025-12-20', 'result' => 'compliant']);
+        LegalRequirement::create(['title' => 'Building Safety Act 2022', 'area' => 'fire', 'applies_how' => 'X', 'evaluate_every_months' => 12]);
+
+        $plan = ContinuityPlan::create(['title' => 'Loss of power', 'scenario' => 'X', 'owner_id' => $owner->id, 'recovery_hours' => 4, 'first_steps' => 'X', 'test_every_months' => 12]);
+        $plan->exercises()->create(['tested_on' => '2025-11-01', 'kind' => 'desk', 'result' => 'passed', 'notes' => 'X']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertSame(['Answer DSR-0001 by 17 Dec — A copy of their data from Jordan Ellis.', 'Report BR-0002 to the regulator by 10 Dec 09:00 — Visitor book left out. Found 7 Dec 09:00.'], $bells($assignee));
+        $this->assertEqualsCanonicalizing([
+            'DSR-0002 is overdue — Erase their data from Pat Doyle, due on 5 Dec.',
+            'Report BR-0002 to the regulator by 10 Dec 09:00 — Visitor book left out. Found 7 Dec 09:00.',
+            'Assess BR-0003: the 72 hours are up — Laptop stolen. Found 1 Dec 09:00.',
+        ], $bells($privacy));
+        $this->assertEqualsCanonicalizing([
+            'Acknowledge concern WB-AAA111 by 11 Dec — Whoever raised it should hear within 7 days that it has been received.',
+            'Concern WB-BBB222 hasn’t been acknowledged — Whoever raised it should hear within 7 days that it has been received.',
+            'Give feedback on concern WB-CCC333 by 15 Dec — Whoever raised it should hear what is being done within 3 months of it being acknowledged.',
+        ], $bells($handler));
+        $this->assertSame(['Acknowledge concern WB-AAA111 by 11 Dec — Whoever raised it should hear within 7 days that it has been received.'], $bells($raisedOne));
+        $this->assertStringNotContainsString('Secret', implode(' ', [...$bells($handler), ...$bells($raisedOne)]));
+        $this->assertEqualsCanonicalizing([
+            'CMP-0002 is past its response date — Late pallets, from Ann Bell.',
+            'Record the Key register audit — It was planned for 1 Dec. Record what was found, or cancel it.',
+            'Evaluate compliance with Building Safety Act 2022 — It’s due now.',
+        ], $bells($complaints));
+        $this->assertEqualsCanonicalizing([
+            'Review the retention rule for Accident book — Keep '.RetentionRule::periodLabel(36).' from the last entry. Check it still holds and mark it reviewed.',
+            'Time to dispose of old Accident book — Anything older than '.RetentionRule::periodLabel(36).' from the last entry: confidential shredding. Record it once done.',
+            'Acknowledge CMP-0001 — Rude driver, from Kestrel Foods. It should have been acknowledged by 9 Dec.',
+            'Fire safety audit on Tue 15 Dec — Get the evidence together and tell the people being audited.',
+            'Close the finding from the Waste audit — Skip labels missing. Due on 5 Dec.',
+            'Evaluate compliance with Equality Act 2010 — Due by 20 Dec.',
+            'Test the continuity plan: Loss of power — It’s due now. Recovery target: 4 hours.',
+        ], $bells($owner));
 
         $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.')->assertSuccessful();
     }

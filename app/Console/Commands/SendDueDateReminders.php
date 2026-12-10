@@ -7,17 +7,23 @@ use App\Http\Controllers\RightToWorkController;
 use App\Models\AfterHoursRequest;
 use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
+use App\Models\Audit;
+use App\Models\AuditFinding;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
 use App\Models\CardTransaction;
 use App\Models\CctvRequest;
 use App\Models\CleaningArea;
 use App\Models\CompanyEvent;
+use App\Models\Complaint;
+use App\Models\ContinuityPlan;
 use App\Models\Contract;
 use App\Models\ContractorVisit;
 use App\Models\CorrectiveAction;
 use App\Models\CourierBooking;
 use App\Models\CustomerReturn;
+use App\Models\DataBreach;
+use App\Models\DataRequest;
 use App\Models\Defibrillator;
 use App\Models\DeliveryDiscrepancy;
 use App\Models\DockBooking;
@@ -42,6 +48,7 @@ use App\Models\InterestDeclaration;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
+use App\Models\LegalRequirement;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\LockupCheck;
@@ -60,6 +67,7 @@ use App\Models\Probation;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
+use App\Models\RetentionRule;
 use App\Models\SafetyStation;
 use App\Models\ShiftSwap;
 use App\Models\SiteInduction;
@@ -75,6 +83,7 @@ use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WaterOutlet;
+use App\Models\WhistleblowingReport;
 use App\Models\YardTrailer;
 use App\Notifications\DueDateReminder;
 use App\Services\SafetyCover;
@@ -194,7 +203,8 @@ class SendDueDateReminders extends Command
             + $this->remindAboutReturnToWork() + $this->remindAboutAsbestos() + $this->remindAboutLiftingEquipment() + $this->remindAboutOutOfHours()
             + $this->remindAboutSafetyChecks() + $this->remindAboutSafetyRegisters() + $this->remindAboutLeavers()
             + $this->remindAboutPeopleRegisters() + $this->remindManagers() + $this->remindAboutTimesheetsSwapsAndEvents()
-            + $this->remindAboutSecurityRegisters() + $this->remindAboutLogisticsRegisters() + $this->remindAboutFinanceRegisters();
+            + $this->remindAboutSecurityRegisters() + $this->remindAboutLogisticsRegisters() + $this->remindAboutFinanceRegisters()
+            + $this->remindAboutGovernanceRegisters();
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
         return self::SUCCESS;
@@ -1591,6 +1601,176 @@ class SendDueDateReminders extends Command
                 collect([$person]),
                 new DueDateReminder('Confirm your declarations of interest', $lastOn === null ? 'Please confirm that what you’ve declared is up to date.' : 'You last confirmed on '.Carbon::parse($lastOn)->format('j M Y').'; it’s needed once a year.', route('interests.index', ['tab' => 'mine'], false)),
             );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Data requests and breach deadlines, retention reviews and disposals,
+     * whistleblowing and complaint deadlines, audits and their findings,
+     * legal evaluations and continuity tests. Whistleblowing bells only go
+     * to those who handle concerns, never to whoever raised it, and carry
+     * nothing but the reference.
+     */
+    private function remindAboutGovernanceRegisters(): int
+    {
+        $sent = 0;
+        $everyoneWho = [];
+        $peopleWho = function (string $permission) use (&$everyoneWho): Collection {
+            return $everyoneWho[$permission] ??= $this->peopleWhoCan($permission);
+        };
+        $ownerOr = fn (?User $owner, string $permission): Collection => $owner !== null ? collect([$owner]) : $peopleWho($permission);
+        // A stage for a date: 'late' once it has passed, else the reminder point it has reached.
+        $stage = fn (CarbonInterface $due, array $points): string|int|null => $due->copy()->startOfDay()->lt(today()) ? 'late' : $this->milestone($due, $points);
+
+        foreach (DataRequest::with('assignedTo')->where('status', 'open')->get() as $request) {
+            $due = $request->dueOn();
+            $point = $due === null ? null : $stage($due, [7, 0]);
+            if ($point === null) {
+                continue;
+            }
+            $sent += $this->sendOnce(
+                "data-request-due:{$request->id}:{$due->toDateString()}:{$point}",
+                $point === 'late' ? $peopleWho('data_requests.edit')->concat([$request->assignedTo])->filter()->unique('id')->values() : $ownerOr($request->assignedTo, 'data_requests.edit'),
+                new DueDateReminder(
+                    $point === 'late' ? "{$request->reference()} is overdue" : "Answer {$request->reference()} by ".$due->format('j M'),
+                    $request->kindLabel().' from '.$request->requester_name.($point === 'late' ? ', due on '.$due->format('j M').'.' : '.'),
+                    route('data-requests.show', $request, false),
+                ),
+            );
+        }
+
+        foreach (DataBreach::with('handledBy')->where('status', 'open')->whereNull('reported_at')->get()->filter->mayNeedReporting() as $breach) {
+            $late = $breach->reportBy()->isPast();
+            if (! $late && $breach->reportBy()->gt(now()->addDay())) {
+                continue;
+            }
+            $sent += $this->sendOnce(
+                'data-breach-report:'.$breach->id.':'.($late ? 'late' : 'soon'),
+                $peopleWho('breaches.manage')->concat([$breach->handledBy])->filter()->unique('id')->values(),
+                new DueDateReminder(
+                    ($breach->risk === null ? "Assess {$breach->reference()}" : "Report {$breach->reference()} to the regulator").($late ? ': the 72 hours are up' : ' by '.$breach->reportBy()->format('j M H:i')),
+                    $breach->title.'. Found '.$breach->discovered_at->format('j M H:i').'.',
+                    route('data-breaches.show', $breach, false),
+                ),
+            );
+        }
+
+        foreach (RetentionRule::with(['owner', 'lastDisposal'])->get() as $rule) {
+            $kept = $rule->keepLabel().(filled($rule->from_event) ? ' from '.$rule->from_event : '');
+            if ($rule->isReviewDue()) {
+                $sent += $this->sendOnce(
+                    "retention-review:{$rule->id}:{$rule->reviewDueOn()->toDateString()}",
+                    $ownerOr($rule->owner, 'retention.edit'),
+                    new DueDateReminder("Review the retention rule for {$rule->record}", 'Keep '.$kept.'. Check it still holds and mark it reviewed.', route('retention.show', $rule, false)),
+                );
+            }
+            if ($rule->isDisposalDue()) {
+                $sent += $this->sendOnce(
+                    "retention-dispose:{$rule->id}:{$rule->nextDisposalOn()->toDateString()}",
+                    $ownerOr($rule->owner, 'retention.edit'),
+                    new DueDateReminder("Time to dispose of old {$rule->record}", 'Anything older than '.$kept.': '.mb_strtolower($rule->disposalLabel()).'. Record it once done.', route('retention.show', $rule, false)),
+                );
+            }
+        }
+
+        foreach (WhistleblowingReport::with('handler')->where('status', '!=', 'closed')->get() as $report) {
+            $handlers = ($report->handler !== null ? collect([$report->handler]) : $peopleWho('whistleblowing.manage'))
+                ->reject(fn (User $user): bool => $report->reporter_id !== null && $user->id === $report->reporter_id)->values();
+            if ($report->acknowledged_at === null) {
+                $point = $stage($report->acknowledgeBy(), [2]);
+                if ($point !== null) {
+                    $sent += $this->sendOnce(
+                        "whistleblowing-acknowledge:{$report->id}:{$point}",
+                        $handlers,
+                        new DueDateReminder(
+                            $point === 'late' ? "Concern {$report->reference} hasn’t been acknowledged" : "Acknowledge concern {$report->reference} by ".$report->acknowledgeBy()->format('j M'),
+                            'Whoever raised it should hear within '.WhistleblowingReport::ACKNOWLEDGE_WITHIN_DAYS.' days that it has been received.',
+                            route('whistleblowing.show', $report, false),
+                        ),
+                    );
+                }
+
+                continue;
+            }
+            $point = $stage($report->feedbackBy(), [14]);
+            if ($point !== null) {
+                $sent += $this->sendOnce(
+                    "whistleblowing-feedback:{$report->id}:{$point}",
+                    $handlers,
+                    new DueDateReminder(
+                        $point === 'late' ? "Feedback on concern {$report->reference} is overdue" : "Give feedback on concern {$report->reference} by ".$report->feedbackBy()->format('j M'),
+                        'Whoever raised it should hear what is being done within '.WhistleblowingReport::FEEDBACK_WITHIN_MONTHS.' months of it being acknowledged.',
+                        route('whistleblowing.show', $report, false),
+                    ),
+                );
+            }
+        }
+
+        foreach (Complaint::with('owner')->whereIn('status', ['open', 'escalated'])->get() as $complaint) {
+            if ($complaint->isAcknowledgementLate()) {
+                $sent += $this->sendOnce(
+                    "complaint-acknowledge:{$complaint->id}",
+                    $ownerOr($complaint->owner, 'complaints.edit'),
+                    new DueDateReminder("Acknowledge {$complaint->reference()}", "{$complaint->summary}, from {$complaint->complainant}. It should have been acknowledged by ".$complaint->acknowledgeBy()->format('j M').'.', route('complaints.show', $complaint, false)),
+                );
+            }
+            $point = $stage($complaint->respondBy(), [3, 0]);
+            if ($point !== null) {
+                $sent += $this->sendOnce(
+                    "complaint-respond:{$complaint->id}:{$complaint->respondBy()->toDateString()}:{$point}",
+                    $point === 'late' ? $peopleWho('complaints.edit')->concat([$complaint->owner])->filter()->unique('id')->values() : $ownerOr($complaint->owner, 'complaints.edit'),
+                    new DueDateReminder(
+                        $point === 'late' ? "{$complaint->reference()} is past its response date" : "Respond to {$complaint->reference()} by ".$complaint->respondBy()->format('j M'),
+                        "{$complaint->summary}, from {$complaint->complainant}.",
+                        route('complaints.show', $complaint, false),
+                    ),
+                );
+            }
+        }
+
+        foreach (Audit::with('leadAuditor')->where('status', 'planned')->whereDate('planned_on', '<=', today()->addDays(7))->get() as $audit) {
+            $late = $audit->isLate();
+            $sent += $this->sendOnce(
+                "audit-planned:{$audit->id}:{$audit->planned_on->toDateString()}:".($late ? 'late' : 'soon'),
+                $late ? $peopleWho('audits.edit')->concat([$audit->leadAuditor])->filter()->unique('id')->values() : $ownerOr($audit->leadAuditor, 'audits.edit'),
+                new DueDateReminder(
+                    $late ? "Record the {$audit->title} audit" : "{$audit->title} audit on ".$audit->planned_on->format('D j M'),
+                    $late ? 'It was planned for '.$audit->planned_on->format('j M').'. Record what was found, or cancel it.' : 'Get the evidence together and tell the people being audited.',
+                    route('audits.show', $audit, false),
+                ),
+            );
+        }
+
+        foreach (AuditFinding::with(['owner', 'audit'])->whereNull('closed_on')->whereNotNull('due_on')->whereDate('due_on', '<', today())->get() as $finding) {
+            $sent += $this->sendOnce(
+                "audit-finding-overdue:{$finding->id}:{$finding->due_on->toDateString()}",
+                $ownerOr($finding->owner, 'audits.edit'),
+                new DueDateReminder('Close the finding from the '.($finding->audit?->title ?? 'internal').' audit', Str::limit($finding->description, 80).' Due on '.$finding->due_on->format('j M').'.', route('audits.show', $finding->audit_id, false)),
+            );
+        }
+
+        foreach (LegalRequirement::with(['owner', 'latestEvaluation'])->get() as $requirement) {
+            $point = $stage($requirement->evaluationDueOn(), [14, 0]);
+            if ($point !== null) {
+                $sent += $this->sendOnce(
+                    "legal-evaluate:{$requirement->id}:{$requirement->evaluationDueOn()->toDateString()}:".($point === 'late' ? 0 : $point),
+                    $ownerOr($requirement->owner, 'legal.edit'),
+                    new DueDateReminder("Evaluate compliance with {$requirement->title}", $point === 14 ? 'Due by '.$requirement->evaluationDueOn()->format('j M').'.' : 'It’s due now.', route('legal.show', $requirement, false)),
+                );
+            }
+        }
+
+        foreach (ContinuityPlan::with(['owner', 'latestExercise'])->get() as $plan) {
+            $point = $stage($plan->testDueOn(), [14, 0]);
+            if ($point !== null) {
+                $sent += $this->sendOnce(
+                    "continuity-test:{$plan->id}:{$plan->testDueOn()->toDateString()}:".($point === 'late' ? 0 : $point),
+                    $ownerOr($plan->owner, 'continuity.edit'),
+                    new DueDateReminder("Test the continuity plan: {$plan->title}", ($point === 14 ? 'Due by '.$plan->testDueOn()->format('j M').'.' : 'It’s due now.').' Recovery target: '.$plan->recoveryLabel().'.', route('continuity.show', $plan, false)),
+                );
+            }
         }
 
         return $sent;
