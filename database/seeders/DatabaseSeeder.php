@@ -84,6 +84,7 @@ use App\Models\ParkingPermit;
 use App\Models\PatAppliance;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
+use App\Models\PenaltyCharge;
 use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PettyCashTin;
@@ -318,6 +319,7 @@ class DatabaseSeeder extends Seeder
         $this->seedContractorVisits($people);
         $this->seedRollCalls($people);
         $this->seedEvCharging($people);
+        $this->seedPenaltyCharges($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -3134,5 +3136,21 @@ class DatabaseSeeder extends Seeder
         $bays[0]->bookings()->create(['user_id' => $people['Priya Natarajan']->id, 'starts_at' => today()->setTime(9, 0), 'ends_at' => today()->setTime(12, 0), 'registration' => 'PN21 EVX']);
         $bays[0]->bookings()->create(['user_id' => $people['Sam Okafor']->id, 'starts_at' => today()->setTime(12, 30), 'ends_at' => today()->setTime(15, 30)]);
         $bays[1]->bookings()->create(['user_id' => $people['Helena Brandt']->id, 'starts_at' => today()->addDay()->setTime(8, 30), 'ends_at' => today()->addDay()->setTime(12, 30)]);
+    }
+
+    private function seedPenaltyCharges($people): void
+    {
+        // Tom's loading-bay ticket has two days of discount left; last month's toll is paid.
+        $van = Vehicle::where('registration', 'LK70PRN')->first();
+        PenaltyCharge::create([
+            'vehicle_id' => $van?->id, 'registration' => 'LK70PRN', 'kind' => 'council', 'issuer' => 'Oxford City Council', 'reference' => 'OX40017722', 'issued_on' => today()->subDays(12),
+            'offence' => 'Parked in a loading bay during restricted hours', 'location' => 'George Street', 'amount_cents' => 7000, 'discounted_cents' => 3500, 'discount_until' => today()->addDays(2),
+            'due_on' => today()->addDays(16), 'driver_id' => $people['Tom Achebe']->id, 'status' => 'open', 'recorded_by_id' => $people['Derek Lamar']->id,
+        ]);
+        PenaltyCharge::create([
+            'vehicle_id' => Vehicle::where('registration', 'YD68TRG')->value('id'), 'registration' => 'YD68TRG', 'kind' => 'toll', 'issuer' => 'Transport for London', 'reference' => 'ULEZ-889120', 'issued_on' => today()->subDays(40),
+            'offence' => 'Unpaid ULEZ charge', 'amount_cents' => 18000, 'discounted_cents' => 9000, 'discount_until' => today()->subDays(26), 'driver_id' => $people['Sam Okafor']->id,
+            'status' => 'paid', 'paid_on' => today()->subDays(30), 'paid_cents' => 9000, 'recharged' => true, 'notes' => 'Sam forgot to pay the daily charge; deducted from expenses.', 'recorded_by_id' => $people['Derek Lamar']->id,
+        ]);
     }
 }

@@ -1,0 +1,64 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\PenaltyCharge;
+use App\Models\Tag;
+use App\Models\User;
+use App\Models\Vehicle;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class PenaltyChargeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_charges_are_recorded_the_driver_is_told_and_they_are_paid(): void
+    {
+        $this->travelTo('2026-12-10 09:00:00');
+        $fleet = User::factory()->withPermissions('penalty_charges.view', 'penalty_charges.create', 'penalty_charges.edit')->create(['name' => 'Derek Lamar']);
+        $driver = User::factory()->create(['name' => 'Sam Okafor']);
+        $van = Vehicle::factory()->create(['registration' => 'FV21ABC', 'make_model' => 'Ford Transit']);
+        $charge = [
+            'vehicle_id' => $van->id, 'kind' => 'council', 'issuer' => 'Oxford City Council', 'reference' => 'OX1234567', 'issued_on' => '2026-12-04',
+            'offence' => 'Parked in a loading bay', 'location' => 'George Street', 'amount' => '70', 'discounted' => '35.00', 'discount_until' => '2026-12-12',
+            'due_on' => '2027-01-01', 'driver_id' => $driver->id, 'status' => 'open',
+        ];
+
+        $this->actingAs($fleet)->post(route('penalty-charges.store'), [...$charge, 'vehicle_id' => '', 'registration' => ''])
+            ->assertSessionHasErrors(['registration' => 'Pick the vehicle or type the registration on the notice.']);
+        $this->post(route('penalty-charges.store'), [...$charge, 'discounted' => '80'])->assertSessionHasErrors(['discounted' => 'The discounted amount has to be less than the full amount.']);
+        $this->post(route('penalty-charges.store'), [...$charge, 'amount' => '70.555'])->assertSessionHasErrors(['amount' => 'Give the amount in pounds, e.g. 70 or 70.00.']);
+        $this->post(route('penalty-charges.store'), $charge)->assertSessionHas('status', 'Recorded OX1234567 for FV21ABC.');
+        $this->post(route('penalty-charges.store'), [...$charge, 'vehicle_id' => '', 'registration' => 'ab12 cde', 'kind' => 'private', 'issuer' => 'ParkRight Ltd', 'reference' => 'PR-88', 'issued_on' => '2026-11-20', 'amount' => '100', 'discounted' => '', 'discount_until' => '', 'due_on' => '2026-12-01', 'driver_id' => ''])->assertSessionHas('status');
+
+        $this->assertSame(['Penalty charge for FV21ABC — Parked in a loading bay, 4 Dec 2026 at George Street. You were down as driving.'], $driver->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all());
+
+        $this->get(route('penalty-charges.index'))->assertOk()
+            ->assertSeeInOrder(['To pay', '2 · £135.00', 'Discount ends within 3 days', '1'])
+            ->assertSeeInOrder(['4 Dec 2026', 'OX1234567', 'FV21ABC', 'Parked in a loading bay', 'Council penalty charge notice', 'Oxford City Council', 'Sam Okafor', '£35.00', 'discount until 12 Dec'])
+            ->assertSeeInOrder(['AB12CDE', 'Private parking charge', '£100.00', 'due 1 Dec']);
+
+        $this->actingAs($driver)->get(route('penalty-charges.index'))->assertOk()->assertSee('OX1234567')->assertDontSee('PR-88')->assertDontSee('Record a charge');
+
+        $this->travelTo('2026-12-13 09:00:00');
+        $this->actingAs($fleet)->get(route('penalty-charges.index'))->assertSeeInOrder(['2 · £170.00', 'Discount ends within 3 days', '0']);
+        $council = PenaltyCharge::where('reference', 'OX1234567')->sole();
+        $this->put(route('penalty-charges.update', $council), [...$charge, 'status' => 'paid'])->assertSessionHasErrors(['paid_on' => 'Say when it was paid.', 'paid' => 'Say how much was paid.']);
+        $this->put(route('penalty-charges.update', $council), [...$charge, 'status' => 'paid', 'paid_on' => '2026-12-13', 'paid' => '70', 'recharged' => 1])->assertSessionHas('status', 'Saved.');
+        $this->assertCount(1, $driver->fresh()->notifications);
+        $this->get(route('penalty-charges.index', ['tab' => 'paid']))->assertOk()->assertSeeInOrder(['Sam Okafor', 'Recharged to driver', '£70.00', 'paid 13 Dec', 'Paid']);
+        $this->get(route('penalty-charges.index'))->assertSeeInOrder(['Paid this year', '£70.00']);
+    }
+
+    public function test_only_fleet_records_and_edits_charges(): void
+    {
+        Tag::everyone()->update(['permissions' => ['penalty_charges.view']]);
+        $charge = PenaltyCharge::create(['registration' => 'FV21ABC', 'kind' => 'council', 'issuer' => 'Council', 'reference' => 'X1', 'issued_on' => today(), 'offence' => 'Parking', 'amount_cents' => 7000, 'status' => 'open']);
+
+        $this->actingAs(User::factory()->create())->get(route('penalty-charges.index'))->assertOk()->assertDontSee('X1');
+        $this->get(route('penalty-charges.create'))->assertForbidden();
+        $this->get(route('penalty-charges.edit', $charge))->assertForbidden();
+        $this->put(route('penalty-charges.update', $charge), ['status' => 'cancelled'])->assertForbidden();
+    }
+}

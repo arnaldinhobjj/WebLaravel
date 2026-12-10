@@ -91,6 +91,7 @@ use App\Http\Controllers\OvertimeController;
 use App\Http\Controllers\ParkingPermitController;
 use App\Http\Controllers\PatController;
 use App\Http\Controllers\PatrolController;
+use App\Http\Controllers\PenaltyChargeController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\PestControlController;
 use App\Http\Controllers\PettyCashController;
@@ -805,6 +806,15 @@ Route::middleware('auth')->group(function () {
         Route::delete('/bookings/{evChargerBooking}', 'destroy')->whereNumber('evChargerBooking')->name('destroy');
         Route::post('/chargers', 'storeCharger')->middleware('can:ev_charging.edit')->name('chargers.store');
         Route::post('/chargers/{evCharger}/toggle', 'toggleCharger')->whereNumber('evCharger')->middleware('can:ev_charging.edit')->name('chargers.toggle');
+    });
+
+    // Penalty charges: parking tickets and fines for company vehicles.
+    Route::prefix('penalty-charges')->name('penalty-charges.')->middleware('can:penalty_charges.view')->controller(PenaltyChargeController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:penalty_charges.create')->name('create');
+        Route::post('/', 'store')->middleware('can:penalty_charges.create')->name('store');
+        Route::get('/{penaltyCharge}/edit', 'edit')->whereNumber('penaltyCharge')->middleware('can:penalty_charges.edit')->name('edit');
+        Route::put('/{penaltyCharge}', 'update')->whereNumber('penaltyCharge')->middleware('can:penalty_charges.edit')->name('update');
     });
 
     // Access control: badges, keys and fobs, what they open and whether they came back.
