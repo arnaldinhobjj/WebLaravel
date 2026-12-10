@@ -31,6 +31,7 @@ use App\Models\FireCallPoint;
 use App\Models\FireDoor;
 use App\Models\FireDrill;
 use App\Models\FireExtinguisher;
+use App\Models\FireRiskAssessment;
 use App\Models\FirstAidKit;
 use App\Models\FirstAidTreatment;
 use App\Models\Fridge;
@@ -264,6 +265,7 @@ class DatabaseSeeder extends Seeder
         $this->seedDefibrillators($people);
         $this->seedSafetyStations($people);
         $this->seedLeavers($people);
+        $this->seedFireRiskAssessments($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2526,6 +2528,45 @@ class DatabaseSeeder extends Seeder
             }
             foreach ($data['charpy'] as [$specimen, $temperature, $energy, $expansion, $shear]) {
                 $material->charpyTests()->create(['specimen' => $specimen, 'notch' => 'V', 'temperature_c' => $temperature, 'energy_j' => $energy, 'lateral_expansion_mm' => $expansion, 'shear_pct' => $shear, 'tested_at' => $testedAt->copy()->addDay()]);
+            }
+        }
+    }
+
+    /**
+     * Fire risk assessments: one building in date with an overdue action,
+     * one overdue for review, one high-risk and recent, and the radiation
+     * lab never assessed.
+     */
+    private function seedFireRiskAssessments($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [building, days ago, assessor, risk, review months, summary, [[action, priority, days after, done]]]
+        $assessments = [
+            ['Building C', 300, 'Kim Shaw, Safe Fire Ltd', 'tolerable', 12, 'Good general standard. Housekeeping on the second floor needs watching.', [
+                ['Clear storage from the second-floor escape corridor', 'medium', 30, true],
+                ['Replace the missing fire action notice by the lift', 'low', 90, false],
+                ['Service the self-closer on the kitchen door', 'medium', 30, false],
+            ]],
+            ['Warehouse B', 400, 'Kim Shaw, Safe Fire Ltd', 'moderate', 12, 'Large open storage. Sprinkler coverage good; travel distances near the limit in aisle 6.', [
+                ['Mark and keep clear the aisle 6 fire exit route', 'high', 7, true],
+            ]],
+            ['Workshop', 20, 'Derek Lamar (competent person)', 'substantial', 6, 'Hot work and flammable liquids in the same bay. Needs separating before the next review.', [
+                ['Move the flammable liquids cabinet out of the welding bay', 'high', 7, false],
+                ['Hot work permit for all welding outside the booth', 'high', 7, true],
+                ['Add a second exit sign above the rear roller door', 'medium', 30, false],
+            ]],
+            ['Gatehouse', 200, 'Kim Shaw, Safe Fire Ltd', 'trivial', 24, null, []],
+        ];
+        foreach ($assessments as [$buildingName, $daysAgo, $assessor, $risk, $months, $summary, $actions]) {
+            $assessment = FireRiskAssessment::create([
+                'building_id' => $building($buildingName), 'assessed_on' => today()->subDays($daysAgo), 'assessor' => $assessor,
+                'risk_level' => $risk, 'review_months' => $months, 'summary' => $summary, 'user_id' => $people['Derek Lamar']->id,
+            ]);
+            foreach ($actions as [$description, $priority, $daysAfter, $done]) {
+                $assessment->actions()->create([
+                    'description' => $description, 'priority' => $priority, 'due_on' => today()->subDays($daysAgo - $daysAfter),
+                    'done_on' => $done ? today()->subDays(max(0, $daysAgo - $daysAfter + 2)) : null, 'done_by_id' => $done ? $people['Derek Lamar']->id : null,
+                ]);
             }
         }
     }

@@ -44,6 +44,7 @@ use App\Http\Controllers\FileController;
 use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\FindController;
 use App\Http\Controllers\FireDoorController;
+use App\Http\Controllers\FireRiskController;
 use App\Http\Controllers\FireSafetyController;
 use App\Http\Controllers\FirstAidController;
 use App\Http\Controllers\FridgeController;
@@ -487,6 +488,17 @@ Route::middleware('auth')->group(function () {
             Route::put('/', 'update')->middleware('can:fire_safety.edit')->name('update');
             Route::post('/retire', 'retire')->middleware('can:fire_safety.edit')->name('retire');
             Route::post('/inspections', 'storeInspection')->middleware('can:fire_safety.edit')->name('inspections.store');
+        });
+    });
+
+    // Fire risk assessments: the one in force for each building and its actions.
+    Route::prefix('fire-risk')->name('fire-risk.')->middleware('can:fire_safety.view')->controller(FireRiskController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:fire_safety.edit')->name('store');
+        Route::prefix('/{assessment}')->whereNumber('assessment')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/actions', 'storeAction')->middleware('can:fire_safety.edit')->name('actions.store');
+            Route::post('/actions/{action}/done', 'completeAction')->whereNumber('action')->middleware('can:fire_safety.edit')->name('actions.done');
         });
     });
 
