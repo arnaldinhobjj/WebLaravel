@@ -4,20 +4,30 @@ namespace App\Services;
 
 use App\Http\Controllers\TrainingController;
 use App\Models\AccessCredential;
+use App\Models\Building;
+use App\Models\BuildingCertificate;
+use App\Models\FgasUnit;
+use App\Models\FireRiskAssessment;
 use App\Models\Incident;
+use App\Models\LevSystem;
+use App\Models\LiftingEquipment;
 use App\Models\MaintenanceLog;
 use App\Models\MaintenanceTask;
 use App\Models\Meter;
 use App\Models\Patrol;
 use App\Models\PatrolRoute;
+use App\Models\PressureSystem;
+use App\Models\RackingRun;
 use App\Models\TrainingRecord;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
  * The figures behind the compliance report: what is out of date or still
- * open across training, maintenance, incidents, patrols, meters and access,
- * and how the last few months went.
+ * open across training, maintenance, incidents, patrols, meters, access,
+ * building certificates, fire risk assessments, statutory examinations
+ * (LOLER, LEV, pressure systems), F-gas checks and racking, and how the
+ * last few months went.
  */
 class ComplianceReport
 {
@@ -80,6 +90,67 @@ class ComplianceReport
                 'detail' => $toCollect === 0 ? 'Nothing expired is still out.' : 'Expired, and not returned yet.',
                 'attention' => $toCollect > 0, 'route' => 'access.index', 'params' => ['tab' => 'collect'], 'permission' => 'access.view',
             ],
+            ...$this->safetyRegisters(),
+        ];
+    }
+
+    /**
+     * Building certificates, fire risk assessments, the statutory
+     * examinations, F-gas checks and racking: what is out of date, failed
+     * or never done.
+     *
+     * @return list<array{key: string, label: string, value: int|null, detail: string, attention: bool, route: string, params: array<string, string>, permission: string}>
+     */
+    private function safetyRegisters(): array
+    {
+        $byStatus = fn (Collection $items): Collection => $items->countBy(fn ($item): string => $item->status());
+        $sum = fn (Collection $counts, array $statuses): int => (int) collect($statuses)->sum(fn (string $status): int => $counts[$status] ?? 0);
+        $figure = fn (string $key, string $label, int $value, string $detail, string $route, string $permission): array => [
+            'key' => $key, 'label' => $label, 'value' => $value, 'detail' => $detail, 'attention' => $value > 0, 'route' => $route, 'params' => [], 'permission' => $permission,
+        ];
+
+        $certificates = $byStatus(BuildingCertificate::current());
+        $assessments = FireRiskAssessment::currentByBuilding();
+        $reviewsLate = $assessments->filter(fn (FireRiskAssessment $assessment): bool => $assessment->reviewStatus() === 'overdue')->count();
+        $withoutAssessment = Building::whereKeyNot($assessments->keys()->all())->count();
+        $actionsLate = (int) $assessments->sum(fn (FireRiskAssessment $assessment): int => $assessment->overdueActionCount());
+        $lifting = $byStatus(LiftingEquipment::with('lastExamination')->inUse()->get());
+        $lev = $byStatus(LevSystem::with('lastExamination')->inUse()->get());
+        $pressure = $byStatus(PressureSystem::with('lastExamination')->inUse()->get());
+        $fgasUnits = FgasUnit::with('lastCheck')->inUse()->get();
+        $fgas = $byStatus($fgasUnits);
+        $noLeakDetection = $fgasUnits->filter(fn (FgasUnit $unit): bool => $unit->needsLeakDetection())->count();
+        $racking = $byStatus(RackingRun::with(['lastInspection', 'lastExpertInspection', 'openDamages'])->inUse()->get());
+        $listed = fn (array $parts): string => collect($parts)->filter(fn (int $count): bool => $count > 0)->map(fn (int $count, string $what): string => $count.' '.$what)->implode(', ');
+
+        return [
+            $figure('certificates', 'Building certificates out of date', $value = $sum($certificates, ['expired', 'unsatisfactory']),
+                $value === 0 ? 'Every certificate is in date and satisfactory.' : $listed(['expired' => $certificates['expired'] ?? 0, 'unsatisfactory' => $certificates['unsatisfactory'] ?? 0]).'.',
+                'building-certificates.index', 'building_certificates.view'),
+            [
+                ...$figure('fire_risk', 'Fire risk assessments late', $reviewsLate + $withoutAssessment,
+                    $reviewsLate + $withoutAssessment + $actionsLate === 0 ? 'Every building’s assessment and its actions are in date.' : ucfirst($listed([str('review')->plural($reviewsLate).' overdue' => $reviewsLate, str('building')->plural($withoutAssessment).' without one' => $withoutAssessment, str('action')->plural($actionsLate).' overdue' => $actionsLate])).'.',
+                    'fire-risk.index', 'fire_safety.view'),
+                'attention' => $reviewsLate + $withoutAssessment + $actionsLate > 0,
+            ],
+            $figure('lifting', 'Lifting equipment not fit to use', $value = $sum($lifting, ['unsafe', 'never', 'overdue', 'repair_overdue']),
+                $value === 0 ? 'Every item is examined and in date.' : ucfirst($listed(['failed' => $lifting['unsafe'] ?? 0, 'not examined' => $lifting['never'] ?? 0, 'overdue' => $lifting['overdue'] ?? 0, 'with repairs late' => $lifting['repair_overdue'] ?? 0])).'.',
+                'lifting.index', 'lifting.view'),
+            $figure('lev', 'Extraction (LEV) out of date', $value = $sum($lev, ['failed', 'never', 'overdue']),
+                $value === 0 ? 'Every system passed and is in date.' : ucfirst($listed(['failed' => $lev['failed'] ?? 0, 'not examined' => $lev['never'] ?? 0, 'overdue' => $lev['overdue'] ?? 0])).'.',
+                'lev.index', 'lev.view'),
+            $figure('pressure', 'Pressure systems out of date', $value = $sum($pressure, ['unsafe', 'repairs', 'no_scheme', 'never', 'overdue']),
+                $value === 0 ? 'Every system has a scheme and is in date.' : ucfirst($listed(['unsafe' => $pressure['unsafe'] ?? 0, 'with repairs late' => $pressure['repairs'] ?? 0, 'without a written scheme' => $pressure['no_scheme'] ?? 0, 'not examined' => $pressure['never'] ?? 0, 'overdue' => $pressure['overdue'] ?? 0])).'.',
+                'pressure.index', 'pressure.view'),
+            [
+                ...$figure('fgas', 'F-gas units leaking or overdue', $value = $sum($fgas, ['leak', 'never', 'overdue']),
+                    $value + $noLeakDetection === 0 ? 'Every unit is checked and in date.' : ucfirst($listed(['leaking' => $fgas['leak'] ?? 0, 'not checked' => $fgas['never'] ?? 0, 'overdue' => $fgas['overdue'] ?? 0, 'without the leak detection they need' => $noLeakDetection])).'.',
+                    'fgas.index', 'fgas.view'),
+                'attention' => $value + $noLeakDetection > 0,
+            ],
+            $figure('racking', 'Racking needing action', $value = $sum($racking, ['red', 'amber', 'never', 'overdue']),
+                $value === 0 ? 'No open damage and inspections are in date.' : ucfirst($listed(['red (offload now)' => $racking['red'] ?? 0, 'amber' => $racking['amber'] ?? 0, 'not inspected' => $racking['never'] ?? 0, 'overdue' => $racking['overdue'] ?? 0])).'.',
+                'racking.index', 'racking.view'),
         ];
     }
 
