@@ -76,6 +76,7 @@ use App\Models\PpeIssue;
 use App\Models\PulseAnswer;
 use App\Models\PulseSubmission;
 use App\Models\PurchaseOrder;
+use App\Models\RackingRun;
 use App\Models\Risk;
 use App\Models\Room;
 use App\Models\SafetyStation;
@@ -268,6 +269,7 @@ class DatabaseSeeder extends Seeder
         $this->seedLeavers($people);
         $this->seedFireRiskAssessments($people);
         $this->seedBuildingCertificates($people);
+        $this->seedRacking($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2601,6 +2603,44 @@ class DatabaseSeeder extends Seeder
                 'expires_on' => today()->subDays($daysAgo)->addMonthsNoOverflow(BuildingCertificate::KINDS[$kind]['months']),
                 'issued_by' => $issuedBy, 'satisfactory' => $satisfactory, 'notes' => $notes, 'user_id' => $people['Alex Morgan']->id,
             ]);
+        }
+    }
+
+    /**
+     * Racking: two runs in good order, one with amber damage waiting for a
+     * repair, one with red damage reported this morning, and one whose
+     * monthly inspection is overdue.
+     */
+    private function seedRacking($people): void
+    {
+        $main = Warehouse::where('code', 'MAIN')->value('id');
+        // [ref, description, [[days ago, kind, inspector]], [[days ago, where, severity, what, repaired days ago]]]
+        $runs = [
+            ['AISLE 1', 'Pallet racking, 8 bays × 4 levels, 1000 kg per level', [[200, 'expert', 'R. Patel, SEMA approved'], [12, 'internal', 'Priya Natarajan']], []],
+            ['AISLE 2', 'Pallet racking, 8 bays × 4 levels, 1000 kg per level', [[200, 'expert', 'R. Patel, SEMA approved'], [12, 'internal', 'Priya Natarajan']], [
+                [60, 'Bay 2, front upright, level 0', 'green', 'Small dent, within tolerance', null],
+            ]],
+            ['AISLE 3', 'Pallet racking, 6 bays × 5 levels', [[200, 'expert', 'R. Patel, SEMA approved'], [12, 'internal', 'Priya Natarajan']], [
+                [10, 'Bay 4, rear upright, level 1', 'amber', 'Upright bent about 5 mm by a reach truck', null],
+            ]],
+            ['AISLE 4', 'Pallet racking, 6 bays × 5 levels', [[200, 'expert', 'R. Patel, SEMA approved'], [12, 'internal', 'Priya Natarajan']], [
+                [0, 'Bay 5, beam level 2', 'red', 'Beam connector sheared, beam dropped at one end', null],
+                [90, 'Bay 1, footplate', 'amber', 'Footplate anchor bolt missing', 70],
+            ]],
+            ['MEZZ', 'Long-span shelving under the mezzanine', [[300, 'expert', 'R. Patel, SEMA approved'], [45, 'internal', 'Priya Natarajan']], []],
+        ];
+        foreach ($runs as [$reference, $description, $inspections, $damages]) {
+            $run = RackingRun::create(['warehouse_id' => $main, 'reference' => $reference, 'description' => $description]);
+            foreach ($inspections as [$daysAgo, $kind, $inspector]) {
+                $run->inspections()->create(['inspected_on' => today()->subDays($daysAgo), 'kind' => $kind, 'inspector' => $inspector, 'user_id' => $people['Priya Natarajan']->id]);
+            }
+            foreach ($damages as [$daysAgo, $where, $severity, $what, $repairedDaysAgo]) {
+                $run->damages()->create([
+                    'found_on' => today()->subDays($daysAgo), 'position' => $where, 'severity' => $severity, 'description' => $what,
+                    'reported_by_id' => $people['Tom Achebe']->id, 'repaired_on' => $repairedDaysAgo === null ? null : today()->subDays($repairedDaysAgo),
+                    'repaired_by_id' => $repairedDaysAgo === null ? null : $people['Priya Natarajan']->id,
+                ]);
+            }
         }
     }
 }

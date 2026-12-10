@@ -86,6 +86,7 @@ use App\Http\Controllers\PoolVehicleController;
 use App\Http\Controllers\PpeController;
 use App\Http\Controllers\PulseController;
 use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\RackingController;
 use App\Http\Controllers\ReturnToWorkController;
 use App\Http\Controllers\RiskController;
 use App\Http\Controllers\RoomController;
@@ -509,6 +510,20 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->middleware('can:building_certificates.edit')->name('store');
         Route::get('/{certificate}', 'show')->whereNumber('certificate')->name('show');
         Route::delete('/{certificate}', 'destroy')->whereNumber('certificate')->middleware('can:building_certificates.edit')->name('destroy');
+    });
+
+    // Racking: runs, monthly and yearly inspections, and damage anyone can report.
+    Route::prefix('racking')->name('racking.')->middleware('can:racking.view')->controller(RackingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:racking.edit')->name('store');
+        Route::prefix('/{run}')->whereNumber('run')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:racking.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:racking.edit')->name('retire');
+            Route::post('/inspections', 'storeInspection')->middleware('can:racking.edit')->name('inspections.store');
+            Route::post('/damages', 'storeDamage')->middleware('can:racking.report')->name('damages.store');
+            Route::post('/damages/{damage}/repaired', 'repairDamage')->whereNumber('damage')->middleware('can:racking.edit')->name('damages.repair');
+        });
     });
 
     // Ladders: the register and its detailed inspections.
