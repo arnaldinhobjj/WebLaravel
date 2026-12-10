@@ -44,6 +44,8 @@ use App\Models\FuelFillUp;
 use App\Models\GrittingArea;
 use App\Models\GrittingRun;
 use App\Models\HandoverNote;
+use App\Models\HealthSurveillanceCheck;
+use App\Models\HealthSurveillanceEnrolment;
 use App\Models\Incident;
 use App\Models\Inspection;
 use App\Models\InspectionTemplate;
@@ -288,6 +290,7 @@ class DatabaseSeeder extends Seeder
         $this->seedDrivingLicences($people);
         $this->seedProbations($people);
         $this->seedOneToOnes($people);
+        $this->seedHealthSurveillance($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2856,6 +2859,27 @@ class DatabaseSeeder extends Seeder
                 'user_id' => $people[$name]->id, 'manager_id' => $people[$manager]->id, 'kind' => $kind, 'held_on' => today()->subDays($daysAgo),
                 'rating' => $rating, 'manager_notes' => $notes, 'next_on' => $nextIn === null ? null : today()->addDays($nextIn),
             ]);
+        }
+    }
+
+    private function seedHealthSurveillance($people): void
+    {
+        // [person, kind, why, [checked days ago, outcome, next due in days, notes] or null]
+        foreach ([
+            ['Tom Achebe', 'hearing', 'Works next to the baler and compressor', [330, 'fit', 35, null]],
+            ['Tom Achebe', 'havs', 'Uses the floor scrubber and impact drivers', [400, 'restrictions', -35, 'No more than 2 hours a day on the impact driver.']],
+            ['Derek Lamar', 'skin', 'Handles cleaning chemicals', [120, 'refer', 245, 'Dermatitis on both hands; referred to occupational health.']],
+            ['Sam Okafor', 'hearing', 'Starts on the warehouse floor', null],
+            ['Priya Natarajan', 'night_work', 'On the night shift rota', [60, 'fit', 305, null]],
+        ] as [$name, $kind, $why, $check]) {
+            HealthSurveillanceEnrolment::create(['user_id' => $people[$name]->id, 'kind' => $kind, 'reason' => $why]);
+            if ($check !== null) {
+                [$daysAgo, $outcome, $dueIn, $notes] = $check;
+                HealthSurveillanceCheck::create([
+                    'user_id' => $people[$name]->id, 'kind' => $kind, 'checked_on' => today()->subDays($daysAgo), 'outcome' => $outcome,
+                    'next_due_on' => today()->addDays($dueIn), 'provider' => 'Occupational health nurse', 'notes' => $notes, 'recorded_by_id' => $people['Alex Morgan']->id,
+                ]);
+            }
         }
     }
 }

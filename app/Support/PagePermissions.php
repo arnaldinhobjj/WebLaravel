@@ -130,6 +130,7 @@ class PagePermissions
         'right_to_work' => ['label' => 'Right to work (HR)', 'abilities' => ['view', 'edit']],
         'probation' => ['label' => 'Probation', 'abilities' => ['view', 'edit'], 'extras' => ['view_all' => 'Start probations and see everyone’s (HR)']],
         'appraisals' => ['label' => 'One-to-ones and appraisals', 'abilities' => ['view', 'edit'], 'extras' => ['view_all' => 'See and write up everyone’s (HR)']],
+        'health_surveillance' => ['label' => 'Health surveillance (HR)', 'abilities' => ['view', 'edit']],
         'petty_cash' => ['label' => 'Petty cash', 'abilities' => ['view', 'edit']],
         'emergency_contacts' => ['label' => 'Emergency contacts', 'abilities' => ['view']],
         'pulse' => ['label' => 'Pulse survey', 'abilities' => ['view'], 'extras' => ['results' => 'See results']],

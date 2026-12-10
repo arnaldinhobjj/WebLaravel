@@ -56,6 +56,7 @@ use App\Http\Controllers\FridgeController;
 use App\Http\Controllers\FuelFillUpController;
 use App\Http\Controllers\GrittingController;
 use App\Http\Controllers\HandoverController;
+use App\Http\Controllers\HealthSurveillanceController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InductionController;
@@ -1091,6 +1092,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{person}', 'show')->whereNumber('person')->name('show');
         Route::post('/{person}', 'store')->whereNumber('person')->middleware('can:driving_licences.edit')->name('store');
+    });
+
+    // Health surveillance: who needs which checks and the outcomes. HR only.
+    Route::prefix('health-surveillance')->name('health-surveillance.')->middleware('can:health_surveillance.view')->controller(HealthSurveillanceController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/enrolments', 'storeEnrolment')->middleware('can:health_surveillance.edit')->name('enrolments.store');
+        Route::delete('/enrolments/{enrolment}', 'destroyEnrolment')->whereNumber('enrolment')->middleware('can:health_surveillance.edit')->name('enrolments.destroy');
+        Route::get('/{person}', 'show')->whereNumber('person')->name('show');
+        Route::post('/{person}', 'storeCheck')->whereNumber('person')->middleware('can:health_surveillance.edit')->name('checks.store');
     });
 
     // One-to-ones and appraisals: managers write them up, the person adds their notes.
