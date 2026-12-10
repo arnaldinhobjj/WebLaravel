@@ -4,13 +4,17 @@ namespace App\Services;
 
 use App\Models\AfterHoursRequest;
 use App\Models\AsbestosItem;
+use App\Models\BuildingCertificate;
 use App\Models\Defibrillator;
 use App\Models\Desk;
 use App\Models\DockBooking;
 use App\Models\EmergencyLight;
 use App\Models\FireDoor;
+use App\Models\FireRiskAssessment;
+use App\Models\Forklift;
 use App\Models\Fridge;
 use App\Models\Ladder;
+use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\Locker;
 use App\Models\Meeting;
@@ -19,6 +23,8 @@ use App\Models\ParkingPermit;
 use App\Models\PatAppliance;
 use App\Models\PestSighting;
 use App\Models\PolicyDocument;
+use App\Models\RackingRun;
+use App\Models\SafetyRoleHolder;
 use App\Models\SafetyStation;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
@@ -362,6 +368,76 @@ class GlobalSearch
                     'title' => "{$station->reference} · ".(SafetyStation::KINDS[$station->kind] ?? $station->kind),
                     'detail' => $station->retired_on ? 'Retired' : $station->place(),
                     'url' => route('safety-stations.show', $station),
+                ])];
+        }
+
+        if ($me->hasPermission('fire_safety.view')) {
+            // Only each building's current assessment; older ones are history.
+            $groups[] = ['Fire risk assessments', route('fire-risk.index'), FireRiskAssessment::currentByBuilding()->load('building')
+                ->filter(fn (FireRiskAssessment $assessment): bool => str_contains(mb_strtolower($assessment->building->name.' '.$assessment->assessor), mb_strtolower($term)))
+                ->sortBy(fn (FireRiskAssessment $assessment): string => $assessment->building->name)->take($perGroup)
+                ->map(fn (FireRiskAssessment $assessment): array => [
+                    'title' => "{$assessment->building->name} · ".(FireRiskAssessment::RISK_LEVELS[$assessment->risk_level] ?? $assessment->risk_level).' risk',
+                    'detail' => 'Assessed '.$assessment->assessed_on->format('j M Y').' · review by '.$assessment->reviewDueOn()->format('j M Y'),
+                    'url' => route('fire-risk.show', $assessment),
+                ])];
+        }
+
+        if ($me->hasPermission('building_certificates.view')) {
+            $groups[] = ['Building certificates', route('building-certificates.index', ['tab' => 'all', 'q' => $term]), BuildingCertificate::current()
+                ->filter(fn (BuildingCertificate $certificate): bool => str_contains(mb_strtolower(implode(' ', [$certificate->building->name, $certificate->label(), $certificate->reference])), mb_strtolower($term)))
+                ->sortBy(fn (BuildingCertificate $certificate): string => $certificate->building->name.$certificate->label())->take($perGroup)
+                ->map(fn (BuildingCertificate $certificate): array => [
+                    'title' => "{$certificate->building->name} · {$certificate->label()}",
+                    'detail' => 'Expires '.$certificate->expires_on->format('j M Y'),
+                    'url' => route('building-certificates.show', $certificate),
+                ])];
+        }
+
+        if ($me->hasPermission('racking.view')) {
+            $groups[] = ['Racking', route('racking.index', ['tab' => 'all', 'q' => $term]), RackingRun::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'reference'), 'description'))
+                ->with('warehouse')->orderByRaw('retired_on is not null')->orderBy('reference')->limit($perGroup)->get()
+                ->map(fn (RackingRun $run): array => [
+                    'title' => "Run {$run->reference}",
+                    'detail' => $run->retired_on ? 'Retired' : collect([$run->warehouse?->name, $run->description])->filter()->implode(' · '),
+                    'url' => route('racking.show', $run),
+                ])];
+        }
+
+        if ($me->hasPermission('forklifts.view')) {
+            $groups[] = ['Forklifts', route('forklifts.index'), Forklift::query()
+                ->where(fn (Builder $query) => $lower($lower($query, 'reference'), 'make_model'))
+                ->orderByRaw('retired_on is not null')->orderBy('reference')->limit($perGroup)->get()
+                ->map(fn (Forklift $forklift): array => [
+                    'title' => $forklift->label(),
+                    'detail' => $forklift->retired_on ? 'Retired' : (string) $forklift->make_model,
+                    'url' => route('forklifts.show', $forklift),
+                ])];
+        }
+
+        if ($me->hasPermission('lev.view')) {
+            $groups[] = ['Extraction (LEV)', route('lev.index', ['tab' => 'all', 'q' => $term]), LevSystem::query()
+                ->where(fn (Builder $query) => $lower($lower($lower($query, 'reference'), 'name'), 'controls'))
+                ->orderByRaw('retired_on is not null')->orderBy('reference')->limit($perGroup)->get()
+                ->map(fn (LevSystem $system): array => [
+                    'title' => "{$system->reference} · {$system->name}",
+                    'detail' => $system->retired_on ? 'Retired' : $system->controls,
+                    'url' => route('lev.show', $system),
+                ])];
+        }
+
+        if ($me->hasPermission('safety_roles.view')) {
+            // Who the first aiders and fire marshals are, by their name or the role's.
+            $groups[] = ['Safety roles', route('safety-roles.index'), SafetyRoleHolder::query()
+                ->where(fn (Builder $query) => $query
+                    ->whereIn('user_id', User::query()->whereRaw('lower(name) like ?', [$like])->limit(50)->pluck('id'))
+                    ->orWhereHas('role', fn (Builder $role) => $role->whereRaw('lower(name) like ?', [$like])))
+                ->with(['user', 'role', 'building'])->orderBy('id')->limit($perGroup)->get()
+                ->map(fn (SafetyRoleHolder $holder): array => [
+                    'title' => "{$holder->user->name} · {$holder->role->name}",
+                    'detail' => $holder->building->name,
+                    'url' => route('safety-roles.index'),
                 ])];
         }
 

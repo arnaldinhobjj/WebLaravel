@@ -4,13 +4,19 @@ namespace Tests\Feature;
 
 use App\Models\AfterHoursRequest;
 use App\Models\AsbestosItem;
+use App\Models\Building;
+use App\Models\BuildingCertificate;
 use App\Models\Defibrillator;
 use App\Models\Desk;
 use App\Models\DockBooking;
 use App\Models\EmergencyLight;
+use App\Models\EvacuationPlan;
 use App\Models\FireDoor;
+use App\Models\FireRiskAssessment;
+use App\Models\Forklift;
 use App\Models\Fridge;
 use App\Models\Ladder;
+use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
 use App\Models\Locker;
@@ -21,6 +27,8 @@ use App\Models\ParkingPermit;
 use App\Models\PatAppliance;
 use App\Models\PestSighting;
 use App\Models\PolicyDocument;
+use App\Models\RackingRun;
+use App\Models\SafetyRole;
 use App\Models\SafetyStation;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
@@ -229,5 +237,32 @@ class GlobalSearchTest extends TestCase
         $ladders = User::factory()->withPermissions('ladders.view')->create();
         $this->assertSame(['Ladders'], array_column($this->actingAs($ladders)->getJson(route('find', ['q' => 'lad-07']))->json('groups'), 'label'));
         $this->actingAs($ladders)->getJson(route('find', ['q' => 'stair 2']))->assertJsonCount(1, 'groups');
+    }
+
+    public function test_search_finds_the_new_safety_registers_but_not_evacuation_plans(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $kiln = Building::factory()->create(['name' => 'Kiln house']);
+        $assessment = FireRiskAssessment::create(['building_id' => $kiln->id, 'assessed_on' => '2026-06-01', 'assessor' => 'J. Reid', 'risk_level' => 'moderate', 'review_months' => 12]);
+        BuildingCertificate::create(['building_id' => $kiln->id, 'kind' => 'gas_safety', 'issued_on' => '2026-03-01', 'expires_on' => '2027-03-01', 'satisfactory' => true]);
+        RackingRun::create(['reference' => 'KILN 1', 'description' => 'Kiln house shelving']);
+        Forklift::create(['reference' => 'KILN FLT', 'kind' => 'counterbalance', 'make_model' => 'Linde E20']);
+        LevSystem::create(['reference' => 'LEV 9', 'name' => 'Kiln extraction hood', 'controls' => 'Kiln fumes', 'exam_months' => 14]);
+        $kilnPerson = User::factory()->create(['name' => 'Kiln Operator']);
+        SafetyRole::create(['name' => 'First aider'])->holders()->create(['user_id' => $kilnPerson->id, 'building_id' => $kiln->id]);
+        EvacuationPlan::create(['user_id' => $kilnPerson->id, 'building_id' => $kiln->id, 'needs' => ['mobility'], 'route' => 'Kiln house side door', 'reviewed_on' => today()]);
+
+        $everything = User::factory()->withPermissions('fire_safety.view', 'building_certificates.view', 'racking.view', 'forklifts.view', 'lev.view', 'safety_roles.view', 'peeps.view', 'peeps.view_all')->create();
+        $groups = $this->actingAs($everything)->getJson(route('find', ['q' => 'kiln']))->assertOk()->json('groups');
+        $this->assertSame(['Fire risk assessments', 'Building certificates', 'Racking', 'Forklifts', 'Extraction (LEV)', 'Safety roles'], array_column($groups, 'label'));
+        $this->assertSame(
+            ['Kiln house · Moderate risk', 'Kiln house · Gas safety', 'Run KILN 1', 'KILN FLT · Counterbalance', 'LEV 9 · Kiln extraction hood', 'Kiln Operator · First aider'],
+            array_map(fn (array $group): string => $group['items'][0]['title'], $groups),
+        );
+        $this->assertSame(route('fire-risk.show', $assessment), $groups[0]['items'][0]['url']);
+
+        $racking = User::factory()->withPermissions('racking.view')->create();
+        $this->assertSame(['Racking'], array_column($this->actingAs($racking)->getJson(route('find', ['q' => 'kiln']))->json('groups'), 'label'));
     }
 }
