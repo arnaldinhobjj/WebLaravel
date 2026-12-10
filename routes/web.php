@@ -123,6 +123,7 @@ use App\Http\Controllers\TicketTimeEntryController;
 use App\Http\Controllers\ToolboxTalkController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\TrainingGapsController;
+use App\Http\Controllers\TrainingRequestController;
 use App\Http\Controllers\UtilityController;
 use App\Http\Controllers\VehicleCheckController;
 use App\Http\Controllers\VehicleController;
@@ -1273,6 +1274,19 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->middleware('can:toolbox_talks.create')->name('store');
         Route::get('/{talk}', 'show')->whereNumber('talk')->name('show');
         Route::delete('/{talk}', 'destroy')->whereNumber('talk')->name('destroy');
+    });
+
+    // Training requests: anyone asks, their manager decides, training administrators book.
+    Route::prefix('training-requests')->name('training-requests.')->middleware('can:training_requests.view')->controller(TrainingRequestController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:training_requests.create')->name('store');
+        Route::prefix('/{trainingRequest}')->whereNumber('trainingRequest')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/decision', 'decide')->name('decide');
+            Route::post('/booking', 'book')->middleware('can:training_requests.manage')->name('book');
+            Route::post('/attended', 'complete')->middleware('can:training_requests.manage')->name('complete');
+            Route::post('/cancel', 'cancel')->name('cancel');
+        });
     });
 
     // Training: courses, who completed them and which certificates run out.

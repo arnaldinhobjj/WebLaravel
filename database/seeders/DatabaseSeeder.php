@@ -111,6 +111,7 @@ use App\Models\Ticket;
 use App\Models\ToolboxTalk;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
+use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleBooking;
@@ -291,6 +292,7 @@ class DatabaseSeeder extends Seeder
         $this->seedProbations($people);
         $this->seedOneToOnes($people);
         $this->seedHealthSurveillance($people);
+        $this->seedTrainingRequests($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2880,6 +2882,24 @@ class DatabaseSeeder extends Seeder
                     'next_due_on' => today()->addDays($dueIn), 'provider' => 'Occupational health nurse', 'notes' => $notes, 'recorded_by_id' => $people['Alex Morgan']->id,
                 ]);
             }
+        }
+    }
+
+    private function seedTrainingRequests($people): void
+    {
+        $forklift = TrainingCourse::where('name', 'like', '%orklift%')->first();
+        // [person, course or title, provider, cost, wanted in days, reason, status, decided by]
+        foreach ([
+            ['Sam Okafor', $forklift?->id, $forklift ? null : 'Counterbalance forklift (novice)', 'RTITB Midlands', 650, 45, 'I’m covering goods-in on lates and need to unload pallets without waiting for someone licensed.', 'pending', null],
+            ['Tom Achebe', null, 'First aid at work (3 days)', 'St John Ambulance', 245, 30, 'The warehouse is a first aider short on nights.', 'approved', 'Derek Lamar'],
+            ['Priya Natarajan', null, 'CIPS Level 4 Diploma', 'CIPS', 2350, 120, 'Agreed in my appraisal; covers contract management for the new supplier framework.', 'booked', 'Helena Brandt'],
+        ] as [$name, $courseId, $title, $provider, $cost, $wantedIn, $reason, $status, $decidedBy]) {
+            TrainingRequest::create([
+                'user_id' => $people[$name]->id, 'training_course_id' => $courseId, 'title' => $courseId ? null : $title, 'provider' => $provider, 'cost' => $cost,
+                'wanted_by' => today()->addDays($wantedIn), 'reason' => $reason, 'status' => $status,
+                'decided_by_id' => $decidedBy ? $people[$decidedBy]->id : null, 'decided_at' => $decidedBy ? now()->subDays(3) : null,
+                'booked_on' => $status === 'booked' ? today()->addDays($wantedIn) : null, 'booked_by_id' => $status === 'booked' ? $people['Alex Morgan']->id : null,
+            ]);
         }
     }
 }
