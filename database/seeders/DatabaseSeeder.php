@@ -26,6 +26,7 @@ use App\Models\EmergencyContact;
 use App\Models\EmergencyLight;
 use App\Models\Equipment;
 use App\Models\EquipmentCalibration;
+use App\Models\EvacuationPlan;
 use App\Models\ExpenseClaim;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
@@ -275,6 +276,7 @@ class DatabaseSeeder extends Seeder
         $this->seedRacking($people);
         $this->seedForklifts($people);
         $this->seedLev($people);
+        $this->seedEvacuationPlans($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2704,6 +2706,31 @@ class DatabaseSeeder extends Seeder
                     'measured_velocity' => $measured, 'findings' => $findings, 'report_ref' => 'AS-'.random_int(1000, 9999), 'user_id' => $people['Priya Natarajan']->id,
                 ]);
             }
+        }
+    }
+
+    private function seedEvacuationPlans($people): void
+    {
+        $building = fn (string $name): ?int => Building::where('name', $name)->value('id');
+        // [person, building, where, needs, temporary until (days), alert, route, equipment, reviewed days ago, agreed, buddies]
+        $plans = [
+            ['Helena Brandt', 'Building C', 'First floor, finance office', ['mobility'], null, null,
+                "Buddies go with her to the refuge at stair 2 and stay with her.\nOne buddy tells the fire warden at the assembly point where she is.\nTrained staff bring her down in the evacuation chair if the fire service asks.",
+                'Evacuation chair at stair 2, first floor', 320, true, ['Tom Achebe', 'Sam Okafor']],
+            ['Derek Lamar', 'Workshop', 'Workshop floor', ['hearing'], null, 'Vibrating pager linked to the fire alarm; buddy checks the workshop on the way out',
+                'Leaves by the workshop roller door to the assembly point like everyone else.', null, 400, true, ['Alex Morgan']],
+            ['Sam Okafor', 'Warehouse B', 'Ground floor office', ['mobility'], 35, null,
+                'On crutches until the cast comes off. Leaves by the ground-floor office fire door, not the loading bay. A buddy walks with him and carries his things.',
+                null, 10, false, ['Priya Natarajan']],
+        ];
+        foreach ($plans as [$name, $where, $location, $needs, $until, $alert, $route, $equipment, $reviewedDaysAgo, $agreed, $buddies]) {
+            $plan = EvacuationPlan::create([
+                'user_id' => $people[$name]->id, 'building_id' => $building($where), 'location' => $location, 'needs' => $needs,
+                'temporary_until' => $until === null ? null : today()->addDays($until), 'alert' => $alert, 'route' => $route, 'equipment' => $equipment,
+                'reviewed_on' => today()->subDays($reviewedDaysAgo), 'agreed_at' => $agreed ? today()->subDays($reviewedDaysAgo - 2)->setTime(10, 0) : null,
+                'author_id' => $people['Alex Morgan']->id,
+            ]);
+            $plan->buddies()->sync(array_map(fn (string $buddy): int => $people[$buddy]->id, $buddies));
         }
     }
 }

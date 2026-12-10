@@ -39,6 +39,7 @@ use App\Http\Controllers\EmergencyContactController;
 use App\Http\Controllers\EmergencyLightingController;
 use App\Http\Controllers\EquipmentCalibrationController;
 use App\Http\Controllers\EquipmentController;
+use App\Http\Controllers\EvacuationPlanController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FileController;
@@ -551,6 +552,19 @@ Route::middleware('auth')->group(function () {
             Route::put('/', 'update')->middleware('can:lev.edit')->name('update');
             Route::post('/retire', 'retire')->middleware('can:lev.edit')->name('retire');
             Route::post('/examinations', 'storeExamination')->middleware('can:lev.edit')->name('examinations.store');
+        });
+    });
+
+    // Evacuation plans (PEEPs): seen by the person, their buddies and fire wardens.
+    Route::prefix('evacuation-plans')->name('peeps.')->middleware('can:peeps.view')->controller(EvacuationPlanController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/new', 'create')->middleware('can:peeps.edit')->name('create');
+        Route::post('/', 'store')->middleware('can:peeps.edit')->name('store');
+        Route::prefix('/{plan}')->whereNumber('plan')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:peeps.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:peeps.edit')->name('destroy');
+            Route::post('/agree', 'agree')->name('agree');
         });
     });
 
