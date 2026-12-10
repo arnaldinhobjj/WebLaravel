@@ -108,6 +108,7 @@ use App\Models\Tag;
 use App\Models\Team;
 use App\Models\Thanks;
 use App\Models\Ticket;
+use App\Models\Timesheet;
 use App\Models\ToolboxTalk;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
@@ -294,6 +295,7 @@ class DatabaseSeeder extends Seeder
         $this->seedHealthSurveillance($people);
         $this->seedTrainingRequests($people);
         $this->seedExitInterviews($people);
+        $this->seedTimesheets($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2911,5 +2913,26 @@ class DatabaseSeeder extends Seeder
             'held_on' => today()->subDay(), 'held_by_id' => $people['Helena Brandt']->id, 'reasons' => ['progression', 'commute'], 'would_return' => 'maybe',
             'comments' => "Offered a site manager role nearer home.\nWould like to hear about any senior roles at the second site.",
         ]);
+    }
+
+    private function seedTimesheets($people): void
+    {
+        $thisWeek = today()->startOfWeek();
+        // [person, weeks ago, status, hours Monday to Friday, decided by]
+        foreach ([
+            ['Tom Achebe', 2, 'approved', [8, 8, 8, 8, 6.5], 'Derek Lamar'],
+            ['Sam Okafor', 1, 'submitted', [7.5, 7.5, 9, 7.5, 7.5], null],
+            ['Sam Okafor', 0, 'draft', [7.5, 7.5], null],
+        ] as [$name, $weeksAgo, $status, $hours, $decidedBy]) {
+            $week = $thisWeek->copy()->subWeeks($weeksAgo);
+            $timesheet = Timesheet::create([
+                'user_id' => $people[$name]->id, 'week_starts_on' => $week, 'status' => $status,
+                'submitted_at' => $status === 'draft' ? null : $week->copy()->addDays(4)->setTime(17, 10),
+                'decided_by_id' => $decidedBy ? $people[$decidedBy]->id : null, 'decided_at' => $decidedBy ? $week->copy()->addDays(7)->setTime(9, 0) : null,
+            ]);
+            foreach ($hours as $offset => $worked) {
+                $timesheet->entries()->create(['worked_on' => $week->copy()->addDays($offset), 'hours' => $worked, 'note' => $worked > 8 ? 'Stayed for the late delivery' : null]);
+            }
+        }
     }
 }

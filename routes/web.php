@@ -120,6 +120,7 @@ use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketDuplicateController;
 use App\Http\Controllers\TicketFollowController;
 use App\Http\Controllers\TicketTimeEntryController;
+use App\Http\Controllers\TimesheetController;
 use App\Http\Controllers\ToolboxTalkController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\TrainingGapsController;
@@ -1242,6 +1243,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/{claim}', 'show')->whereNumber('claim')->name('show');
         Route::post('/{claim}/cancel', 'cancel')->whereNumber('claim')->name('cancel');
         Route::post('/{claim}/decide', 'decide')->whereNumber('claim')->middleware('can:expenses.approve')->name('decide');
+    });
+
+    // Timesheets: hours for each week, sent to the manager to approve.
+    Route::prefix('timesheets')->name('timesheets.')->middleware('can:timesheets.view')->controller(TimesheetController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::put('/weeks/{week}', 'save')->where('week', '\d{4}-\d{2}-\d{2}')->middleware('can:timesheets.create')->name('save');
+        Route::get('/{timesheet}', 'show')->whereNumber('timesheet')->name('show');
+        Route::post('/{timesheet}/decision', 'decide')->whereNumber('timesheet')->name('decide');
     });
 
     // Overtime: claims, decisions in the Approvals inbox, and monthly totals.
