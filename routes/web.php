@@ -62,6 +62,7 @@ use App\Http\Controllers\EvChargingController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
+use App\Http\Controllers\FgasController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\FindController;
@@ -1127,6 +1128,20 @@ Route::middleware('auth')->group(function () {
                 Route::post('/updates', 'postUpdate')->name('update');
                 Route::post('/resolve', 'resolve')->name('resolve');
                 Route::post('/dismiss', 'dismiss')->name('dismiss');
+            });
+        });
+    });
+
+    // F-gas: refrigerant held and leak checks.
+    Route::prefix('fgas')->name('fgas.')->middleware('can:fgas.view')->controller(FgasController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:fgas.edit')->name('store');
+        Route::prefix('{fgasUnit}')->whereNumber('fgasUnit')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:fgas.edit')->group(function () {
+                Route::put('/', 'update')->name('update');
+                Route::post('/retire', 'retire')->name('retire');
+                Route::post('/checks', 'storeCheck')->name('checks.store');
             });
         });
     });

@@ -152,6 +152,7 @@ class PagePermissions
         'defibrillators' => ['label' => 'Defibrillators', 'abilities' => ['view', 'edit']],
         'substances' => ['label' => 'Hazardous substances', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'lev' => ['label' => 'Extraction (LEV)', 'abilities' => ['view', 'edit']],
+        'fgas' => ['label' => 'F-gas', 'abilities' => ['view', 'edit']],
         'safety_stations' => ['label' => 'Eyewash and spill kits', 'abilities' => ['view', 'edit'], 'extras' => ['check' => 'Record checks']],
         'mailroom' => ['label' => 'Mailroom', 'abilities' => ['view', 'create', 'edit']],
         'expenses' => ['label' => 'Expenses', 'abilities' => ['view', 'create'], 'extras' => ['approve' => 'Approve or reject other people’s expenses and see monthly totals']],

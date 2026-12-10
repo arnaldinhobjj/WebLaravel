@@ -49,6 +49,7 @@ use App\Models\EquipmentCalibration;
 use App\Models\EvacuationPlan;
 use App\Models\EvCharger;
 use App\Models\ExpenseClaim;
+use App\Models\FgasUnit;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireDoor;
@@ -382,11 +383,12 @@ class DatabaseSeeder extends Seeder
         $this->seedRenewals($people);
         $this->seedBackups($people);
         $this->seedOutages($people);
+        $this->seedFgas($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
 
-        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit', 'whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage', 'complaints.view', 'complaints.create', 'complaints.edit', 'audits.view', 'audits.create', 'audits.edit', 'legal.view', 'legal.create', 'legal.edit', 'continuity.view', 'continuity.create', 'continuity.edit']]);
+        $compliance = Tag::create(['name' => 'Compliance', 'description' => 'Reads the compliance report and every incident.', 'permissions' => ['reports.compliance', 'incidents.view', 'incidents.view_all', 'training.view', 'interests.manage', 'data_requests.view', 'data_requests.create', 'data_requests.edit', 'breaches.view', 'breaches.create', 'breaches.manage', 'retention.view', 'retention.create', 'retention.edit', 'whistleblowing.view', 'whistleblowing.create', 'whistleblowing.manage', 'complaints.view', 'complaints.create', 'complaints.edit', 'audits.view', 'audits.create', 'audits.edit', 'legal.view', 'legal.create', 'legal.edit', 'continuity.view', 'continuity.create', 'continuity.edit', 'fgas.view']]);
         $people['Derek Lamar']->tags()->syncWithoutDetaching([$compliance->id]);
 
         $parser = app(WorkflowParser::class);
@@ -3770,6 +3772,26 @@ class DatabaseSeeder extends Seeder
             foreach ($updates as [$after, $body]) {
                 $at = $started->copy()->addMinutes($after);
                 ServiceOutageUpdate::forceCreate(['service_outage_id' => $outage->id, 'body' => $body, 'posted_by_id' => $sam, 'created_at' => $at, 'updated_at' => $at]);
+            }
+        }
+    }
+
+    private function seedFgas($people): void
+    {
+        $office = Building::where('name', 'Building C')->value('id');
+        $warehouse = Building::where('name', 'Warehouse B')->value('id');
+        $engineer = 'CoolAir Services (F-gas cert. 4127)';
+        // [ref, name, building, where, refrigerant, kg, leak detection, [[days ago, leak, repaired, refilled kg, notes]]]
+        $units = [
+            ['AC 1', 'Server room air conditioning', $office, 'Server room', 'R410A', 4.2, false, [[340, false, false, null, null]]],
+            ['AC 2', 'Office VRF system', $office, 'Roof plant', 'R410A', 28.0, true, [[400, false, false, null, null], [45, true, true, 3.5, 'Flare joint on the second-floor branch box; remade and pressure tested.']]],
+            ['CH 1', 'Cold store chiller', $warehouse, 'Plant room', 'R404A', 14.0, false, [[400, true, true, 2.0, 'Leaking Schrader valve core; replaced.'], [370, false, false, null, 'Follow-up check after the valve repair.'], [200, false, false, null, null]]],
+            ['HP 1', 'Canteen heat pump', $office, 'Canteen', 'R32', 2.5, false, []],
+        ];
+        foreach ($units as [$reference, $name, $building, $where, $refrigerant, $kg, $detection, $checks]) {
+            $unit = FgasUnit::create(['reference' => $reference, 'name' => $name, 'building_id' => $building, 'location' => $where, 'refrigerant' => $refrigerant, 'gwp' => FgasUnit::REFRIGERANTS[$refrigerant], 'charge_kg' => $kg, 'has_leak_detection' => $detection]);
+            foreach ($checks as [$daysAgo, $leak, $repaired, $refilled, $notes]) {
+                $unit->checks()->create(['checked_on' => today()->subDays($daysAgo), 'engineer' => $engineer, 'leak_found' => $leak, 'repaired' => $repaired, 'refilled_kg' => $refilled, 'notes' => $notes, 'user_id' => $people['Tom Achebe']->id]);
             }
         }
     }
