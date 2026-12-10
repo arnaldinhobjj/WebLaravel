@@ -9,6 +9,7 @@ use App\Models\Supplier;
 use App\Models\SupplierReturn;
 use App\Models\Warehouse;
 use App\Support\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,18 +29,18 @@ class SupplierReturnController extends Controller
     {
         $tab = (string) $request->query('tab');
         $tab = array_key_exists($tab, SupplierReturn::TABS) ? $tab : 'open';
-        $open = SupplierReturn::open()->get(['id', 'status', 'authorised_on', 'sent_on']);
         $supplier = CurrentUser::get()->hasPermission('suppliers.view') ? Supplier::find($request->integer('supplier') ?: null) : null;
+        $onlySupplier = fn (Builder $query, Supplier $supplier): Builder => $query->where('supplier_id', $supplier->id);
+        $open = SupplierReturn::open()->when($supplier, $onlySupplier)->get(['id', 'status', 'authorised_on', 'sent_on']);
 
         return view('supplier-returns.index', [
-            'returns' => SupplierReturn::with(['supplier', 'lines'])->inTab($tab)
-                ->when($supplier, fn ($query) => $query->where('supplier_id', $supplier->id))
+            'returns' => SupplierReturn::with(['supplier', 'lines'])->inTab($tab)->when($supplier, $onlySupplier)
                 ->orderByDesc('id')->paginate(25)->withQueryString(),
             'tab' => $tab,
             'supplier' => $supplier,
             'counts' => $open->countBy('status'),
             'late' => $open->filter->isLate()->count(),
-            'creditedThisYearCents' => (int) SupplierReturn::query()->where('status', 'credited')->whereYear('closed_on', today()->year)->sum('credit_cents'),
+            'creditedThisYearCents' => (int) SupplierReturn::query()->where('status', 'credited')->whereYear('closed_on', today()->year)->when($supplier, $onlySupplier)->sum('credit_cents'),
         ]);
     }
 

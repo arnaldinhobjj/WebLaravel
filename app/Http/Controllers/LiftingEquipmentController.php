@@ -129,9 +129,10 @@ class LiftingEquipmentController extends Controller
         });
         $equipment->load('lastExamination');
 
-        return redirect()->route('lifting.show', $equipment)->with('status', match ($data['result']) {
-            'fail' => "{$equipment->reference} is not safe to use. Take it out of service and label it until it is repaired and re-examined.",
-            'defects' => "Examination saved. Fix the defects by {$examination->fix_by->format('j M Y')}.",
+        return redirect()->route('lifting.show', $equipment)->with('status', match (true) {
+            $data['result'] === 'fail' && ! $equipment->lastExamination->is($examination) => "Examination saved. The one on {$equipment->lastExamination->examined_on->format('j M Y')} is later, so it still decides whether {$equipment->reference} can be used.",
+            $data['result'] === 'fail' => "{$equipment->reference} is not safe to use. Take it out of service and label it until it is repaired and re-examined.",
+            $data['result'] === 'defects' => "Examination saved. Fix the defects by {$examination->fix_by->format('j M Y')}.",
             default => "Examination saved. Next one due {$equipment->nextDueOn()->format('j M Y')}.",
         });
     }

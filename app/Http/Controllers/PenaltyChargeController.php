@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -26,19 +27,19 @@ class PenaltyChargeController extends Controller
         $me = CurrentUser::get();
         $tab = (string) $request->query('tab');
         $tab = array_key_exists($tab, PenaltyCharge::TABS) ? $tab : 'open';
-        $open = PenaltyCharge::visibleTo($me)->where('status', 'open')->get();
         $vehicle = $me->hasPermission('fleet.view') ? Vehicle::find($request->integer('vehicle') ?: null) : null;
+        $onlyVehicle = fn (Builder $query, Vehicle $vehicle): Builder => $query->where('vehicle_id', $vehicle->id);
+        $open = PenaltyCharge::visibleTo($me)->where('status', 'open')->when($vehicle, $onlyVehicle)->get();
 
         return view('penalty-charges.index', [
-            'charges' => PenaltyCharge::with(['vehicle', 'driver'])->visibleTo($me)->inTab($tab)
-                ->when($vehicle, fn ($query) => $query->where('vehicle_id', $vehicle->id))
+            'charges' => PenaltyCharge::with(['vehicle', 'driver'])->visibleTo($me)->inTab($tab)->when($vehicle, $onlyVehicle)
                 ->orderByDesc('issued_on')->orderByDesc('id')->paginate(25)->withQueryString(),
             'tab' => $tab,
             'vehicle' => $vehicle,
             'toPayCents' => $open->sum(fn (PenaltyCharge $charge): int => $charge->amountDueCents()),
             'openCount' => $open->count(),
             'discountEnding' => $open->filter->discountEndingSoon()->count(),
-            'paidThisYearCents' => (int) PenaltyCharge::visibleTo($me)->where('status', 'paid')->whereYear('paid_on', today()->year)->sum('paid_cents'),
+            'paidThisYearCents' => (int) PenaltyCharge::visibleTo($me)->where('status', 'paid')->whereYear('paid_on', today()->year)->when($vehicle, $onlyVehicle)->sum('paid_cents'),
         ]);
     }
 

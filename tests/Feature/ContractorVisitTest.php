@@ -34,6 +34,9 @@ class ContractorVisitTest extends TestCase
             ->assertSessionHasErrors(['rams_checked' => 'Check their risk assessment and method statement before they start.'])->assertSessionDoesntHaveErrors(['inducted', 'insurance_seen']);
         $this->post(route('contractors.store'), [...$visit, 'supplier_id' => $lapsed->id, 'rams_checked' => 1])
             ->assertSessionHasErrors(['insurance_seen' => 'There’s no in-date public liability insurance on record for Lapsed Roofing, so see their certificate first.']);
+        // The supplier's insurance doesn't cover a different company typed in, such as a subcontractor.
+        $this->post(route('contractors.store'), [...$visit, 'company' => 'Cowboy Roofing', 'rams_checked' => 1, 'inducted' => 1])
+            ->assertSessionHasErrors(['insurance_seen' => 'There’s no in-date public liability insurance on record for Cowboy Roofing, so see their certificate first.']);
         $this->post(route('contractors.store'), [...$visit, 'contact_name' => 'Lee Ward', 'rams_checked' => 1])
             ->assertSessionHasErrors(['inducted' => 'There’s no in-date site induction on record for Lee Ward, so induct them first.']);
         $this->post(route('contractors.store'), [...$visit, 'supplier_id' => '', 'rams_checked' => 1])->assertSessionHasErrors(['company' => 'Say which company they’re from, or pick the supplier.']);
@@ -106,5 +109,11 @@ class ContractorVisitTest extends TestCase
         // Correcting other details keeps what was checked.
         $this->put(route('contractors.update', $visit), [...$fields, 'supplier_id' => $other->id, 'company' => '', 'work' => 'Gas meters'])->assertSessionHas('status', 'Saved.');
         $this->assertSame(['Southside Gas', '2027-05-31', false], $insurance());
+
+        // Naming a subcontractor instead loses the supplier's cover.
+        $this->put(route('contractors.update', $visit), [...$fields, 'supplier_id' => $other->id, 'company' => 'Southside Subcontracting'])
+            ->assertSessionHasErrors(['insurance_seen' => 'There’s no in-date public liability insurance on record for Southside Subcontracting, so see their certificate first.']);
+        $this->put(route('contractors.update', $visit), [...$fields, 'supplier_id' => $other->id, 'company' => 'Southside Subcontracting', 'insurance_seen' => 1])->assertSessionHas('status', 'Saved.');
+        $this->assertSame(['Southside Subcontracting', null, true], $insurance());
     }
 }

@@ -58,7 +58,9 @@ class PressureSystemTest extends TestCase
         // An earlier examination recorded late gives its own repair date, not the newer one's.
         $this->post(route('pressure.examinations.store', $system), ['examined_on' => '2026-11-20', 'examiner' => 'Sentinel', 'result' => 'repairs', 'repairs_by' => '2026-12-20', 'findings' => 'Gauge cracked.'])
             ->assertSessionHas('status', 'Examination saved. Repairs needed by 20 Dec 2026; mark them done here when they are.');
-        $this->assertSame(4, $system->examinations()->count());
+        $this->post(route('pressure.examinations.store', $system), ['examined_on' => '2026-11-25', 'examiner' => 'Sentinel', 'result' => 'unsafe', 'findings' => 'Corroded receiver.'])
+            ->assertSessionHas('status', 'Examination saved. The one on 10 Dec 2026 is later, so it still decides whether PS 1 can be used.');
+        $this->assertSame(['ok', 5], [$system->fresh()->status(), $system->examinations()->count()]);
     }
 
     public function test_everyone_sees_pressure_systems_but_only_keepers_change_them(): void

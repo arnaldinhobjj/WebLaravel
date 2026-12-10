@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Building;
+use App\Models\LevExamination;
 use App\Models\LevSystem;
 use App\Services\Files\FileStore;
 use App\Support\Attachables;
@@ -119,7 +120,7 @@ class LevController extends Controller
         }
 
         $me = CurrentUser::get();
-        DB::connection($system->getConnectionName())->transaction(function () use ($system, $data, $me, $report, $files): void {
+        $examination = DB::connection($system->getConnectionName())->transaction(function () use ($system, $data, $me, $report, $files): LevExamination {
             $examination = $system->examinations()->create([
                 'examined_on' => $data['examined_on'], 'examiner' => $data['examiner'], 'passed' => $data['result'] === 'pass',
                 'measured_velocity' => $data['measured_velocity'] ?? null, 'findings' => $data['findings'] ?? null,
@@ -128,12 +129,16 @@ class LevController extends Controller
             if ($report !== null) {
                 $files->attach($me, 'lev_examination', (string) $examination->id, $report);
             }
+
+            return $examination;
         });
         $system->load('lastExamination');
 
-        return redirect()->route('lev.show', $system)->with('status', $data['result'] === 'pass'
-            ? "Examination saved. Next one due {$system->nextDueOn()->format('j M Y')}."
-            : "{$system->reference} failed. Stop the work it protects until it is repaired and re-tested, or use other controls such as RPE.");
+        return redirect()->route('lev.show', $system)->with('status', match (true) {
+            $data['result'] === 'pass' => "Examination saved. Next one due {$system->nextDueOn()->format('j M Y')}.",
+            ! $system->lastExamination->is($examination) => "Examination saved. The one on {$system->lastExamination->examined_on->format('j M Y')} is later, so it still decides whether {$system->reference} can be used.",
+            default => "{$system->reference} failed. Stop the work it protects until it is repaired and re-tested, or use other controls such as RPE.",
+        });
     }
 
     /**

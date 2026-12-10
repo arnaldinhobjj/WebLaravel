@@ -69,7 +69,9 @@ class PenaltyChargeTest extends TestCase
             ->assertSeeInOrder(['Penalty charges', '1 open', '1 Dec 2026', 'Bus lane', 'Sam Okafor', '£35.00', 'discount until 12 Dec', 'To pay', '1 Nov 2026', 'Loading bay', 'Tom Achebe', '£70.00', 'paid 10 Nov', 'Paid'])
             ->assertDontSee('Yellow line');
         $this->get(route('penalty-charges.index', ['tab' => 'all', 'vehicle' => $van->id]))->assertOk()
-            ->assertSee('Charges for FV21ABC only.')->assertSee('Bus lane')->assertSee('Loading bay')->assertDontSee('Yellow line');
+            ->assertSee('Charges for FV21ABC only.')->assertSee('Bus lane')->assertSee('Loading bay')->assertDontSee('Yellow line')
+            ->assertSeeInOrder(['To pay', '1 · £35.00', 'Paid this year', '£70.00']);
+        $this->get(route('penalty-charges.index'))->assertSeeInOrder(['To pay', '2 · £105.00']);
 
         // Drivers see only the charges from when they were driving.
         $this->actingAs($sam)->get(route('fleet.show', $van))->assertOk()->assertSee('Bus lane')->assertDontSee('Loading bay');

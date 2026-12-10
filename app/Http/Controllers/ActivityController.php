@@ -366,7 +366,7 @@ class ActivityController extends Controller
         $events = $outages->flatMap(fn (ServiceOutage $outage): array => array_values(array_filter([
             $outage->started_at->gte($since) ? [
                 'at' => $outage->started_at, 'kind' => 'outages', 'actor' => $outage->service,
-                'text' => $outage->impact === 'down' ? 'went down' : 'slowed down', 'target' => $outage->summary,
+                'text' => ($outage->initial_impact ?? $outage->impact) === 'down' ? 'went down' : 'slowed down', 'target' => $outage->summary,
                 'url' => route('outages.show', $outage),
             ] : null,
             $outage->resolved_at?->gte($since) ? [

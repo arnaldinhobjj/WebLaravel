@@ -86,8 +86,9 @@ class ActivityFeedTest extends TestCase
         DeliveryDiscrepancy::create(['supplier_id' => Supplier::factory()->create(['name' => 'Acme Packaging'])->id, 'received_on' => '2026-12-04', 'kind' => 'damaged', 'item' => 'Pallet wrap', 'status' => 'open', 'recorded_by_id' => $sam->id]);
         $change = ChangeRequest::create(['title' => 'Firewall upgrade', 'system' => 'Network', 'kind' => 'normal', 'description' => 'Upgrade', 'reason' => 'Support ends', 'risk' => 'medium', 'impact' => 'Short drop',
             'starts_at' => '2026-12-05 20:00', 'ends_at' => '2026-12-05 22:00', 'requested_by_id' => $sam->id, 'status' => 'approved', 'decided_by_id' => $me->id, 'decided_at' => '2026-12-04 09:40']);
-        $outage = ServiceOutage::create(['service' => 'Email', 'impact' => 'down', 'summary' => 'No mail in or out', 'started_at' => '2026-12-04 07:00', 'resolved_at' => '2026-12-04 07:45', 'status' => 'resolved', 'reported_by_id' => $sam->id]);
-        $outage->updates()->create(['body' => 'Provider is on it', 'posted_by_id' => $sam->id]);
+        // It went down, then an update said it was only slow: the feed says how it started.
+        $outage = ServiceOutage::create(['service' => 'Email', 'impact' => 'degraded', 'initial_impact' => 'down', 'summary' => 'No mail in or out', 'started_at' => '2026-12-04 07:00', 'resolved_at' => '2026-12-04 07:45', 'status' => 'resolved', 'reported_by_id' => $sam->id]);
+        $outage->updates()->create(['body' => 'Provider is on it', 'impact' => 'degraded', 'posted_by_id' => $sam->id]);
         KbArticle::create(['title' => 'Booking a pool car', 'category' => 'Fleet', 'body' => 'How to', 'is_published' => true, 'author_id' => $sam->id, 'published_at' => '2026-12-04 09:50']);
         KbArticle::create(['title' => 'Draft article', 'category' => 'Fleet', 'body' => 'Not yet', 'is_published' => false, 'author_id' => $sam->id, 'published_at' => '2026-12-04 09:55']);
         AlarmActivation::create(['building_id' => $building->id, 'activated_at' => '2026-11-01 02:10', 'zone' => 'Old zone', 'cause' => 'test']);

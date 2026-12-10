@@ -7,6 +7,7 @@ use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -25,11 +26,11 @@ class DeliveryDiscrepancyController extends Controller
         $tab = array_key_exists($tab, DeliveryDiscrepancy::TABS) ? $tab : 'open';
         $suppliers = Supplier::orderBy('name')->get(['id', 'name']);
         $supplier = $suppliers->firstWhere('id', (int) $request->query('supplier'));
-        $open = DeliveryDiscrepancy::open()->get(['id', 'status', 'raised_on', 'value_cents']);
+        $onlySupplier = fn (Builder $query, Supplier $supplier): Builder => $query->where('supplier_id', $supplier->id);
+        $open = DeliveryDiscrepancy::open()->when($supplier, $onlySupplier)->get(['id', 'status', 'raised_on', 'value_cents']);
 
         return view('discrepancies.index', [
-            'discrepancies' => DeliveryDiscrepancy::with(['supplier', 'purchaseOrder'])->inTab($tab)
-                ->when($supplier, fn ($query) => $query->where('supplier_id', $supplier->id))
+            'discrepancies' => DeliveryDiscrepancy::with(['supplier', 'purchaseOrder'])->inTab($tab)->when($supplier, $onlySupplier)
                 ->orderByDesc('received_on')->orderByDesc('id')->paginate(25)->withQueryString(),
             'tab' => $tab,
             'suppliers' => $suppliers,
@@ -37,7 +38,7 @@ class DeliveryDiscrepancyController extends Controller
             'openCount' => $open->count(),
             'atStakeCents' => (int) $open->sum('value_cents'),
             'toChase' => $open->filter->needsChasing()->count(),
-            'creditedThisYearCents' => (int) DeliveryDiscrepancy::query()->where('outcome', 'credit')->whereYear('resolved_on', today()->year)->sum('credit_cents'),
+            'creditedThisYearCents' => (int) DeliveryDiscrepancy::query()->where('outcome', 'credit')->whereYear('resolved_on', today()->year)->when($supplier, $onlySupplier)->sum('credit_cents'),
         ]);
     }
 

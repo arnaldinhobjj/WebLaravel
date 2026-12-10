@@ -130,9 +130,10 @@ class PressureSystemController extends Controller
         });
         $pressureSystem->load('lastExamination');
 
-        return redirect()->route('pressure.show', $pressureSystem)->with('status', match ($data['result']) {
-            'unsafe' => "{$pressureSystem->reference} is unsafe. Take it out of use now, and don’t use it again until it has been repaired and examined.",
-            'repairs' => 'Examination saved. Repairs needed by '.$examination->repairs_by->format('j M Y').'; mark them done here when they are.',
+        return redirect()->route('pressure.show', $pressureSystem)->with('status', match (true) {
+            $data['result'] === 'unsafe' && ! $pressureSystem->lastExamination->is($examination) => "Examination saved. The one on {$pressureSystem->lastExamination->examined_on->format('j M Y')} is later, so it still decides whether {$pressureSystem->reference} can be used.",
+            $data['result'] === 'unsafe' => "{$pressureSystem->reference} is unsafe. Take it out of use now, and don’t use it again until it has been repaired and examined.",
+            $data['result'] === 'repairs' => 'Examination saved. Repairs needed by '.$examination->repairs_by->format('j M Y').'; mark them done here when they are.',
             default => 'Examination saved. Next one due by '.$pressureSystem->nextDueOn()->format('j M Y').'.',
         });
     }

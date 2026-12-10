@@ -9,6 +9,7 @@ use App\Models\SupplierCertificate;
 use App\Models\User;
 use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -45,14 +46,15 @@ class ContractorVisitController extends Controller
 
     /**
      * Signs a contractor in. Their risk assessment and method statement must
-     * have been checked, and they need an in-date site induction on record
-     * or to have been inducted just now.
+     * have been checked, they need an in-date site induction on record or to
+     * have been inducted just now, and in-date public liability insurance on
+     * record or a certificate seen at reception.
      */
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
         $onRecord = ContractorVisit::validInductions()->has(ContractorVisit::inductionKey($data['contact_name'], $data['company']));
-        $insuredUntil = isset($data['supplier_id']) ? SupplierCertificate::inDateUntil($data['supplier_id'], 'public_liability') : null;
+        $insuredUntil = $this->insuredUntil($data);
         $request->validate([
             'rams_checked' => ['accepted'],
             'inducted' => [Rule::when(! $onRecord, 'accepted')],
@@ -91,9 +93,10 @@ class ContractorVisitController extends Controller
     }
 
     /**
-     * Corrects a visit. Picking a different supplier looks their insurance
-     * up again, and without an in-date certificate on record the person
-     * correcting it has to have seen one, as at sign-in.
+     * Corrects a visit. Changing who they're from looks their insurance up
+     * again. If that leaves no in-date certificate on record where there
+     * was one, or a different supplier has none, the person correcting it
+     * has to have seen one, as at sign-in.
      */
     public function update(Request $request, ContractorVisit $contractorVisit): RedirectResponse
     {
@@ -104,18 +107,36 @@ class ContractorVisitController extends Controller
         ], ['signed_out_at.after' => 'They can’t have left before they arrived.']);
 
         $insurance = [];
-        if ($data['supplier_id'] !== $contractorVisit->supplier_id) {
-            $insuredUntil = $data['supplier_id'] !== null ? SupplierCertificate::inDateUntil($data['supplier_id'], 'public_liability') : null;
+        $otherSupplier = $data['supplier_id'] !== $contractorVisit->supplier_id;
+        if ($otherSupplier || $data['company'] !== $contractorVisit->company) {
+            $insuredUntil = $this->insuredUntil($data);
+            $mustHaveSeen = $insuredUntil === null && ($otherSupplier || $contractorVisit->insured_until !== null);
             $request->validate(
-                ['insurance_seen' => [Rule::when($insuredUntil === null, 'accepted')]],
+                ['insurance_seen' => [Rule::when($mustHaveSeen, 'accepted')]],
                 ['insurance_seen.accepted' => 'There’s no in-date public liability insurance on record for '.$data['company'].', so see their certificate first.'],
             );
-            $insurance = ['insured_until' => $insuredUntil, 'insurance_seen' => $insuredUntil === null];
+            $insurance = ['insured_until' => $insuredUntil, 'insurance_seen' => $insuredUntil === null && ($mustHaveSeen || $contractorVisit->insurance_seen)];
         }
 
         $contractorVisit->update([...$data, ...$insurance, 'signed_in_at' => $times['signed_in_at'], 'signed_out_at' => $times['signed_out_at'] ?? null]);
 
         return redirect()->route('contractors.index', ['tab' => 'all'])->with('status', 'Saved.');
+    }
+
+    /**
+     * The date the picked supplier's public liability insurance runs to,
+     * when it is in date and they are the company on site. A different
+     * company typed in, such as a subcontractor, isn't covered by it.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function insuredUntil(array $data): ?CarbonImmutable
+    {
+        if ($data['supplier_id'] === null || mb_strtolower($data['company']) !== mb_strtolower((string) Supplier::whereKey($data['supplier_id'])->value('name'))) {
+            return null;
+        }
+
+        return SupplierCertificate::inDateUntil($data['supplier_id'], 'public_liability');
     }
 
     private function others(int $headcount): string

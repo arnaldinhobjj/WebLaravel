@@ -61,7 +61,13 @@ class SupplierTest extends TestCase
             ->assertSeeInOrder(['Returns', '1 open', $return->number(), '6 × Drill bits', 'Authorised, to send', 'late'])
             ->assertDontSee($kestrelReturn->number());
         $this->get(route('supplier-returns.index', ['tab' => 'all', 'supplier' => $nordic->id]))->assertOk()
-            ->assertSee('Returns to Nordic Fixings only.')->assertSee($return->number())->assertDontSee($kestrelReturn->number());
+            ->assertSee('Returns to Nordic Fixings only.')->assertSee($return->number())->assertDontSee($kestrelReturn->number())
+            ->assertSeeInOrder(['Waiting for authorisation', '<strong>0</strong>', 'To send', '<strong>1</strong>'], false);
+        $this->get(route('supplier-returns.index'))->assertSeeInOrder(['Waiting for authorisation', '<strong>1</strong>', 'To send', '<strong>1</strong>'], false);
+        $this->actingAs(User::factory()->withPermissions('discrepancies.view')->create())->get(route('discrepancies.index', ['supplier' => $nordic->id]))
+            ->assertSeeInOrder(['<span class="muted">Open</span>', '<strong>1</strong>'], false);
+        $this->get(route('discrepancies.index'))->assertSeeInOrder(['<span class="muted">Open</span>', '<strong>2</strong>'], false);
+        $this->actingAs($buyer);
 
         $this->actingAs(User::factory()->create())->get(route('suppliers.show', $nordic))->assertOk()
             ->assertDontSee('Delivery problems')->assertDontSee('Wall plugs')->assertDontSee($return->number());

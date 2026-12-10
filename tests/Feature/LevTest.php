@@ -44,6 +44,11 @@ class LevTest extends TestCase
         $this->post(route('lev.examinations.store', $system), ['examined_on' => '2026-12-10', 'examiner' => 'AirSafe', 'result' => 'pass', 'measured_velocity' => '20.5'])
             ->assertSessionHas('status', 'Examination saved. Next one due 10 Feb 2028.');
         $this->assertSame('ok', $system->refresh()->status());
+
+        // A fail recorded late doesn't tell people to stop: the newer pass decides.
+        $this->post(route('lev.examinations.store', $system), ['examined_on' => '2026-12-01', 'examiner' => 'AirSafe', 'result' => 'fail', 'measured_velocity' => '12', 'findings' => 'Fan belt slipping'])
+            ->assertSessionHas('status', 'Examination saved. The one on 10 Dec 2026 is later, so it still decides whether LEV 2 can be used.');
+        $this->assertSame('ok', $system->refresh()->status());
         $this->get(route('lev.index'))->assertOk()->assertSee('Every system is in date and passed its last examination.');
     }
 
