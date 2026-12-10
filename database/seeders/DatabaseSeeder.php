@@ -14,6 +14,7 @@ use App\Models\Building;
 use App\Models\BuildingCertificate;
 use App\Models\CleaningArea;
 use App\Models\CleaningLog;
+use App\Models\CompanyEvent;
 use App\Models\Contract;
 use App\Models\CorrectiveAction;
 use App\Models\Dashboard;
@@ -299,6 +300,7 @@ class DatabaseSeeder extends Seeder
         $this->seedTimesheets($people);
         $this->seedShiftSwaps($people);
         $this->seedSicknessHistory($people);
+        $this->seedEvents($people);
 
         // This morning's reminders for contract notice dates and warranties.
         Artisan::call('reminders:send');
@@ -2966,5 +2968,24 @@ class DatabaseSeeder extends Seeder
                 'status' => 'approved', 'decided_by_id' => $people['Derek Lamar']->id, 'decided_at' => $from,
             ]);
         }
+    }
+
+    private function seedEvents($people): void
+    {
+        // A full summer barbecue with someone waiting, and an open day with no limit.
+        $barbecue = CompanyEvent::create([
+            'title' => 'Summer barbecue', 'description' => "Burgers, games and a raffle for the local hospice.\nPartners welcome.", 'location' => 'Yard behind the canteen',
+            'starts_at' => today()->addDays(20)->setTime(16, 0), 'ends_at' => today()->addDays(20)->setTime(19, 0), 'capacity' => 2,
+            'signups_close_at' => today()->addDays(18)->setTime(17, 0), 'ask' => 'Any dietary needs?', 'organiser_id' => $people['Derek Lamar']->id,
+        ]);
+        $barbecue->signups()->create(['user_id' => $people['Tom Achebe']->id, 'status' => 'going', 'answer' => 'Vegetarian']);
+        $barbecue->signups()->create(['user_id' => $people['Priya Natarajan']->id, 'status' => 'going', 'answer' => 'None']);
+        $barbecue->signups()->create(['user_id' => $people['Sam Okafor']->id, 'status' => 'waitlist', 'answer' => 'No nuts']);
+
+        $openDay = CompanyEvent::create([
+            'title' => 'Families open day', 'location' => 'Main warehouse', 'starts_at' => today()->addDays(45)->setTime(10, 0),
+            'ends_at' => today()->addDays(45)->setTime(14, 0), 'organiser_id' => $people['Derek Lamar']->id,
+        ]);
+        $openDay->signups()->create(['user_id' => $people['Tom Achebe']->id, 'status' => 'going']);
     }
 }

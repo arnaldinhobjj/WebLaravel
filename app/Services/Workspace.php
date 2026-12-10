@@ -47,6 +47,7 @@ class Workspace
             ['label' => 'Announcements', 'route' => 'announcements.index', 'active' => 'announcements.*', 'badge' => 'announcements', 'can' => 'announcements.view'],
             ['label' => 'Policies', 'route' => 'policies.index', 'active' => 'policies.*', 'badge' => 'policies', 'can' => 'policies.view'],
             ['label' => 'Meetings', 'route' => 'meetings.index', 'active' => 'meetings.*', 'can' => 'meetings.view'],
+            ['label' => 'Events', 'route' => 'events.index', 'active' => 'events.*', 'can' => 'events.view'],
             ['label' => 'Workspace Files', 'route' => 'workspace.index', 'active' => 'workspace.*', 'can' => 'workspace'],
             ['label' => 'AI', 'route' => 'ai.index', 'can' => 'ai.chat'],
             ['label' => 'Email', 'route' => 'emails.create', 'can' => 'emails.view'],

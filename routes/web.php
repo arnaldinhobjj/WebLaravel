@@ -42,6 +42,7 @@ use App\Http\Controllers\EmergencyLightingController;
 use App\Http\Controllers\EquipmentCalibrationController;
 use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\EvacuationPlanController;
+use App\Http\Controllers\EventController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FileController;
@@ -959,6 +960,22 @@ Route::middleware('auth')->group(function () {
             Route::post('/actions', 'storeAction')->name('actions.store');
             Route::post('/actions/{action}/toggle', 'toggleAction')->whereNumber('action')->name('actions.toggle');
             Route::delete('/actions/{action}', 'destroyAction')->whereNumber('action')->name('actions.destroy');
+        });
+    });
+
+    // Events: sign up for a place, or the waiting list when full.
+    Route::prefix('events')->name('events.')->middleware('can:events.view')->controller(EventController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:events.create')->name('create');
+        Route::post('/', 'store')->middleware('can:events.create')->name('store');
+        Route::prefix('/{event}')->whereNumber('event')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->name('edit');
+            Route::put('/', 'update')->name('update');
+            Route::post('/cancel', 'cancel')->name('cancel');
+            Route::post('/signup', 'signUp')->name('signup');
+            Route::delete('/signup', 'withdraw')->name('withdraw');
+            Route::get('/calendar.ics', 'calendar')->name('calendar');
         });
     });
 
