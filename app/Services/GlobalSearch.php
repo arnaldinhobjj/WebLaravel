@@ -3,13 +3,16 @@
 namespace App\Services;
 
 use App\Http\Controllers\RightToWorkController;
+use App\Models\AccessReview;
 use App\Models\AfterHoursRequest;
 use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
 use App\Models\Audit;
+use App\Models\BackupJob;
 use App\Models\BuildingCertificate;
 use App\Models\CardTransaction;
 use App\Models\CctvRequest;
+use App\Models\ChangeRequest;
 use App\Models\CompanyEvent;
 use App\Models\Complaint;
 use App\Models\ContinuityPlan;
@@ -23,6 +26,7 @@ use App\Models\DeliveryDiscrepancy;
 use App\Models\Desk;
 use App\Models\DockBooking;
 use App\Models\EmergencyLight;
+use App\Models\FgasUnit;
 use App\Models\FireDoor;
 use App\Models\FireRiskAssessment;
 use App\Models\Forklift;
@@ -32,6 +36,7 @@ use App\Models\HealthSurveillanceCheck;
 use App\Models\HealthSurveillanceEnrolment;
 use App\Models\InsurancePolicy;
 use App\Models\InterestDeclaration;
+use App\Models\ItRenewal;
 use App\Models\KbArticle;
 use App\Models\Ladder;
 use App\Models\LegalRequirement;
@@ -45,6 +50,7 @@ use App\Models\PatAppliance;
 use App\Models\PenaltyCharge;
 use App\Models\PestSighting;
 use App\Models\PolicyDocument;
+use App\Models\PressureSystem;
 use App\Models\Probation;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
@@ -52,6 +58,7 @@ use App\Models\RackingRun;
 use App\Models\RetentionRule;
 use App\Models\SafetyRoleHolder;
 use App\Models\SafetyStation;
+use App\Models\ServiceOutage;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\SoftwareSubscription;
@@ -890,6 +897,105 @@ class GlobalSearch
                     'title' => $plan->title,
                     'detail' => 'Back within '.$plan->recoveryLabel().' · '.($plan->isTestDue() ? 'test due' : 'next test by '.$plan->testDueOn()->format('j M Y')),
                     'url' => route('continuity.show', $plan),
+                ])];
+        }
+
+        if ($me->hasPermission('changes.view')) {
+            // Change requests by number, title or system.
+            $number = $numbered('chg');
+            $groups[] = ['Change requests', route('changes.index', ['tab' => 'past']), ChangeRequest::query()
+                ->where(fn (Builder $builder) => $lower($lower($builder->when($number !== null, fn (Builder $byNumber) => $byNumber->orWhere('id', $number)), 'title'), 'system'))
+                ->orderByDesc('starts_at')->orderByDesc('id')->limit($perGroup)->get()
+                ->map(fn (ChangeRequest $change): array => [
+                    'title' => "{$change->reference()} · {$change->title}",
+                    'detail' => $change->system.' · '.$change->statusLabel(),
+                    'url' => route('changes.show', $change),
+                ])];
+        }
+
+        // Access reviews by system: all of them for those who can see them, otherwise the ones I review.
+        $groups[] = ['Access reviews', route('access-reviews.index'), AccessReview::query()->visibleTo($me)
+            ->whereRaw('lower(system) like ?', [$like])
+            ->orderByDesc('due_on')->orderByDesc('id')->limit($perGroup)->get()
+            ->map(fn (AccessReview $review): array => [
+                'title' => "{$review->system} access review",
+                'detail' => $review->isOpen() ? 'Due '.$review->due_on->format('j M Y').($review->isOverdue() ? ' · overdue' : '') : 'Done '.$review->completed_on?->format('j M Y'),
+                'url' => route('access-reviews.show', $review),
+            ])];
+
+        if ($me->hasPermission('renewals.view')) {
+            // Domains and certificates by name, provider or what they're for.
+            $groups[] = ['Domains and certificates', route('renewals.index'), ItRenewal::query()
+                ->where(fn (Builder $builder) => $lower($lower($lower($builder, 'name'), 'provider'), 'used_for'))
+                ->orderByRaw("case when status = 'active' then 0 else 1 end")->orderBy('expires_on')->limit($perGroup)->get()
+                ->map(fn (ItRenewal $renewal): array => [
+                    'title' => $renewal->name,
+                    'detail' => $renewal->kindLabel().' · '.match (true) {
+                        ! $renewal->isActive() => 'Retired',
+                        $renewal->isExpired() => 'Expired '.$renewal->expires_on->format('j M Y'),
+                        default => 'Expires '.$renewal->expires_on->format('j M Y'),
+                    },
+                    'url' => route('renewals.show', $renewal),
+                ])];
+        }
+
+        if ($me->hasPermission('backups.view')) {
+            // Backups by name, what they cover or where they go.
+            $groups[] = ['Backups', route('backups.index'), BackupJob::query()->with(['latestBackupCheck', 'latestRestoreTest'])
+                ->where(fn (Builder $builder) => $lower($lower($lower($builder, 'name'), 'covers'), 'destination'))
+                ->orderBy('status')->orderBy('name')->limit($perGroup)->get()
+                ->map(fn (BackupJob $job): array => [
+                    'title' => $job->name,
+                    'detail' => match (true) {
+                        ! $job->isActive() => 'Retired',
+                        $job->isFailing() => 'Failing · '.$job->destination,
+                        default => $job->frequencyLabel().' · '.$job->destination,
+                    },
+                    'url' => route('backups.show', $job),
+                ])];
+        }
+
+        if ($me->hasPermission('outages.view')) {
+            // Outages by service or what was seen.
+            $groups[] = ['Service outages', route('outages.index', ['tab' => 'past']), ServiceOutage::query()
+                ->where(fn (Builder $builder) => $lower($lower($builder, 'service'), 'summary'))
+                ->orderByDesc('started_at')->orderByDesc('id')->limit($perGroup)->get()
+                ->map(fn (ServiceOutage $outage): array => [
+                    'title' => "{$outage->service} · {$outage->summary}",
+                    'detail' => match ($outage->status) {
+                        'open' => $outage->impactLabel().' since '.$outage->started_at->format('j M H:i'),
+                        'dismissed' => 'Not an outage',
+                        default => 'Resolved '.$outage->resolved_at?->format('j M Y'),
+                    },
+                    'url' => route('outages.show', $outage),
+                ])];
+        }
+
+        if ($me->hasPermission('fgas.view')) {
+            // F-gas units by reference, name, refrigerant or where they are.
+            $groups[] = ['F-gas', route('fgas.index', ['tab' => 'all', 'q' => $term]), FgasUnit::query()
+                ->where(fn (Builder $builder) => $lower($lower($lower($lower($builder, 'reference'), 'name'), 'refrigerant'), 'location'))
+                ->orderByRaw('case when retired_on is null then 0 else 1 end')->orderBy('reference')->limit($perGroup)->get()
+                ->map(fn (FgasUnit $unit): array => [
+                    'title' => "{$unit->reference} · {$unit->name}",
+                    'detail' => $unit->retired_on ? 'Retired' : $unit->refrigerant.' · '.number_format($unit->tonnesCo2e(), 2).' t CO2e',
+                    'url' => route('fgas.show', $unit),
+                ])];
+        }
+
+        if ($me->hasPermission('pressure.view')) {
+            // Pressure systems by reference, name or where they are.
+            $groups[] = ['Pressure systems', route('pressure.index', ['tab' => 'all', 'q' => $term]), PressureSystem::query()->with('lastExamination')
+                ->where(fn (Builder $builder) => $lower($lower($lower($builder, 'reference'), 'name'), 'location'))
+                ->orderByRaw('case when retired_on is null then 0 else 1 end')->orderBy('reference')->limit($perGroup)->get()
+                ->map(fn (PressureSystem $system): array => [
+                    'title' => "{$system->reference} · {$system->name}",
+                    'detail' => match ($system->status()) {
+                        'retired' => 'Retired',
+                        'unsafe' => 'Do not use',
+                        default => $system->kindLabel(),
+                    },
+                    'url' => route('pressure.show', $system),
                 ])];
         }
 

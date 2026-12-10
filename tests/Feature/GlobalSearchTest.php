@@ -2,14 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Models\AccessReview;
 use App\Models\AfterHoursRequest;
 use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
 use App\Models\Audit;
+use App\Models\BackupJob;
 use App\Models\Building;
 use App\Models\BuildingCertificate;
 use App\Models\CardTransaction;
 use App\Models\CctvRequest;
+use App\Models\ChangeRequest;
 use App\Models\CompanyCard;
 use App\Models\CompanyEvent;
 use App\Models\Complaint;
@@ -26,6 +29,7 @@ use App\Models\DockBooking;
 use App\Models\DrivingLicenceCheck;
 use App\Models\EmergencyLight;
 use App\Models\EvacuationPlan;
+use App\Models\FgasUnit;
 use App\Models\FireDoor;
 use App\Models\FireRiskAssessment;
 use App\Models\Forklift;
@@ -34,6 +38,7 @@ use App\Models\Gift;
 use App\Models\HealthSurveillanceEnrolment;
 use App\Models\InsurancePolicy;
 use App\Models\InterestDeclaration;
+use App\Models\ItRenewal;
 use App\Models\KbArticle;
 use App\Models\Ladder;
 use App\Models\LegalRequirement;
@@ -49,12 +54,14 @@ use App\Models\PatAppliance;
 use App\Models\PenaltyCharge;
 use App\Models\PestSighting;
 use App\Models\PolicyDocument;
+use App\Models\PressureSystem;
 use App\Models\Probation;
 use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
 use App\Models\RetentionRule;
 use App\Models\SafetyRole;
 use App\Models\SafetyStation;
+use App\Models\ServiceOutage;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
 use App\Models\SoftwareSubscription;
@@ -469,5 +476,39 @@ class GlobalSearchTest extends TestCase
         $this->assertArrayNotHasKey('Complaints', $urls);
         $this->assertSame([route('data-breaches.show', $mine)], $urls['Data breaches']);
         $this->assertSame([route('whistleblowing.show', $named)], $urls['Whistleblowing']);
+    }
+
+    public function test_search_finds_the_it_and_plant_registers_and_access_reviews_only_for_their_reviewer(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $it = User::factory()->withPermissions('changes.view', 'access_reviews.view', 'renewals.view', 'backups.view', 'outages.view', 'fgas.view', 'pressure.view')->create();
+        $reviewer = User::factory()->create(['name' => 'Robin Hale']);
+        $other = User::factory()->create();
+        ChangeRequest::create(['title' => 'Upgrade the Kestrel firewall', 'system' => 'Firewall', 'kind' => 'normal', 'description' => 'X', 'reason' => 'X', 'risk' => 'medium', 'impact' => 'X', 'starts_at' => '2026-12-12 18:00:00', 'ends_at' => '2026-12-12 20:00:00', 'status' => 'pending']);
+        $review = AccessReview::create(['system' => 'Kestrel finance', 'reviewer_id' => $reviewer->id, 'due_on' => '2026-12-20', 'status' => 'open']);
+        ItRenewal::create(['kind' => 'domain', 'name' => 'kestrel.example', 'provider' => 'Registrar', 'expires_on' => '2026-12-01', 'auto_renews' => false, 'status' => 'active']);
+        BackupJob::create(['name' => 'Kestrel database', 'covers' => 'X', 'destination' => 'Cloud', 'frequency' => 'daily', 'restore_test_every_months' => 3, 'status' => 'active']);
+        ServiceOutage::create(['service' => 'Kestrel portal', 'impact' => 'down', 'summary' => 'Login fails', 'started_at' => '2026-12-10 09:00:00', 'status' => 'open']);
+        FgasUnit::create(['reference' => 'AC 1', 'name' => 'Kestrel room air conditioning', 'refrigerant' => 'R410A', 'gwp' => 2088, 'charge_kg' => 4.2]);
+        PressureSystem::create(['reference' => 'PS 1', 'name' => 'Kestrel compressor', 'kind' => 'compressor', 'exam_months' => 26]);
+
+        $groups = $this->actingAs($it)->getJson(route('find', ['q' => 'kestrel']))->assertOk()->json('groups');
+        $found = collect($groups)->mapWithKeys(fn (array $group): array => [$group['label'] => array_map(fn (array $item): string => $item['title'].' — '.$item['detail'], $group['items'])])->all();
+        $this->assertSame(['CHG-0001 · Upgrade the Kestrel firewall — Firewall · Waiting for approval'], $found['Change requests']);
+        $this->assertSame(['Kestrel finance access review — Due 20 Dec 2026'], $found['Access reviews']);
+        $this->assertSame(['kestrel.example — Domain name · Expired 1 Dec 2026'], $found['Domains and certificates']);
+        $this->assertSame(['Kestrel database — Daily · Cloud'], $found['Backups']);
+        $this->assertSame(['Kestrel portal · Login fails — Down since 10 Dec 09:00'], $found['Service outages']);
+        $this->assertSame(['AC 1 · Kestrel room air conditioning — R410A · 8.77 t CO2e'], $found['F-gas']);
+        $this->assertSame(['PS 1 · Kestrel compressor — Air compressor and receiver'], $found['Pressure systems']);
+        $this->assertSame(['CHG-0001 · Upgrade the Kestrel firewall'], array_column($this->getJson(route('find', ['q' => 'chg-1']))->json('groups.0.items'), 'title'));
+
+        // Reviewers find their own reviews; others don't, nor the IT-only registers.
+        $groups = collect($this->actingAs($reviewer)->getJson(route('find', ['q' => 'kestrel']))->json('groups'))->keyBy('label');
+        $this->assertSame([route('access-reviews.show', $review)], array_column($groups['Access reviews']['items'], 'url'));
+        $groups = collect($this->actingAs($other)->getJson(route('find', ['q' => 'kestrel']))->json('groups'))->keyBy('label');
+        foreach (['Access reviews', 'Domains and certificates', 'Backups', 'F-gas'] as $label) {
+            $this->assertArrayNotHasKey($label, $groups->all());
+        }
     }
 }
