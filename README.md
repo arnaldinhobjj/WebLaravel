@@ -786,7 +786,7 @@ php artisan test
 
 | Path | What |
 | --- | --- |
-| `routes/web.php` | Routes |
+| `routes/web.php`, `routes/web/` | Routes: sign-in and the calendar feed in `web.php`, signed-in pages in one file per area under `routes/web/` |
 | `app/Http/Controllers/DashboardController.php` | Home screen, reset |
 | `app/Http/Controllers/LoginController.php` | Sign in and out |
 | `app/Http/Controllers/TagController.php`, `DepartmentController.php`, `PersonController.php`, `resources/views/tags` | Tags page: tags, departments, people |
