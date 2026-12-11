@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleReading;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -30,10 +31,10 @@ class VehicleController extends Controller
         $registration = ParkingPermit::normaliseRegistration($term);
 
         $filtered = fn (): Builder => Vehicle::query()->when($term !== '', function (Builder $query) use ($term, $registration): void {
-            $like = '%'.mb_strtolower($term).'%';
-            $query->where(fn (Builder $match) => $match->whereRaw('lower(make_model) like ?', [$like])
-                ->when($registration !== '', fn (Builder $byRegistration) => $byRegistration->orWhere('registration', 'like', "%{$registration}%"))
-                ->orWhereHas('driver', fn (Builder $driver) => $driver->whereRaw('lower(name) like ?', [$like])));
+            $like = Like::contains(mb_strtolower($term));
+            $query->where(fn (Builder $match) => $match->whereRaw('lower(make_model) like ? escape \'!\'', [$like])
+                ->when($registration !== '', fn (Builder $byRegistration) => $byRegistration->orWhereRaw('registration like ? escape \'!\'', [Like::contains($registration)]))
+                ->orWhereHas('driver', fn (Builder $driver) => $driver->whereRaw('lower(name) like ? escape \'!\'', [$like])));
         });
 
         return view('fleet.index', [

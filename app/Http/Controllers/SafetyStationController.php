@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Building;
 use App\Models\SafetyStation;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,8 +38,8 @@ class SafetyStationController extends Controller
             ->when($kind === 'spill', fn ($query) => $query->where('kind', 'like', 'spill%'))
             ->when($kind === 'eyewash', fn ($query) => $query->where('kind', 'not like', 'spill%'))
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
-                ->whereRaw('lower(reference) like ?', ['%'.mb_strtolower($search).'%'])
-                ->orWhereRaw('lower(location) like ?', ['%'.mb_strtolower($search).'%'])))
+                ->whereRaw('lower(reference) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])
+                ->orWhereRaw('lower(location) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])))
             ->orderBy('reference')->get();
 
         $inUse = $tab === 'retired' ? collect() : $stations;

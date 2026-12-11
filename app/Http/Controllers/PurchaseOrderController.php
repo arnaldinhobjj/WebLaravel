@@ -14,6 +14,7 @@ use App\Models\WorkOrder;
 use App\Services\Email\Mailer;
 use App\Support\Csv;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -262,7 +263,7 @@ class PurchaseOrderController extends Controller
             ->when($filters['supplier'] !== '', fn (Builder $query) => $query->where('supplier_id', (int) $filters['supplier']))
             ->when($filters['q'] !== '', function (Builder $query) use ($filters): void {
                 $number = ltrim($filters['q'], '#');
-                $query->where(fn (Builder $match) => $match->whereRaw('lower(title) like ?', ['%'.mb_strtolower($filters['q']).'%'])
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(title) like ? escape \'!\'', [Like::contains(mb_strtolower($filters['q']))])
                     ->when(ctype_digit($number), fn (Builder $byNumber) => $byNumber->orWhere('id', (int) $number)));
             });
     }

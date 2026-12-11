@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\OrgChart;
 use App\Services\PersonChecks;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -29,12 +30,12 @@ class DirectoryController extends Controller
 
         $people = User::with('department')
             ->when($term !== '', function (Builder $query) use ($term): void {
-                $like = '%'.mb_strtolower($term).'%';
+                $like = Like::contains(mb_strtolower($term));
                 $query->where(fn (Builder $match) => $match
-                    ->whereRaw('lower(name) like ?', [$like])
-                    ->orWhereRaw('lower(username) like ?', [$like])
-                    ->orWhereRaw('lower(email) like ?', [$like])
-                    ->orWhereRaw('lower(job_title) like ?', [$like]));
+                    ->whereRaw('lower(name) like ? escape \'!\'', [$like])
+                    ->orWhereRaw('lower(username) like ? escape \'!\'', [$like])
+                    ->orWhereRaw('lower(email) like ? escape \'!\'', [$like])
+                    ->orWhereRaw('lower(job_title) like ? escape \'!\'', [$like]));
             })
             ->when($department === 'none', fn (Builder $query) => $query->whereNull('department_id'))
             ->when(ctype_digit($department), fn (Builder $query) => $query->where('department_id', (int) $department))

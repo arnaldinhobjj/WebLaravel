@@ -7,6 +7,7 @@ use App\Models\Equipment;
 use App\Models\MaintenanceTask;
 use App\Models\User;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,8 +36,8 @@ class MaintenanceController extends Controller
         $filtered = fn (): Builder => MaintenanceTask::query()
             ->when($mine, fn (Builder $query) => $query->where('assignee_id', $me->id))
             ->when($term !== '', function (Builder $query) use ($term): void {
-                $like = '%'.mb_strtolower($term).'%';
-                $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ?', [$like])->orWhereRaw('lower(asset) like ?', [$like]));
+                $like = Like::contains(mb_strtolower($term));
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ? escape \'!\'', [$like])->orWhereRaw('lower(asset) like ? escape \'!\'', [$like]));
             });
         $dueSoon = fn (Builder $query): Builder => $query->where('next_due_on', '<=', today()->addDays(MaintenanceTask::DUE_SOON_DAYS));
 

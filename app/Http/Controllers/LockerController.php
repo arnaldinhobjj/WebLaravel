@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Locker;
 use App\Models\LockerBank;
 use App\Models\User;
+use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +29,7 @@ class LockerController extends Controller
                 'lockers as broken_count' => fn ($query) => $query->where('out_of_order', true),
             ])->orderBy('name')->get(),
             'term' => $term,
-            'found' => $term === '' ? null : Locker::with(['bank', 'holder'])->whereHas('holder', fn ($person) => $person->whereRaw('lower(name) like ?', ['%'.mb_strtolower($term).'%']))->get(),
+            'found' => $term === '' ? null : Locker::with(['bank', 'holder'])->whereHas('holder', fn ($person) => $person->whereRaw('lower(name) like ? escape \'!\'', [Like::contains(mb_strtolower($term))]))->get(),
         ]);
     }
 

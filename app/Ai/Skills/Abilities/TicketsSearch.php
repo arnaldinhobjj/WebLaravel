@@ -8,6 +8,7 @@ use App\Ai\Skills\SkillResult;
 use App\Enums\TicketStatus;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\Like;
 
 class TicketsSearch extends Skill
 {
@@ -49,7 +50,7 @@ class TicketsSearch extends Skill
 
         if ($search = trim((string) ($input['search'] ?? ''))) {
             $number = ltrim($search, '#');
-            $query->where(fn ($q) => $q->whereRaw('lower(subject) like ?', ['%'.mb_strtolower($search).'%'])
+            $query->where(fn ($q) => $q->whereRaw('lower(subject) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])
                 ->when(ctype_digit($number), fn ($q) => $q->orWhere('id', (int) $number)));
         }
         match ($input['status'] ?? null) {

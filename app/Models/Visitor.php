@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Like;
 use Database\Factories\VisitorFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -121,12 +122,12 @@ class Visitor extends Model
      */
     public function scopeSearch(Builder $query, string $term): void
     {
-        $like = '%'.mb_strtolower($term).'%';
+        $like = Like::contains(mb_strtolower($term));
         $query->where(fn (Builder $match) => $match
-            ->whereRaw('lower(name) like ?', [$like])
-            ->orWhereRaw('lower(company) like ?', [$like])
-            ->orWhereRaw('lower(badge) like ?', [$like])
-            ->orWhereRaw('lower(purpose) like ?', [$like]));
+            ->whereRaw('lower(name) like ? escape \'!\'', [$like])
+            ->orWhereRaw('lower(company) like ? escape \'!\'', [$like])
+            ->orWhereRaw('lower(badge) like ? escape \'!\'', [$like])
+            ->orWhereRaw('lower(purpose) like ? escape \'!\'', [$like]));
     }
 
     /**

@@ -13,6 +13,7 @@ use App\Services\Files\FileAccess;
 use App\Services\Files\FileStore;
 use App\Support\Attachables;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -249,8 +250,8 @@ class FileController extends Controller
             array_push($folderIds, ...$mine->subtreeIds());
         }
 
-        $pattern = '%'.mb_strtolower($term).'%';
-        $matches = fn ($query) => $query->whereRaw('lower(name) like ?', [$pattern]);
+        $pattern = Like::contains(mb_strtolower($term));
+        $matches = fn ($query) => $query->whereRaw('lower(name) like ? escape \'!\'', [$pattern]);
 
         return view('files.search', [
             'term' => $term,

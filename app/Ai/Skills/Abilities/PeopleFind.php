@@ -5,6 +5,7 @@ namespace App\Ai\Skills\Abilities;
 use App\Ai\Skills\Skill;
 use App\Ai\Skills\SkillResult;
 use App\Models\User;
+use App\Support\Like;
 
 class PeopleFind extends Skill
 {
@@ -32,9 +33,9 @@ class PeopleFind extends Skill
     {
         $term = mb_strtolower(trim((string) ($input['search'] ?? '')));
         $people = User::with('department')
-            ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereRaw('lower(name) like ?', ["%{$term}%"])
-                ->orWhereRaw('lower(username) like ?', ["%{$term}%"])
-                ->orWhereRaw('lower(job_title) like ?', ["%{$term}%"])))
+            ->when($term !== '', fn ($q) => $q->where(fn ($q) => $q->whereRaw('lower(name) like ? escape \'!\'', [Like::contains($term)])
+                ->orWhereRaw('lower(username) like ? escape \'!\'', [Like::contains($term)])
+                ->orWhereRaw('lower(job_title) like ? escape \'!\'', [Like::contains($term)])))
             ->orderBy('name')->limit(50)->get()
             ->map(fn (User $person): array => [
                 'name' => $person->name,

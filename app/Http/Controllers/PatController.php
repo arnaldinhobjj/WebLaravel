@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Building;
 use App\Models\PatAppliance;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -28,9 +29,9 @@ class PatController extends Controller
         $appliances = PatAppliance::with(['building', 'lastTest'])
             ->when($tab === 'retired', fn ($query) => $query->whereNotNull('retired_at'), fn ($query) => $query->inUse())
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
-                ->whereRaw('lower(asset_code) like ?', ['%'.mb_strtolower($search).'%'])
-                ->orWhereRaw('lower(description) like ?', ['%'.mb_strtolower($search).'%'])
-                ->orWhereRaw('lower(location) like ?', ['%'.mb_strtolower($search).'%'])))
+                ->whereRaw('lower(asset_code) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])
+                ->orWhereRaw('lower(description) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])
+                ->orWhereRaw('lower(location) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])))
             ->orderBy('asset_code')->get();
 
         $inUse = $tab === 'retired' ? collect() : $appliances;

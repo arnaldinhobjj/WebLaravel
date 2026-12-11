@@ -8,6 +8,7 @@ use App\Models\LevSystem;
 use App\Services\Files\FileStore;
 use App\Support\Attachables;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,9 +34,9 @@ class LevController extends Controller
         $systems = LevSystem::with(['building', 'lastExamination'])
             ->when($tab === 'retired', fn ($query) => $query->whereNotNull('retired_on'), fn ($query) => $query->inUse())
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
-                ->whereRaw('lower(reference) like ?', ['%'.mb_strtolower($search).'%'])
-                ->orWhereRaw('lower(name) like ?', ['%'.mb_strtolower($search).'%'])
-                ->orWhereRaw('lower(controls) like ?', ['%'.mb_strtolower($search).'%'])))
+                ->whereRaw('lower(reference) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])
+                ->orWhereRaw('lower(name) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])
+                ->orWhereRaw('lower(controls) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])))
             ->orderBy('reference')->get();
 
         $counts = $tab === 'retired' ? null : $systems->countBy(fn (LevSystem $system): string => $system->status());

@@ -13,6 +13,7 @@ use App\Services\Files\FilePaths;
 use App\Services\Files\FileStore;
 use App\Support\Attachables;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -57,7 +58,7 @@ class EmailController extends Controller
         $term = mb_strtolower(trim((string) $request->string('q')));
         $query = $this->pickableFiles(CurrentUser::get());
         if ($term !== '') {
-            $query->whereRaw('lower(name) like ?', ['%'.$term.'%']);
+            $query->whereRaw('lower(name) like ? escape \'!\'', [Like::contains($term)]);
         }
 
         return response()->json($query->limit(50)->get()->map(fn (StoredFile $file): array => [

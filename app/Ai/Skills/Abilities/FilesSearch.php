@@ -10,6 +10,7 @@ use App\Models\StoredFile;
 use App\Models\User;
 use App\Services\Files\FileAccess;
 use App\Services\Files\FileStore;
+use App\Support\Like;
 
 class FilesSearch extends Skill
 {
@@ -46,7 +47,7 @@ class FilesSearch extends Skill
     public function run(User $me, array $input): SkillResult
     {
         $files = StoredFile::whereIn('folder_id', self::visibleFolderIds($me))->whereNotNull('current_version_id')
-            ->whereRaw('lower(name) like ?', ['%'.mb_strtolower(trim($input['search'])).'%'])
+            ->whereRaw('lower(name) like ? escape \'!\'', [Like::contains(mb_strtolower(trim($input['search'])))])
             ->with('folder')->latest('updated_at')->limit(50)->get()
             ->map(fn (StoredFile $file) => Present::file($file))->all();
 

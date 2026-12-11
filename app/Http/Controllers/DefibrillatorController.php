@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Building;
 use App\Models\Defibrillator;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,8 +34,8 @@ class DefibrillatorController extends Controller
         $defibrillators = Defibrillator::with(['building', 'lastCheck'])
             ->when($tab === 'retired', fn ($query) => $query->whereNotNull('retired_on'), fn ($query) => $query->inUse())
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
-                ->whereRaw('lower(reference) like ?', ['%'.mb_strtolower($search).'%'])
-                ->orWhereRaw('lower(location) like ?', ['%'.mb_strtolower($search).'%'])))
+                ->whereRaw('lower(reference) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])
+                ->orWhereRaw('lower(location) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])))
             ->orderBy('reference')->get();
 
         $inUse = $tab === 'retired' ? collect() : $defibrillators;

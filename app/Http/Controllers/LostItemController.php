@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Building;
 use App\Models\LostItem;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,8 +26,8 @@ class LostItemController extends Controller
         $term = trim((string) $request->string('q'));
 
         $filtered = fn (): Builder => LostItem::query()->when($term !== '', function (Builder $query) use ($term): void {
-            $like = '%'.mb_strtolower($term).'%';
-            $query->where(fn (Builder $match) => $match->whereRaw('lower(description) like ?', [$like])->orWhereRaw('lower(found_where) like ?', [$like])
+            $like = Like::contains(mb_strtolower($term));
+            $query->where(fn (Builder $match) => $match->whereRaw('lower(description) like ? escape \'!\'', [$like])->orWhereRaw('lower(found_where) like ? escape \'!\'', [$like])
                 ->when(preg_match('/^(lp-?)?0*(\d+)$/i', $term, $number) === 1, fn (Builder $byNumber) => $byNumber->orWhere('id', (int) $number[2])));
         });
 
