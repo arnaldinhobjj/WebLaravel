@@ -102,11 +102,13 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Throwable;
 
 #[Signature('reminders:send {--lone-working : Only check for lone workers who have missed a check-in} {--fridges : Only check for fridges with no reading yet today}')]
 #[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out, equipment calibration, missed lone-worker check-ins, on-call weeks, supplies requests waiting, pest control visits, meeting actions, PAT retests, DSE assessments, dock bookings, return-to-work interviews, asbestos re-inspections, lifting equipment examinations, unread fridges, out-of-hours requests waiting, emergency lights, fire doors, ladders, defibrillators, eyewash stations and spill kits needing attention, and leavers’ last days')]
@@ -193,8 +195,36 @@ class SendDueDateReminders extends Command
     /** Days a CCTV request can wait for a decision before CCTV managers are reminded. */
     public const CCTV_WAITING_DAYS = 2;
 
+    /**
+     * The reminder groups the daily run sends, in order. Each runs on its own,
+     * so one that fails is logged and the rest still go out. Lone workers are
+     * left to the five-minute --lone-working run, so the two runs never race.
+     *
+     * @var list<string>
+     */
+    private const DAILY_REMINDERS = [
+        'remindContractOwners', 'remindAboutWarranties', 'remindAboutTraining',
+        'remindActionOwners', 'remindAboutSupplierCertificates', 'remindAboutVehicles',
+        'remindAboutFireAlarmTest', 'remindAboutPpe', 'remindAboutSubstanceReviews',
+        'remindAboutWaitingPost', 'remindAboutExtinguishers', 'remindAboutCleaning',
+        'remindAboutWaterChecks', 'remindAboutInductions', 'remindAboutCalibration',
+        'remindAboutOnCall', 'remindAboutWaitingSupplies', 'remindAboutPestVisit',
+        'remindAboutMeetingActions', 'remindAboutRiskReviews', 'remindAboutPatRetests',
+        'remindAboutDse', 'remindAboutDocksTomorrow', 'remindAboutReturnToWork',
+        'remindAboutAsbestos', 'remindAboutLiftingEquipment', 'remindAboutOutOfHours',
+        'remindAboutSafetyChecks', 'remindAboutSafetyRegisters', 'remindAboutLeavers',
+        'remindAboutPeopleRegisters', 'remindManagers', 'remindAboutTimesheetsSwapsAndEvents',
+        'remindAboutSecurityRegisters', 'remindAboutLogisticsRegisters', 'remindAboutFinanceRegisters',
+        'remindAboutGovernanceRegisters', 'remindAboutItAndPlantRegisters', 'sendSafetyWeek',
+    ];
+
+    /** @var Collection<int, User>|null Everyone, with their permissions worked out, loaded once per run. */
+    private ?Collection $people = null;
+
     public function handle(): int
     {
+        $this->people = null;
+
         if ($this->option('fridges')) {
             $sent = $this->remindAboutFridges();
             $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
@@ -209,21 +239,20 @@ class SendDueDateReminders extends Command
             return self::SUCCESS;
         }
 
-        $sent = $this->remindContractOwners() + $this->remindAboutWarranties() + $this->remindAboutTraining()
-            + $this->remindActionOwners() + $this->remindAboutSupplierCertificates() + $this->remindAboutVehicles()
-            + $this->remindAboutFireAlarmTest() + $this->remindAboutPpe() + $this->remindAboutSubstanceReviews()
-            + $this->remindAboutWaitingPost() + $this->remindAboutExtinguishers() + $this->remindAboutCleaning()
-            + $this->remindAboutWaterChecks() + $this->remindAboutInductions() + $this->remindAboutCalibration()
-            + $this->remindAboutLoneWorkers() + $this->remindAboutOnCall() + $this->remindAboutWaitingSupplies() + $this->remindAboutPestVisit()
-            + $this->remindAboutMeetingActions() + $this->remindAboutRiskReviews() + $this->remindAboutPatRetests() + $this->remindAboutDse() + $this->remindAboutDocksTomorrow()
-            + $this->remindAboutReturnToWork() + $this->remindAboutAsbestos() + $this->remindAboutLiftingEquipment() + $this->remindAboutOutOfHours()
-            + $this->remindAboutSafetyChecks() + $this->remindAboutSafetyRegisters() + $this->remindAboutLeavers()
-            + $this->remindAboutPeopleRegisters() + $this->remindManagers() + $this->remindAboutTimesheetsSwapsAndEvents()
-            + $this->remindAboutSecurityRegisters() + $this->remindAboutLogisticsRegisters() + $this->remindAboutFinanceRegisters()
-            + $this->remindAboutGovernanceRegisters() + $this->remindAboutItAndPlantRegisters() + $this->sendSafetyWeek();
+        $sent = 0;
+        $failed = [];
+        foreach (self::DAILY_REMINDERS as $reminders) {
+            try {
+                $sent += $this->{$reminders}();
+            } catch (Throwable $exception) {
+                report($exception);
+                $failed[] = $reminders;
+                $this->error("{$reminders} failed: {$exception->getMessage()}");
+            }
+        }
         $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
-        return self::SUCCESS;
+        return $failed === [] ? self::SUCCESS : self::FAILURE;
     }
 
     private function remindContractOwners(): int
@@ -262,7 +291,7 @@ class SendDueDateReminders extends Command
                 continue;
             }
 
-            $managers ??= User::with(['tags', 'department.tags'])->get()->filter(fn (User $user): bool => $user->hasPermission('equipment.edit'));
+            $managers ??= $this->peopleWhoCan('equipment.edit');
             $sent += $this->sendOnce(
                 "warranty:{$equipment->id}:{$equipment->warranty_ends_on->toDateString()}:{$milestone}",
                 $managers->concat([$equipment->assignedTo])->filter()->unique('id')->values(),
@@ -350,7 +379,7 @@ class SendDueDateReminders extends Command
                 continue;
             }
 
-            $managers ??= User::with(['tags', 'department.tags'])->get()->filter(fn (User $user): bool => $user->hasPermission('suppliers.edit'))->values();
+            $managers ??= $this->peopleWhoCan('suppliers.edit');
             $sent += $this->sendOnce(
                 "supplier-certificate:{$certificate->id}:{$certificate->expires_on->toDateString()}:{$milestone}",
                 $managers,
@@ -643,8 +672,8 @@ class SendDueDateReminders extends Command
 
     /**
      * Lone workers who have missed a check-in or their finish time: the
-     * monitors are told once for each missed check-in. Runs every few minutes
-     * with --lone-working as well as with the daily reminders.
+     * monitors are told once for each missed check-in. Runs every five minutes
+     * with --lone-working, and not in the daily run, so the two never race.
      */
     private function remindAboutLoneWorkers(): int
     {
@@ -2004,7 +2033,9 @@ class SendDueDateReminders extends Command
      */
     private function peopleWhoCan(string $permission): Collection
     {
-        return User::with(['tags', 'department.tags'])->get()->filter(fn (User $user): bool => $user->hasPermission($permission))->values();
+        $this->people ??= User::withPermissionsLoaded(User::with(['tags', 'department.tags'])->get());
+
+        return $this->people->filter(fn (User $user): bool => $user->hasPermission($permission))->values();
     }
 
     /**
@@ -2023,7 +2054,9 @@ class SendDueDateReminders extends Command
     }
 
     /**
-     * Sends the reminder unless one with the same key went out before. Keys
+     * Sends the reminder unless one with the same key went out before. The key
+     * is claimed before sending, so two runs at once can't both send it; if
+     * sending fails the claim is let go, so the next run tries again. Keys
      * that list record IDs can outgrow the 120-character column, so a long
      * key is stored as its prefix and a hash of the whole key.
      *
@@ -2034,13 +2067,24 @@ class SendDueDateReminders extends Command
         if (strlen($key) > 120) {
             $key = Str::limit(Str::before($key, ':'), 40, '').':'.hash('sha256', $key);
         }
-        $sent = DB::connection(config('fortvale.connections.people'))->table('sent_reminders');
-        if ($recipients->isEmpty() || $sent->clone()->where('reminder_key', $key)->exists()) {
+        if ($recipients->isEmpty()) {
             return 0;
         }
 
-        Notification::send($recipients, $reminder);
-        $sent->insert(['reminder_key' => $key, 'sent_at' => now()]);
+        $sent = DB::connection(config('fortvale.connections.people'))->table('sent_reminders');
+        try {
+            $sent->clone()->insert(['reminder_key' => $key, 'sent_at' => now()]);
+        } catch (UniqueConstraintViolationException) {
+            return 0;
+        }
+
+        try {
+            Notification::send($recipients, $reminder);
+        } catch (Throwable $exception) {
+            $sent->clone()->where('reminder_key', $key)->delete();
+
+            throw $exception;
+        }
 
         return $recipients->count();
     }
