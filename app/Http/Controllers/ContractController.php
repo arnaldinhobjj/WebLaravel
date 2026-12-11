@@ -7,6 +7,7 @@ use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,8 +29,8 @@ class ContractController extends Controller
         $contracts = Contract::query()
             ->with(['supplier', 'owner'])
             ->when($term !== '', function (Builder $query) use ($term): void {
-                $like = '%'.mb_strtolower($term).'%';
-                $query->where(fn (Builder $match) => $match->whereRaw('lower(title) like ?', [$like])->orWhereRaw('lower(reference) like ?', [$like]));
+                $like = Like::contains(mb_strtolower($term));
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(title) like ? escape \'!\'', [$like])->orWhereRaw('lower(reference) like ? escape \'!\'', [$like]));
             })
             ->when($supplier !== null, fn (Builder $query) => $query->where('supplier_id', $supplier))
             ->get();

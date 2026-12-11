@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ParkingPermit;
 use App\Models\User;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,11 +26,11 @@ class ParkingPermitController extends Controller
         $registration = ParkingPermit::normaliseRegistration($term);
 
         $search = fn (Builder $query) => $query->when($term !== '', function (Builder $query) use ($term, $registration): void {
-            $like = '%'.mb_strtolower($term).'%';
+            $like = Like::contains(mb_strtolower($term));
             $query->where(fn (Builder $match) => $match
-                ->when($registration !== '', fn (Builder $byRegistration) => $byRegistration->where('registration', 'like', "%{$registration}%"))
-                ->orWhereRaw('lower(holder_name) like ?', [$like])
-                ->orWhereHas('holder', fn (Builder $holder) => $holder->whereRaw('lower(name) like ?', [$like])));
+                ->when($registration !== '', fn (Builder $byRegistration) => $byRegistration->whereRaw('registration like ? escape \'!\'', [Like::contains($registration)]))
+                ->orWhereRaw('lower(holder_name) like ? escape \'!\'', [$like])
+                ->orWhereHas('holder', fn (Builder $holder) => $holder->whereRaw('lower(name) like ? escape \'!\'', [$like])));
         });
 
         return view('parking.index', [

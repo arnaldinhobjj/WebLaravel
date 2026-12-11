@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -94,14 +95,14 @@ class KbArticle extends Model
         $bindings = [];
         foreach ([2 => $fromSubject, 1 => $fromDescription] as $weight => $words) {
             foreach ($words as $word => $wholeWordOnly) {
-                $escaped = addcslashes((string) $word, '%_\\');
+                $escaped = Like::escape((string) $word);
                 $patterns = $wholeWordOnly ? [$escaped, "{$escaped} %", "% {$escaped}", "% {$escaped} %"] : ["%{$escaped}%"];
                 $cases = [];
                 foreach (['title' => 3, 'summary' => 2, 'body' => 1] as $column => $points) {
                     $matches = [];
                     foreach ($patterns as $pattern) {
                         [$text, $textBindings] = $wholeWordOnly ? self::spacedOut($column) : ["lower({$column})", []];
-                        $matches[] = "{$text} like ?";
+                        $matches[] = "{$text} like ? ".Like::ESCAPE_CLAUSE;
                         array_push($bindings, ...$textBindings, ...[$pattern]);
                     }
                     $cases[] = 'when ('.implode(' or ', $matches).') then '.($points * $weight);
@@ -162,9 +163,9 @@ class KbArticle extends Model
     public function scopeMatching(Builder $query, string $search): void
     {
         foreach (array_slice(preg_split('/\s+/', mb_strtolower(trim($search)), -1, PREG_SPLIT_NO_EMPTY), 0, 6) as $word) {
-            $like = '%'.addcslashes($word, '%_\\').'%';
-            $query->where(fn (Builder $words) => $words->whereRaw('lower(title) like ?', [$like])
-                ->orWhereRaw('lower(summary) like ?', [$like])->orWhereRaw('lower(body) like ?', [$like]));
+            $like = Like::contains($word);
+            $query->where(fn (Builder $words) => $words->whereRaw('lower(title) like ? escape \'!\'', [$like])
+                ->orWhereRaw('lower(summary) like ? escape \'!\'', [$like])->orWhereRaw('lower(body) like ? escape \'!\'', [$like]));
         }
     }
 

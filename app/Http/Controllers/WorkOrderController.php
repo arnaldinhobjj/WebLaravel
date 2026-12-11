@@ -12,6 +12,7 @@ use App\Models\Warehouse;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderItem;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,8 +45,8 @@ class WorkOrderController extends Controller
             ->when($filters['building'] !== '', fn (Builder $query) => $query->where('building_id', (int) $filters['building']))
             ->when($filters['priority'] !== '', fn (Builder $query) => $query->where('priority', $filters['priority']))
             ->when($filters['q'] !== '', function (Builder $query) use ($filters): void {
-                $like = '%'.mb_strtolower($filters['q']).'%';
-                $query->where(fn (Builder $match) => $match->whereRaw('lower(title) like ?', [$like])->orWhereRaw('lower(location) like ?', [$like]));
+                $like = Like::contains(mb_strtolower($filters['q']));
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(title) like ? escape \'!\'', [$like])->orWhereRaw('lower(location) like ? escape \'!\'', [$like]));
             });
         $inTab = fn (Builder $query, string $key): Builder => match ($key) {
             'active' => $query->active(),

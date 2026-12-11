@@ -7,6 +7,7 @@ use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Support\Csv;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -162,7 +163,7 @@ class InvoiceController extends Controller
     {
         return Invoice::query()
             ->when($filters['supplier'] !== '', fn (Builder $query) => $query->where('supplier_id', (int) $filters['supplier']))
-            ->when($filters['q'] !== '', fn (Builder $query) => $query->whereRaw('lower(number) like ?', ['%'.mb_strtolower($filters['q']).'%']));
+            ->when($filters['q'] !== '', fn (Builder $query) => $query->whereRaw('lower(number) like ? escape \'!\'', [Like::contains(mb_strtolower($filters['q']))]));
     }
 
     /**

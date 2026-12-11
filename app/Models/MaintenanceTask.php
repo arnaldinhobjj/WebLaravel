@@ -106,15 +106,27 @@ class MaintenanceTask extends Model
 
     /**
      * Logs that the task was done on $doneOn and sets the next due date from it.
+     * The same person logging the same day again within a minute (a double
+     * click or a resubmitted form) gets the first log back, not a second one.
      */
     public function markDone(Carbon $doneOn, User $by, ?string $note = null): MaintenanceLog
     {
-        $log = $this->logs()->create(['user_id' => $by->id, 'done_on' => $doneOn, 'note' => $note]);
+        return $this->getConnection()->transaction(function () use ($doneOn, $by, $note): MaintenanceLog {
+            self::whereKey($this->id)->lockForUpdate()->first();
 
-        if ($this->last_done_on === null || $doneOn->gte($this->last_done_on)) {
-            $this->update(['last_done_on' => $doneOn, 'next_due_on' => $doneOn->copy()->addDays($this->every_days)]);
-        }
+            $justLogged = $this->logs()->where('user_id', $by->id)->whereDate('done_on', $doneOn)
+                ->where('created_at', '>=', now()->subMinute())->latest('id')->first();
+            if ($justLogged !== null) {
+                return $justLogged;
+            }
 
-        return $log;
+            $log = $this->logs()->create(['user_id' => $by->id, 'done_on' => $doneOn, 'note' => $note]);
+
+            if ($this->last_done_on === null || $doneOn->gte($this->last_done_on)) {
+                $this->update(['last_done_on' => $doneOn, 'next_due_on' => $doneOn->copy()->addDays($this->every_days)]);
+            }
+
+            return $log;
+        });
     }
 }

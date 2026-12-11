@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Substance;
 use App\Models\User;
 use App\Support\Attachables;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,8 +26,8 @@ class SubstanceController extends Controller
         $hazard = array_key_exists($picked = (string) $request->string('hazard'), Substance::HAZARDS) ? $picked : null;
         $filtered = fn (): Builder => Substance::query()
             ->when($term !== '', function (Builder $query) use ($term) {
-                $like = '%'.mb_strtolower($term).'%';
-                $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ?', [$like])->orWhereRaw('lower(stored_at) like ?', [$like])->orWhereRaw('lower(supplier) like ?', [$like]));
+                $like = Like::contains(mb_strtolower($term));
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ? escape \'!\'', [$like])->orWhereRaw('lower(stored_at) like ? escape \'!\'', [$like])->orWhereRaw('lower(supplier) like ? escape \'!\'', [$like]));
             })
             ->when($hazard !== null, fn (Builder $query) => $query->where('hazards', 'like', '%"'.$hazard.'"%'));
 

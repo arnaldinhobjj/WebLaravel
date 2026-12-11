@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AsbestosItem;
 use App\Models\Building;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -28,9 +29,9 @@ class AsbestosController extends Controller
         $items = AsbestosItem::with(['building', 'lastInspection'])
             ->when($tab === 'removed', fn ($query) => $query->whereNotNull('removed_on'), fn ($query) => $query->inPlace())
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
-                ->whereRaw('lower(reference) like ?', ['%'.mb_strtolower($search).'%'])
-                ->orWhereRaw('lower(material) like ?', ['%'.mb_strtolower($search).'%'])
-                ->orWhereRaw('lower(location) like ?', ['%'.mb_strtolower($search).'%'])))
+                ->whereRaw('lower(reference) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])
+                ->orWhereRaw('lower(material) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])
+                ->orWhereRaw('lower(location) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])))
             ->orderBy('reference')->get();
 
         $inPlace = $tab === 'removed' ? collect() : $items;

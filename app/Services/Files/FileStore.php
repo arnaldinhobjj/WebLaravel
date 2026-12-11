@@ -301,22 +301,38 @@ class FileStore
         return $this->recordVersion($file, $path, $mime, $size, (string) hash_file('sha256', $localPath), $person);
     }
 
+    /**
+     * Saves the stored content at $path as the file's next version. The file's
+     * row is locked while the number is worked out, so two uploads at once
+     * get numbers in turn instead of clashing; if saving fails anyway, the
+     * stored content is removed so nothing is left behind.
+     */
     private function recordVersion(StoredFile $file, string $path, string $mime, int $size, string $sha256, User $person): FileVersion
     {
-        $version = FileVersion::create([
-            'file_id' => $file->id,
-            'number' => (int) FileVersion::where('file_id', $file->id)->max('number') + 1,
-            'path' => $path,
-            'size' => $size,
-            'mime' => $mime,
-            'sha256' => $sha256,
-            'uploaded_by' => $person->id,
-        ]);
+        try {
+            return DB::connection(config('fortvale.connections.people'))->transaction(function () use ($file, $path, $mime, $size, $sha256, $person): FileVersion {
+                StoredFile::withTrashed()->whereKey($file->id)->lockForUpdate()->first();
 
-        $file->update(['current_version_id' => $version->id, 'size' => $size, 'mime' => $mime]);
-        $file->touch();
+                $version = FileVersion::create([
+                    'file_id' => $file->id,
+                    'number' => (int) FileVersion::where('file_id', $file->id)->max('number') + 1,
+                    'path' => $path,
+                    'size' => $size,
+                    'mime' => $mime,
+                    'sha256' => $sha256,
+                    'uploaded_by' => $person->id,
+                ]);
 
-        return $version;
+                $file->update(['current_version_id' => $version->id, 'size' => $size, 'mime' => $mime]);
+                $file->touch();
+
+                return $version;
+            });
+        } catch (\Throwable $exception) {
+            Storage::disk(self::DISK)->delete($path);
+
+            throw $exception;
+        }
     }
 
     private function forceDeleteFile(StoredFile $file): int

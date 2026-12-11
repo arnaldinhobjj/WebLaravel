@@ -7,6 +7,7 @@ use App\Models\PurchaseOrder;
 use App\Models\Shipment;
 use App\Models\Supplier;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -114,11 +115,11 @@ class ShipmentController extends Controller
             ->when($filters['direction'] !== '', fn (Builder $query) => $query->where('direction', $filters['direction']))
             ->when($filters['q'] !== '', function (Builder $query) use ($filters): void {
                 $number = ltrim($filters['q'], '#');
-                $like = '%'.mb_strtolower($filters['q']).'%';
-                $query->where(fn (Builder $match) => $match->whereRaw('lower(title) like ?', [$like])
-                    ->orWhereRaw('lower(tracking_number) like ?', [$like])
-                    ->orWhereRaw('lower(counterparty) like ?', [$like])
-                    ->orWhereHas('supplier', fn (Builder $supplier) => $supplier->whereRaw('lower(name) like ?', [$like]))
+                $like = Like::contains(mb_strtolower($filters['q']));
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(title) like ? escape \'!\'', [$like])
+                    ->orWhereRaw('lower(tracking_number) like ? escape \'!\'', [$like])
+                    ->orWhereRaw('lower(counterparty) like ? escape \'!\'', [$like])
+                    ->orWhereHas('supplier', fn (Builder $supplier) => $supplier->whereRaw('lower(name) like ? escape \'!\'', [$like]))
                     ->when(ctype_digit($number), fn (Builder $byNumber) => $byNumber->orWhere('id', (int) $number)));
             });
     }

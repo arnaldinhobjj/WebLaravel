@@ -6,6 +6,7 @@ use App\Models\Building;
 use App\Models\Incident;
 use App\Models\User;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,8 +37,8 @@ class IncidentController extends Controller
             ->when($filters['type'] !== '', fn (Builder $query) => $query->where('type', $filters['type']))
             ->when($filters['severity'] !== '', fn (Builder $query) => $query->where('severity', $filters['severity']))
             ->when($filters['q'] !== '', function (Builder $query) use ($filters): void {
-                $like = '%'.mb_strtolower($filters['q']).'%';
-                $query->where(fn (Builder $match) => $match->whereRaw('lower(title) like ?', [$like])->orWhereRaw('lower(location) like ?', [$like]));
+                $like = Like::contains(mb_strtolower($filters['q']));
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(title) like ? escape \'!\'', [$like])->orWhereRaw('lower(location) like ? escape \'!\'', [$like]));
             });
 
         $lastInjury = Incident::where('type', 'injury')->max('occurred_at');

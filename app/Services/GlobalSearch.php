@@ -76,6 +76,7 @@ use App\Models\WaterOutlet;
 use App\Models\WhistleblowingReport;
 use App\Models\WorkPermit;
 use App\Models\YardTrailer;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -101,9 +102,9 @@ class GlobalSearch
         if (mb_strlen($term) < self::MIN_LENGTH) {
             return [];
         }
-        $like = '%'.mb_strtolower($term).'%';
+        $like = Like::contains(mb_strtolower($term));
         $registration = ParkingPermit::normaliseRegistration($term);
-        $lower = fn (Builder $query, string $column) => $query->orWhereRaw('lower('.$query->getQuery()->getGrammar()->wrap($column).') like ?', [$like]);
+        $lower = fn (Builder $query, string $column) => $query->orWhereRaw('lower('.$query->getQuery()->getGrammar()->wrap($column).') like ? escape \'!\'', [$like]);
 
         $groups = [];
 
@@ -126,7 +127,7 @@ class GlobalSearch
                 ->where(function (Builder $query) use ($lower, $registration): void {
                     $lower($lower($query, 'holder_name'), 'vehicle');
                     if ($registration !== '') {
-                        $query->orWhere('registration', 'like', "%{$registration}%");
+                        $query->orWhereRaw('registration like ? escape \'!\'', [Like::contains($registration)]);
                     }
                 })
                 ->with('holder')->latest('valid_until')->limit($perGroup)->get()
@@ -155,7 +156,7 @@ class GlobalSearch
                 ->where(function (Builder $query) use ($lower, $registration): void {
                     $lower($query, 'make_model');
                     if ($registration !== '') {
-                        $query->orWhere('registration', 'like', "%{$registration}%");
+                        $query->orWhereRaw('registration like ? escape \'!\'', [Like::contains($registration)]);
                     }
                 })
                 ->orderBy('registration')->limit($perGroup)->get()
@@ -181,7 +182,7 @@ class GlobalSearch
         if ($me->hasPermission('mailroom.view')) {
             $groups[] = ['Post', route('mailroom.index', ['q' => $term]), Parcel::query()
                 ->where(fn (Builder $query) => $lower($lower($query, 'tracking'), 'sender')
-                    ->orWhereHas('recipient', fn (Builder $person) => $person->whereRaw('lower(name) like ?', [$like])))
+                    ->orWhereHas('recipient', fn (Builder $person) => $person->whereRaw('lower(name) like ? escape \'!\'', [$like])))
                 ->with('recipient')->latest('received_at')->limit($perGroup)->get()
                 ->map(fn (Parcel $parcel): array => [
                     'title' => "{$parcel->recipient?->name}: {$parcel->label()}",
@@ -194,7 +195,7 @@ class GlobalSearch
             $label = (preg_match('/^([a-z0-9]+)-(\d+)$/i', $term, $match) || preg_match('/^([a-z]+)(\d+)$/i', $term, $match)) ? [mb_strtoupper($match[1]), (int) $match[2]] : null;
             $groups[] = ['Lockers', route('lockers.index', ['q' => $term]), Locker::query()
                 ->where(function (Builder $query) use ($like, $label): void {
-                    $query->whereHas('holder', fn (Builder $person) => $person->whereRaw('lower(name) like ?', [$like]));
+                    $query->whereHas('holder', fn (Builder $person) => $person->whereRaw('lower(name) like ? escape \'!\'', [$like]));
                     if ($label !== null) {
                         $query->orWhere(fn (Builder $exact) => $exact->where('number', $label[1])->whereHas('bank', fn (Builder $bank) => $bank->where('prefix', $label[0])));
                     }
@@ -210,7 +211,7 @@ class GlobalSearch
         if ($me->hasPermission('inductions.view')) {
             $groups[] = ['Site inductions', route('inductions.index', ['q' => $term]), SiteInduction::query()
                 ->where(fn (Builder $query) => $lower($lower($query, 'contractor_name'), 'company')
-                    ->orWhereHas('user', fn (Builder $person) => $person->whereRaw('lower(name) like ?', [$like])))
+                    ->orWhereHas('user', fn (Builder $person) => $person->whereRaw('lower(name) like ? escape \'!\'', [$like])))
                 ->with('user')->orderBy('expires_on')->limit($perGroup)->get()
                 ->map(fn (SiteInduction $induction): array => [
                     'title' => $induction->name(),
@@ -471,8 +472,8 @@ class GlobalSearch
             // Who the first aiders and fire marshals are, by their name or the role's.
             $groups[] = ['Safety roles', route('safety-roles.index'), SafetyRoleHolder::query()
                 ->where(fn (Builder $query) => $query
-                    ->whereIn('user_id', User::query()->whereRaw('lower(name) like ?', [$like])->limit(50)->pluck('id'))
-                    ->orWhereHas('role', fn (Builder $role) => $role->whereRaw('lower(name) like ?', [$like])))
+                    ->whereIn('user_id', User::query()->whereRaw('lower(name) like ? escape \'!\'', [$like])->limit(50)->pluck('id'))
+                    ->orWhereHas('role', fn (Builder $role) => $role->whereRaw('lower(name) like ? escape \'!\'', [$like])))
                 ->with(['user', 'role', 'building'])->orderBy('id')->limit($perGroup)->get()
                 ->map(fn (SafetyRoleHolder $holder): array => [
                     'title' => "{$holder->user->name} · {$holder->role->name}",
@@ -484,7 +485,7 @@ class GlobalSearch
         if ($me->hasPermission('right_to_work.view')) {
             // HR: anyone by name, with where their right-to-work check stands.
             $groups[] = ['Right to work', route('right-to-work.index', ['tab' => 'all', 'q' => $term]), User::query()
-                ->whereRaw('lower(name) like ?', [$like])->with('lastRightToWorkCheck')->orderBy('name')->limit($perGroup)->get()
+                ->whereRaw('lower(name) like ? escape \'!\'', [$like])->with('lastRightToWorkCheck')->orderBy('name')->limit($perGroup)->get()
                 ->map(fn (User $person): array => [
                     'title' => $person->name,
                     'detail' => match (RightToWorkController::statusOf($person)) {
@@ -500,7 +501,7 @@ class GlobalSearch
         if ($me->hasPermission('driving_licences.view')) {
             // People with a licence check on file.
             $groups[] = ['Driver checks', route('driving-licences.index'), User::query()
-                ->whereRaw('lower(name) like ?', [$like])->whereHas('lastDrivingLicenceCheck')->with('lastDrivingLicenceCheck')->orderBy('name')->limit($perGroup)->get()
+                ->whereRaw('lower(name) like ? escape \'!\'', [$like])->whereHas('lastDrivingLicenceCheck')->with('lastDrivingLicenceCheck')->orderBy('name')->limit($perGroup)->get()
                 ->map(fn (User $person): array => [
                     'title' => $person->name,
                     'detail' => 'Last checked '.$person->lastDrivingLicenceCheck->checked_on->format('j M Y').($person->lastDrivingLicenceCheck->valid ? '' : ' · must not drive'),
@@ -511,7 +512,7 @@ class GlobalSearch
         if ($me->hasPermission('probation.view_all')) {
             // HR: probations by the new starter's name.
             $groups[] = ['Probation', route('probation.index'), Probation::query()
-                ->whereIn('user_id', User::query()->whereRaw('lower(name) like ?', [$like])->limit(50)->pluck('id'))
+                ->whereIn('user_id', User::query()->whereRaw('lower(name) like ? escape \'!\'', [$like])->limit(50)->pluck('id'))
                 ->with(['user', 'reviews'])->orderByDesc('starts_on')->limit($perGroup)->get()
                 ->map(fn (Probation $probation): array => [
                     'title' => $probation->user->name,
@@ -523,7 +524,7 @@ class GlobalSearch
         if ($me->hasPermission('health_surveillance.view')) {
             // HR: people enrolled for health surveillance.
             $groups[] = ['Health surveillance', route('health-surveillance.index', ['tab' => 'all']), User::query()
-                ->whereRaw('lower(name) like ?', [$like])->whereIn('id', HealthSurveillanceEnrolment::query()->select('user_id'))->orderBy('name')->limit($perGroup)->get(['id', 'name'])
+                ->whereRaw('lower(name) like ? escape \'!\'', [$like])->whereIn('id', HealthSurveillanceEnrolment::query()->select('user_id'))->orderBy('name')->limit($perGroup)->get(['id', 'name'])
                 ->map(fn (User $person): array => [
                     'title' => $person->name,
                     'detail' => HealthSurveillanceEnrolment::whereBelongsTo($person)->pluck('kind')->map(fn (string $kind): string => HealthSurveillanceCheck::kindLabel($kind))->implode(', '),
@@ -535,8 +536,8 @@ class GlobalSearch
             // Training administrators: requests by course, title or who asked.
             $groups[] = ['Training requests', route('training-requests.index', ['tab' => 'all']), TrainingRequest::query()
                 ->where(fn (Builder $query) => $lower($query, 'title')
-                    ->orWhereIn('training_course_id', TrainingCourse::query()->whereRaw('lower(name) like ?', [$like])->limit(50)->pluck('id'))
-                    ->orWhereIn('user_id', User::query()->whereRaw('lower(name) like ?', [$like])->limit(50)->pluck('id')))
+                    ->orWhereIn('training_course_id', TrainingCourse::query()->whereRaw('lower(name) like ? escape \'!\'', [$like])->limit(50)->pluck('id'))
+                    ->orWhereIn('user_id', User::query()->whereRaw('lower(name) like ? escape \'!\'', [$like])->limit(50)->pluck('id')))
                 ->with(['user', 'course'])->latest('id')->limit($perGroup)->get()
                 ->map(fn (TrainingRequest $request): array => [
                     'title' => "{$request->user->name} · {$request->name()}",
@@ -559,7 +560,7 @@ class GlobalSearch
         if ($me->hasPermission('events.view')) {
             // Events by title or place, latest first.
             $groups[] = ['Events', route('events.index'), CompanyEvent::query()
-                ->where(fn (Builder $query) => $lower($query, 'title')->orWhereRaw('lower(location) like ?', [$like]))
+                ->where(fn (Builder $query) => $lower($query, 'title')->orWhereRaw('lower(location) like ? escape \'!\'', [$like]))
                 ->orderByDesc('starts_at')->limit($perGroup)->get()
                 ->map(fn (CompanyEvent $event): array => [
                     'title' => $event->title,
@@ -574,7 +575,7 @@ class GlobalSearch
             $groups[] = ['Out of hours', route('after-hours.index'), AfterHoursRequest::query()
                 ->live()->where('ends_at', '>', now())
                 ->where(fn (Builder $query) => $query->where(fn (Builder $inner) => $lower($lower($inner, 'reason'), 'area'))
-                    ->orWhereIn('user_id', User::query()->whereRaw('lower(name) like ?', [$like])->limit(50)->pluck('id')))
+                    ->orWhereIn('user_id', User::query()->whereRaw('lower(name) like ? escape \'!\'', [$like])->limit(50)->pluck('id')))
                 ->with(['user', 'building'])->orderBy('starts_at')->limit($perGroup)->get()
                 ->map(fn (AfterHoursRequest $request): array => [
                     'title' => "{$request->user->name} · {$request->reason}",
@@ -654,7 +655,7 @@ class GlobalSearch
             $number = preg_match('/^rtn-?0*(\d+)$/i', $term, $match) ? (int) $match[1] : null;
             $groups[] = ['Supplier returns', route('supplier-returns.index', ['tab' => 'all']), SupplierReturn::query()->with('supplier')
                 ->where(fn (Builder $builder) => $lower($lower($lower($builder->when($number !== null, fn (Builder $byNumber) => $byNumber->orWhere('id', $number)), 'rma_reference'), 'tracking_number'), 'notes')
-                    ->orWhereHas('lines', fn (Builder $lines) => $lines->whereRaw('lower(description) like ?', [$like])))
+                    ->orWhereHas('lines', fn (Builder $lines) => $lines->whereRaw('lower(description) like ? escape \'!\'', [$like])))
                 ->orderByDesc('id')->limit($perGroup)->get()
                 ->map(fn (SupplierReturn $return): array => [
                     'title' => "{$return->number()} · {$return->supplier->name}",

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\PpeIssue;
 use App\Models\User;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -24,7 +25,7 @@ class PpeController extends Controller
         $tab = array_key_exists($chosen = (string) $request->string('tab'), PpeIssue::TABS) ? $chosen : 'due';
         $term = trim((string) $request->string('q'));
         $filtered = fn (): Builder => PpeIssue::query()->when($term !== '', fn (Builder $query) => $query->whereHas(
-            'person', fn (Builder $person) => $person->whereRaw('lower(name) like ?', ['%'.mb_strtolower($term).'%'])
+            'person', fn (Builder $person) => $person->whereRaw('lower(name) like ? escape \'!\'', [Like::contains(mb_strtolower($term))])
         ));
 
         return view('ppe.index', [

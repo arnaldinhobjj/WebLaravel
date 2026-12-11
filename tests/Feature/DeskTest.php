@@ -27,6 +27,7 @@ class DeskTest extends TestCase
         $this->post(route('desks.book', $two), ['date' => '2026-12-10'])->assertSessionHasErrors(['date' => 'You already have a desk that day; cancel it first.']);
         $this->post(route('desks.book', $two), ['date' => '2026-12-08'])->assertSessionHasErrors(['date' => 'That day has gone.']);
         $this->post(route('desks.book', $two), ['date' => '2026-12-30'])->assertSessionHasErrors('date');
+        $this->post(route('desks.book', $two), ['date' => '2026-12-12'])->assertSessionHasErrors(['date' => 'Desks can’t be booked at weekends.']);
         $this->actingAs($tom)->post(route('desks.book', $one), ['date' => '2026-12-10'])->assertSessionHasErrors(['date' => 'Someone has just booked C1-01 for that day.']);
 
         $this->get(route('desks.index', ['date' => '2026-12-10']))->assertOk()->assertSee('Priya Natarajan')->assertSee('1 free');

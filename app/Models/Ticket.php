@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Events\TicketChanged;
+use App\Support\Like;
 use Database\Factories\TicketFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -161,9 +162,9 @@ class Ticket extends Model
             $term = ltrim($search, '#');
             $query->where(function (Builder $q) use ($search, $term) {
                 // LOWER on both sides: Oracle compares case-sensitively, MySQL doesn't.
-                $pattern = '%'.mb_strtolower($search).'%';
-                $q->whereRaw('lower(subject) like ?', [$pattern])
-                    ->orWhereRaw('lower(description) like ?', [$pattern]);
+                $pattern = Like::contains(mb_strtolower($search));
+                $q->whereRaw('lower(subject) like ? escape \'!\'', [$pattern])
+                    ->orWhereRaw('lower(description) like ? escape \'!\'', [$pattern]);
                 if (ctype_digit($term)) {
                     $q->orWhere('id', (int) $term);
                 }

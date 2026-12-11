@@ -61,6 +61,19 @@ class MaintenanceTest extends TestCase
         $this->post(route('maintenance.done', $task), ['done_on' => '2026-12-05'])->assertSessionHasErrors('done_on');
     }
 
+    public function test_a_double_submit_logs_the_task_once(): void
+    {
+        $task = MaintenanceTask::factory()->create(['every_days' => 7, 'next_due_on' => '2026-12-04', 'assignee_id' => $this->tom->id]);
+
+        $this->actingAs($this->tom)->post(route('maintenance.done', $task), ['done_on' => '2026-12-04'])->assertSessionHasNoErrors();
+        $this->post(route('maintenance.done', $task), ['done_on' => '2026-12-04'])->assertSessionHasNoErrors();
+        $this->assertSame(1, $task->logs()->count());
+
+        $this->travel(2)->minutes();
+        $this->post(route('maintenance.done', $task), ['done_on' => '2026-12-04']);
+        $this->assertSame(2, $task->logs()->count());
+    }
+
     public function test_others_can_look_but_not_mark_someone_elses_task_done(): void
     {
         $task = MaintenanceTask::factory()->create(['assignee_id' => $this->planner->id]);

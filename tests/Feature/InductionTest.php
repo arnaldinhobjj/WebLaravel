@@ -45,6 +45,14 @@ class InductionTest extends TestCase
         $this->assertSame(0, SiteInduction::expired()->count());
     }
 
+    public function test_search_matches_underscores_literally(): void
+    {
+        SiteInduction::create(['contractor_name' => 'Jo Price', 'company' => 'Sparks_Electrical', 'inducted_on' => today(), 'expires_on' => today()->addYear()]);
+        SiteInduction::create(['contractor_name' => 'Sam Field', 'company' => 'Sparks Electrical', 'inducted_on' => today(), 'expires_on' => today()->addYear()]);
+
+        $this->actingAs($this->safetyLead())->get(route('inductions.index', ['q' => 'Sparks_']))->assertSee('Jo Price')->assertDontSee('Sam Field');
+    }
+
     public function test_everyone_can_check_but_only_the_safety_team_records(): void
     {
         $induction = SiteInduction::create(['contractor_name' => 'Jo Price', 'company' => 'Sparks', 'inducted_on' => today(), 'expires_on' => today()->addYear()]);

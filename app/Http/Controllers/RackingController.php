@@ -6,6 +6,7 @@ use App\Models\RackingDamage;
 use App\Models\RackingRun;
 use App\Models\Warehouse;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -29,8 +30,8 @@ class RackingController extends Controller
         $runs = RackingRun::with(['warehouse', 'lastInspection', 'lastExpertInspection', 'openDamages'])
             ->when($tab === 'retired', fn ($query) => $query->whereNotNull('retired_on'), fn ($query) => $query->inUse())
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
-                ->whereRaw('lower(reference) like ?', ['%'.mb_strtolower($search).'%'])
-                ->orWhereRaw('lower(description) like ?', ['%'.mb_strtolower($search).'%'])))
+                ->whereRaw('lower(reference) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])
+                ->orWhereRaw('lower(description) like ? escape \'!\'', [Like::contains(mb_strtolower($search))])))
             ->orderBy('reference')->get();
 
         $order = ['red' => 0, 'amber' => 1, 'never' => 2, 'overdue' => 3, 'ok' => 4, 'retired' => 5];
