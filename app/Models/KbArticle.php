@@ -62,33 +62,44 @@ class KbArticle extends Model
     }
 
     /** Words too common to say what a ticket is about. */
-    private const SUGGESTION_STOP_WORDS = ['about', 'after', 'again', 'cannot', 'could', 'does', 'doesn', 'from', 'have', 'help', 'into', 'just', 'need', 'please', 'should', 'some', 'that', 'their', 'there', 'they', 'this', 'when', 'where', 'which', 'while', 'with', 'won', 'working', 'would', 'your'];
+    private const SUGGESTION_STOP_WORDS = [
+        'about', 'after', 'again', 'cannot', 'could', 'does', 'doesn', 'from', 'have', 'help', 'into', 'just', 'need', 'please', 'should', 'some', 'that', 'their', 'there', 'they', 'this', 'when', 'where', 'which', 'while', 'with', 'won', 'working', 'would', 'your',
+        'all', 'am', 'an', 'and', 'any', 'are', 'as', 'at', 'be', 'but', 'by', 'can', 'cant', 'did', 'do', 'don', 'for', 'get', 'got', 'had', 'has', 'her', 'him', 'his', 'how', 'if', 'im', 'in', 'is', 'it', 'its', 'ive', 'me', 'my', 'new', 'no', 'not', 'now', 'of', 'off', 'on', 'one', 'or', 'our', 'out', 'she', 'so', 'the', 'to', 'too', 'two', 'up', 'us', 'use', 'was', 'way', 'we', 'who', 'why', 'yet', 'you',
+    ];
 
     /**
-     * Published articles that may answer a ticket about $text: those sharing
-     * the most of its words, counting a word in the title most, then the
-     * summary, then the text; the most read first when they tie. The score
-     * is worked out in the query, so the best match isn't lost behind
-     * popular articles that only share a common word.
+     * Published articles that may answer a ticket about $subject, described
+     * as $description: those sharing the most of its words, counting a word
+     * in the title most, then the summary, then the text, and a word from
+     * the subject twice a word only in the description; the most read first
+     * when they tie. Words of two or three letters (VPN, PC) count only as
+     * whole words, so "pc" doesn't find "spec". The score is worked out in
+     * the query, so the best match isn't lost behind popular articles that
+     * only share a common word.
      *
      * @return Collection<int, KbArticle>
      */
-    public static function suggestionsFor(string $text, int $limit = 5): Collection
+    public static function suggestionsFor(string $subject, int $limit = 5, string $description = ''): Collection
     {
-        $words = collect(preg_split('/[^\pL\pN]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY))
-            ->filter(fn (string $word): bool => mb_strlen($word) >= 4 && ! in_array($word, self::SUGGESTION_STOP_WORDS, true))
-            ->map(fn (string $word): string => self::stem($word))
-            ->unique()->take(8)->values();
-        if ($words->isEmpty()) {
+        $wordsIn = fn (string $text): Collection => collect(preg_split('/[^\pL\pN]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY))
+            ->filter(fn (string $word): bool => mb_strlen($word) >= 2 && ! in_array($word, self::SUGGESTION_STOP_WORDS, true))
+            ->mapWithKeys(fn (string $word): array => mb_strlen($word) >= 4 ? [self::stem($word) => false] : [$word => true]);
+        $fromSubject = $wordsIn($subject)->take(8);
+        $fromDescription = $wordsIn($description)->diffKeys($fromSubject)->take(8);
+        if ($fromSubject->isEmpty() && $fromDescription->isEmpty()) {
             return collect();
         }
 
         $score = [];
         $bindings = [];
-        foreach ($words as $word) {
-            $like = '%'.addcslashes($word, '%_\\').'%';
-            $score[] = '(case when lower(title) like ? then 3 when lower(summary) like ? then 2 when lower(body) like ? then 1 else 0 end)';
-            array_push($bindings, $like, $like, $like);
+        foreach ([2 => $fromSubject, 1 => $fromDescription] as $weight => $words) {
+            foreach ($words as $word => $wholeWordOnly) {
+                $escaped = addcslashes((string) $word, '%_\\');
+                $patterns = $wholeWordOnly ? [$escaped, "{$escaped} %", "% {$escaped}", "% {$escaped} %"] : ["%{$escaped}%"];
+                $matches = fn (string $column): string => '('.implode(' or ', array_fill(0, count($patterns), "lower({$column}) like ?")).')';
+                $score[] = "(case when {$matches('title')} then ".(3 * $weight)." when {$matches('summary')} then ".(2 * $weight)." when {$matches('body')} then {$weight} else 0 end)";
+                array_push($bindings, ...$patterns, ...$patterns, ...$patterns);
+            }
         }
         $score = implode(' + ', $score);
 

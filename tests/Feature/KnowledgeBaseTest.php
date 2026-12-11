@@ -67,6 +67,23 @@ class KnowledgeBaseTest extends TestCase
         $this->getJson(route('kb.suggest', ['q' => 'Printer jams when I print an email']))->assertOk()->assertJsonCount(5)
             ->assertJsonPath('0.title', 'Printer jams on floor two')->assertJsonPath('1.title', 'Printer on the second floor')->assertJsonPath('2.title', 'Ordering toner');
 
+        // Two- and three-letter words count, but only as whole words.
+        $vpn = KbArticle::create(['title' => 'Connecting to the VPN', 'category' => 'IT', 'body' => 'Open the client.', 'is_published' => true]);
+        KbArticle::create(['title' => 'Laptop spec sheet', 'category' => 'IT', 'body' => 'Specs for each model.', 'is_published' => true]);
+        $this->getJson(route('kb.suggest', ['q' => 'VPN not on']))->assertOk()->assertExactJson([
+            ['title' => 'Connecting to the VPN', 'summary' => null, 'url' => route('kb.show', $vpn, false)],
+        ]);
+        $this->getJson(route('kb.suggest', ['q' => 'my pc']))->assertOk()->assertExactJson([]);
+
+        // The description is matched too, though a word in the subject counts for more.
+        $outlook = KbArticle::create(['title' => 'Outlook keeps asking for a password', 'category' => 'IT', 'body' => 'Sign out and back in.', 'is_published' => true]);
+        $this->getJson(route('kb.suggest', ['q' => 'Can’t log in']))->assertOk()->assertExactJson([]);
+        $this->getJson(route('kb.suggest', ['q' => 'Can’t log in', 'more' => 'Outlook asks for my password every hour.']))->assertOk()->assertExactJson([
+            ['title' => 'Outlook keeps asking for a password', 'summary' => null, 'url' => route('kb.show', $outlook, false)],
+        ]);
+        $this->getJson(route('kb.suggest', ['q' => 'Printer', 'more' => 'The VPN dropped too.']))->assertOk()
+            ->assertJsonPath('0.title', 'Printer on the second floor')->assertJsonPath('2.title', 'Connecting to the VPN')->assertJsonPath('3.title', 'Ordering toner');
+
         Tag::everyone()->update(['permissions' => ['tickets.view', 'tickets.create']]);
         $other = User::factory()->create();
         $this->actingAs($other)->get(route('tickets.create'))->assertOk()->assertDontSee('data-kb-suggest', false);
