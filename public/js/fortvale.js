@@ -303,21 +303,25 @@
         findInput.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
     }
 
-    // Knowledge base articles that may answer a ticket, under its subject as it is typed.
+    // Knowledge base articles that may answer a ticket, under its subject, from the subject and description as they are typed.
     document.querySelectorAll('[data-kb-suggest]').forEach((box) => {
-        const subject = box.closest('form')?.querySelector('input[name="subject"]');
+        const form = box.closest('form');
+        const subject = form?.querySelector('input[name="subject"]');
+        const description = form?.querySelector('textarea[name="description"]');
         const list = box.querySelector('ul');
         if (!subject || !list) return;
         let timer = null;
         let asked = '';
         const suggest = async () => {
             const text = subject.value.trim();
-            if (text === asked) return;
-            asked = text;
-            if (text.length < 4) { box.hidden = true; return; }
+            const more = (description?.value ?? '').trim().slice(0, 2000);
+            const query = `q=${encodeURIComponent(text)}&more=${encodeURIComponent(more)}`;
+            if (query === asked) return;
+            asked = query;
+            if (text.length < 2 && more.length < 2) { box.hidden = true; return; }
             try {
-                const response = await fetch(`${box.dataset.kbSuggest}?q=${encodeURIComponent(text)}`, { headers: { Accept: 'application/json' } });
-                if (!response.ok || text !== asked) return;
+                const response = await fetch(`${box.dataset.kbSuggest}?${query}`, { headers: { Accept: 'application/json' } });
+                if (!response.ok || query !== asked) return;
                 const articles = await response.json();
                 list.replaceChildren(...articles.map((article) => {
                     const item = document.createElement('li');
@@ -340,7 +344,7 @@
                 box.hidden = true;
             }
         };
-        subject.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(suggest, 350); });
+        [subject, description].forEach((field) => field?.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(suggest, 350); }));
         suggest();
     });
 

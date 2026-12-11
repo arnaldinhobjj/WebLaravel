@@ -229,6 +229,7 @@
                             <li>
                                 <strong>{{ $certificate->typeLabel() }}</strong>
                                 @if ($certificate->reference) <small class="muted nowrap">· {{ $certificate->reference }}</small> @endif
+                                @if ($certificate->covers_subcontractors) <small class="muted nowrap">· covers their subcontractors</small> @endif
                                 <div class="certificate-row">
                                     @include('suppliers._certificate-state')
                                     @can('suppliers.edit')
@@ -264,6 +265,10 @@
                                 <span>Valid until</span>
                                 <input type="date" name="expires_on" required value="{{ old('expires_on') }}" @error('expires_on') aria-invalid="true" @enderror>
                                 @error('expires_on') <p class="field-error">{{ $message }}</p> @enderror
+                            </label>
+                            <label class="check">
+                                <input type="checkbox" name="covers_subcontractors" value="1" @checked(old('covers_subcontractors'))>
+                                Public liability also covers their subcontractors <small class="muted">(extra cover they've paid for)</small>
                             </label>
                             <button type="submit" class="btn btn-sm btn-primary">Save</button>
                         </form>

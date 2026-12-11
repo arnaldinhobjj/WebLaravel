@@ -127,18 +127,20 @@ class ContractorVisitController extends Controller
 
     /**
      * The date the picked supplier's public liability insurance runs to,
-     * when it is in date and they are the company on site. A different
-     * company typed in, such as a subcontractor, isn't covered by it.
+     * when it is in date. A different company typed in, such as a
+     * subcontractor, is covered only if the supplier has paid for its
+     * insurance to cover subcontractors.
      *
      * @param  array<string, mixed>  $data
      */
     private function insuredUntil(array $data): ?CarbonImmutable
     {
-        if ($data['supplier_id'] === null || mb_strtolower($data['company']) !== mb_strtolower((string) Supplier::whereKey($data['supplier_id'])->value('name'))) {
+        if ($data['supplier_id'] === null) {
             return null;
         }
+        $subcontractor = mb_strtolower($data['company']) !== mb_strtolower((string) Supplier::whereKey($data['supplier_id'])->value('name'));
 
-        return SupplierCertificate::inDateUntil($data['supplier_id'], 'public_liability');
+        return SupplierCertificate::inDateUntil($data['supplier_id'], 'public_liability', forSubcontractor: $subcontractor);
     }
 
     private function others(int $headcount): string

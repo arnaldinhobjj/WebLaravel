@@ -45,9 +45,10 @@ class KnowledgeBaseController extends Controller
      */
     public function suggest(Request $request): JsonResponse
     {
-        $text = mb_substr(trim((string) $request->query('q', '')), 0, 300);
+        $subject = mb_substr(trim((string) $request->query('q', '')), 0, 300);
+        $description = mb_substr(trim((string) $request->query('more', '')), 0, 2000);
 
-        return response()->json(KbArticle::suggestionsFor($text)->map(fn (KbArticle $article): array => [
+        return response()->json(KbArticle::suggestionsFor($subject, description: $description)->map(fn (KbArticle $article): array => [
             'title' => $article->title,
             'summary' => $article->summary,
             'url' => route('kb.show', $article, false),

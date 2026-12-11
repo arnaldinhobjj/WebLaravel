@@ -108,7 +108,7 @@
                             @error('findings', 'examination') <p class="field-error">{{ $message }}</p> @enderror
                         </label>
                         <label class="field">
-                            <span>Report <small class="muted">(PDF or photo, optional)</small></span>
+                            <span>Report <small class="muted">(any document or photo, not a program; optional)</small></span>
                             <input type="file" name="report" @error('report', 'examination') aria-invalid="true" @enderror>
                             @error('report', 'examination') <p class="field-error">{{ $message }}</p> @enderror
                         </label>
