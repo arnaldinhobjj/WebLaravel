@@ -44,4 +44,14 @@ class RiskTest extends TestCase
         $this->actingAs(User::factory()->create())->get(route('risks.index'))->assertForbidden();
         $this->actingAs(User::factory()->withPermissions('risks.view')->create())->post(route('risks.close', $forklift))->assertForbidden();
     }
+
+    public function test_a_risk_due_for_review_today_is_on_the_review_tab(): void
+    {
+        $this->travelTo('2026-12-04 10:00:00');
+        $manager = User::factory()->withPermissions('risks.view')->create();
+        Risk::factory()->create(['title' => 'Due today', 'review_on' => '2026-12-04']);
+        Risk::factory()->create(['title' => 'Due tomorrow', 'review_on' => '2026-12-05']);
+
+        $this->actingAs($manager)->get(route('risks.index', ['tab' => 'review']))->assertSee('Due today')->assertDontSee('Due tomorrow');
+    }
 }

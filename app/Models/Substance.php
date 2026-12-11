@@ -75,8 +75,8 @@ class Substance extends Model
      */
     public function scopeReviewDue(Builder $query): void
     {
-        $cutoff = today()->addDays(self::DUE_SOON_DAYS)->subMonths(self::REVIEW_EVERY_MONTHS)->toDateString();
-        $query->whereNull('archived_at')->where(fn (Builder $due) => $due->whereNull('reviewed_on')->orWhere('reviewed_on', '<=', $cutoff));
+        $cutoff = today()->addDays(self::DUE_SOON_DAYS)->subMonths(self::REVIEW_EVERY_MONTHS);
+        $query->whereNull('archived_at')->where(fn (Builder $due) => $due->whereNull('reviewed_on')->orWhereDate('reviewed_on', '<=', $cutoff));
     }
 
     /**

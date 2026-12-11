@@ -129,7 +129,7 @@ class CarbonFootprint
 
     private function fuel(): void
     {
-        $fillUps = FuelFillUp::with('vehicle')->whereBetween('filled_on', [$this->from->toDateString(), $this->to->toDateString()])->get();
+        $fillUps = FuelFillUp::with('vehicle')->whereDate('filled_on', '>=', $this->from)->whereDate('filled_on', '<=', $this->to)->get();
         foreach ($fillUps as $fillUp) {
             $fuel = self::FUEL_BY_KIND[$fillUp->vehicle?->kind ?? ''] ?? 'diesel';
             $this->add($fillUp->filled_on, (float) $fillUp->litres, 1, 'Fleet '.$fuel, 'litres', $fuel.'_litre');
@@ -138,7 +138,7 @@ class CarbonFootprint
 
     private function refrigerant(): void
     {
-        $checks = FgasCheck::with('unit')->whereNotNull('refilled_kg')->whereBetween('checked_on', [$this->from->toDateString(), $this->to->toDateString()])->get();
+        $checks = FgasCheck::with('unit')->whereNotNull('refilled_kg')->whereDate('checked_on', '>=', $this->from)->whereDate('checked_on', '<=', $this->to)->get();
         foreach ($checks as $check) {
             $source = 'Refrigerant topped up ('.$check->refrigerantAtTheTime().')';
             $this->add($check->checked_on, (float) $check->refilled_kg, 1, $source, 'kg', null, (float) $check->gwpAtTheTime());
@@ -147,7 +147,7 @@ class CarbonFootprint
 
     private function waste(): void
     {
-        $collections = WasteCollection::whereBetween('collected_on', [$this->from->toDateString(), $this->to->toDateString()])->get();
+        $collections = WasteCollection::whereDate('collected_on', '>=', $this->from)->whereDate('collected_on', '<=', $this->to)->get();
         foreach ($collections as $collection) {
             $recycled = ! in_array($collection->stream, WasteCollection::NOT_RECYCLED, true);
             $this->add($collection->collected_on, $collection->weight_kg / 1000, 3, $recycled ? 'Waste recycled' : 'Waste not recycled', 'tonnes', $recycled ? 'waste_recycled_tonne' : 'waste_landfill_tonne');
@@ -157,7 +157,7 @@ class CarbonFootprint
     private function mileage(): void
     {
         $journeys = MileageJourney::counted()->whereIn('vehicle', ['car', 'motorcycle'])
-            ->whereBetween('travelled_on', [$this->from->toDateString(), $this->to->toDateString()])->get();
+            ->whereDate('travelled_on', '>=', $this->from)->whereDate('travelled_on', '<=', $this->to)->get();
         foreach ($journeys as $journey) {
             $this->add($journey->travelled_on, $journey->miles, 3, $journey->vehicle === 'car' ? 'Business mileage by car' : 'Business mileage by motorcycle', 'miles', $journey->vehicle.'_mile');
         }

@@ -119,4 +119,17 @@ class CalendarFeedTest extends TestCase
             $this->assertTrue(mb_check_encoding(ltrim($part), 'UTF-8'));
         }
     }
+
+    public function test_bookings_and_reviews_on_the_last_day_of_the_feed_are_included(): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $tom = User::factory()->withPermissions('desks.book')->create(['calendar_token' => hash('sha256', $token = str_repeat('t', 48))]);
+        DeskBooking::create(['desk_id' => Desk::create(['code' => 'D-12', 'building_id' => Building::factory()->create()->id])->id, 'user_id' => $tom->id, 'booked_on' => '2027-12-07']);
+        AccessReview::create(['system' => 'Payroll', 'reviewer_id' => $tom->id, 'due_on' => '2027-12-07', 'repeat_every_months' => 3, 'status' => 'open']);
+
+        $feed = $this->get(route('calendar.feed', $token))->assertOk()->getContent();
+        $this->assertStringContainsString('SUMMARY:Desk D-12', $feed);
+        $this->assertStringContainsString('SUMMARY:Access review due: Payroll', $feed);
+    }
 }

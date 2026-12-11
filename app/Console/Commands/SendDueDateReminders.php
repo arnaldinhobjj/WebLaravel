@@ -306,7 +306,7 @@ class SendDueDateReminders extends Command
     {
         $sent = 0;
         $ending = TrainingRecord::with(['user', 'course'])
-            ->whereBetween('expires_on', [today()->toDateString(), today()->addDays(max(self::TRAINING_MILESTONES))->toDateString()])
+            ->whereDate('expires_on', '>=', today())->whereDate('expires_on', '<=', today()->addDays(max(self::TRAINING_MILESTONES)))
             ->whereNotExists(fn ($newer) => $newer->from('training_records as newer')
                 ->whereColumn('newer.user_id', 'training_records.user_id')
                 ->whereColumn('newer.training_course_id', 'training_records.training_course_id')
@@ -337,7 +337,7 @@ class SendDueDateReminders extends Command
     {
         $sent = 0;
         $due = CorrectiveAction::with('owner')->whereNull('done_at')->whereNotNull('owner_id')
-            ->whereBetween('due_on', [today()->toDateString(), today()->addDays(max(self::ACTION_MILESTONES))->toDateString()])->get();
+            ->whereDate('due_on', '>=', today())->whereDate('due_on', '<=', today()->addDays(max(self::ACTION_MILESTONES)))->get();
 
         foreach ($due as $action) {
             $milestone = $this->milestone($action->due_on, self::ACTION_MILESTONES);
@@ -364,7 +364,7 @@ class SendDueDateReminders extends Command
         $managers = null;
         $sent = 0;
         $ending = SupplierCertificate::with('supplier')
-            ->whereBetween('expires_on', [today()->toDateString(), today()->addDays(max(self::SUPPLIER_CERTIFICATE_MILESTONES))->toDateString()])->get();
+            ->whereDate('expires_on', '>=', today())->whereDate('expires_on', '<=', today()->addDays(max(self::SUPPLIER_CERTIFICATE_MILESTONES)))->get();
 
         foreach ($ending as $certificate) {
             $milestone = $this->milestone($certificate->expires_on, self::SUPPLIER_CERTIFICATE_MILESTONES);
@@ -449,7 +449,7 @@ class SendDueDateReminders extends Command
         $managers = null;
         $sent = 0;
         $due = PpeIssue::with('person')->whereNull('returned_on')
-            ->whereBetween('replace_by', [today()->toDateString(), today()->addDays(max(self::PPE_MILESTONES))->toDateString()])->get();
+            ->whereDate('replace_by', '>=', today())->whereDate('replace_by', '<=', today()->addDays(max(self::PPE_MILESTONES)))->get();
 
         foreach ($due as $issue) {
             $milestone = $this->milestone($issue->replace_by, self::PPE_MILESTONES);
@@ -764,7 +764,7 @@ class SendDueDateReminders extends Command
     {
         $sent = 0;
         $actions = MeetingAction::open()->with(['owner', 'meeting'])->whereNotNull('owner_id')
-            ->whereBetween('due_on', [today()->subDays(self::MEETING_ACTION_OVERDUE_DAYS)->toDateString(), today()->addDays(max(self::MEETING_ACTION_MILESTONES))->toDateString()])->get();
+            ->whereDate('due_on', '>=', today()->subDays(self::MEETING_ACTION_OVERDUE_DAYS))->whereDate('due_on', '<=', today()->addDays(max(self::MEETING_ACTION_MILESTONES)))->get();
 
         foreach ($actions as $action) {
             $overdue = $action->due_on->lt(today());

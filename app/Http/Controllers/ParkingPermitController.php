@@ -94,7 +94,7 @@ class ParkingPermitController extends Controller
         ]);
 
         $overlapping = ParkingPermit::where('registration', $data['registration'])->whereNull('revoked_at')
-            ->where('valid_from', '<=', $data['valid_until'])->where('valid_until', '>=', $data['valid_from'])
+            ->whereDate('valid_from', '<=', $data['valid_until'])->whereDate('valid_until', '>=', $data['valid_from'])
             ->when($permit !== null, fn (Builder $query) => $query->whereKeyNot($permit->id))->first();
         if ($overlapping !== null) {
             throw ValidationException::withMessages(['registration' => "{$data['registration']} already has a permit until {$overlapping->valid_until->format('j M Y')}."]);

@@ -67,7 +67,7 @@ class Risk extends Model
     public function scopeInTab(Builder $query, string $tab, User $me): void
     {
         match ($tab) {
-            'review' => $query->where('status', 'open')->whereNotNull('review_on')->where('review_on', '<=', today()->toDateString()),
+            'review' => $query->where('status', 'open')->whereNotNull('review_on')->whereDate('review_on', '<=', today()),
             'mine' => $query->where('status', 'open')->where('owner_id', $me->id),
             'closed' => $query->where('status', 'closed'),
             default => $query->where('status', 'open'),

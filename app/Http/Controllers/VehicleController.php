@@ -104,8 +104,8 @@ class VehicleController extends Controller
             'note' => ['nullable', 'string', 'max:200'],
         ], ['read_on.before_or_equal' => 'The reading can’t be in the future.']);
 
-        $before = $vehicle->readings()->where('read_on', '<=', $data['read_on'])->first();
-        $after = $vehicle->readings()->reorder()->where('read_on', '>', $data['read_on'])->orderBy('read_on')->first();
+        $before = $vehicle->readings()->whereDate('read_on', '<=', $data['read_on'])->first();
+        $after = $vehicle->readings()->reorder()->whereDate('read_on', '>', $data['read_on'])->orderBy('read_on')->first();
         if ($before !== null && $data['odometer'] < $before->odometer) {
             throw ValidationException::withMessages(['odometer' => "It read {$before->odometer} on {$before->read_on->format('j M Y')}, so it can’t be lower."]);
         }

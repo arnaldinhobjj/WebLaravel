@@ -76,4 +76,14 @@ class SafetyWeekReportTest extends TestCase
         $this->assertSame([['Safety week of 7 Dec', 'A quiet week: nothing to report.', '/reports/safety-week?week=2026-12-07']], $bells($quiet));
         $this->assertSame([], $bells($other));
     }
+
+    public function test_a_talk_given_on_the_sunday_counts_towards_its_week(): void
+    {
+        $this->travelTo('2026-12-10 09:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $viewer = User::factory()->withPermissions('toolbox_talks.view')->create();
+        ToolboxTalk::create(['topic' => 'Sunday manual handling', 'given_on' => '2026-12-06']);
+
+        $this->actingAs($viewer)->get(route('reports.safety-week', ['week' => '2026-11-30']))->assertOk()->assertSee('Sunday manual handling');
+    }
 }
