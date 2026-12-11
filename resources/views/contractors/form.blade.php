@@ -107,7 +107,7 @@
                 @error('rams_checked') <p class="field-error">{{ $message }}</p> @enderror
                 <label class="check"><input type="checkbox" name="inducted" value="1" @checked(old('inducted'))> They’ve had a site induction <small class="muted">(not needed if one is on record)</small></label>
                 @error('inducted') <p class="field-error">{{ $message }}</p> @enderror
-                <label class="check"><input type="checkbox" name="insurance_seen" value="1" @checked(old('insurance_seen'))> I’ve seen their public liability insurance <small class="muted">(not needed if it’s on record for the supplier and they’re from that company)</small></label>
+                <label class="check"><input type="checkbox" name="insurance_seen" value="1" @checked(old('insurance_seen'))> I’ve seen their public liability insurance <small class="muted">(not needed if it’s on record for the supplier and they’re from that company, or a subcontractor the supplier’s cover includes)</small></label>
                 @error('insurance_seen') <p class="field-error">{{ $message }}</p> @enderror
             @else
                 <label class="check"><input type="checkbox" name="insurance_seen" value="1" @checked(old('insurance_seen'))> I’ve seen their public liability insurance <small class="muted">(only needed if you change who they’re from and there’s none on record)</small></label>

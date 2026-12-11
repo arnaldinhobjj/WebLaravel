@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A certificate a supplier must keep current, such as insurance or an ISO
  * standard. One of each kind per supplier: a renewal replaces the old one.
  */
-#[Fillable(['supplier_id', 'type', 'reference', 'expires_on', 'added_by_id'])]
+#[Fillable(['supplier_id', 'type', 'reference', 'expires_on', 'covers_subcontractors', 'added_by_id'])]
 class SupplierCertificate extends Model
 {
     /** @var array<string, string> */
@@ -38,7 +38,7 @@ class SupplierCertificate extends Model
      */
     protected function casts(): array
     {
-        return ['supplier_id' => 'integer', 'added_by_id' => 'integer', 'expires_on' => 'date'];
+        return ['supplier_id' => 'integer', 'added_by_id' => 'integer', 'expires_on' => 'date', 'covers_subcontractors' => 'boolean'];
     }
 
     /**
@@ -69,11 +69,13 @@ class SupplierCertificate extends Model
 
     /**
      * When the supplier's certificate of this type runs out, or null if it
-     * has none or it has already run out.
+     * has none or it has already run out. For a subcontractor, only cover
+     * the supplier has extended to its subcontractors counts.
      */
-    public static function inDateUntil(int $supplierId, string $type): ?CarbonImmutable
+    public static function inDateUntil(int $supplierId, string $type, bool $forSubcontractor = false): ?CarbonImmutable
     {
-        $certificate = self::where('supplier_id', $supplierId)->where('type', $type)->first();
+        $certificate = self::where('supplier_id', $supplierId)->where('type', $type)
+            ->when($forSubcontractor, fn (Builder $query) => $query->where('covers_subcontractors', true))->first();
 
         return $certificate === null || $certificate->state() === 'expired' ? null : $certificate->expires_on->toImmutable();
     }

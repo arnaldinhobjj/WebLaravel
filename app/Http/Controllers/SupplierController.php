@@ -173,10 +173,12 @@ class SupplierController extends Controller
             'type' => ['required', Rule::in(array_keys(SupplierCertificate::TYPES))],
             'reference' => ['nullable', 'string', 'max:100'],
             'expires_on' => ['required', 'date'],
+            'covers_subcontractors' => ['nullable', 'boolean'],
         ]);
 
         $certificate = $supplier->certificates()->updateOrCreate(['type' => $data['type']], [
             'reference' => $data['reference'] ?? null, 'expires_on' => $data['expires_on'], 'added_by_id' => CurrentUser::get()->id,
+            'covers_subcontractors' => $data['type'] === 'public_liability' && (bool) ($data['covers_subcontractors'] ?? false),
         ]);
 
         return redirect()->to(route('suppliers.show', $supplier).'#certificates')
