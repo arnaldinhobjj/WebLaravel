@@ -75,6 +75,7 @@ use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
 use App\Models\RetentionRule;
 use App\Models\RightToWorkCheck;
+use App\Models\Risk;
 use App\Models\SafetyRole;
 use App\Models\SafetyStation;
 use App\Models\ServiceOutage;
@@ -353,6 +354,42 @@ class DueDateReminderTest extends TestCase
         $this->assertSame('2 overdue. First: PAT-0002, PAT-0001.', $tester->notifications->sole()->data['detail']);
         $this->assertSame('2 dock bookings tomorrow', $goodsIn->notifications->sole()->data['title']);
         $this->assertSame('First: Northline, Dock 2 at 08:00.', $goodsIn->notifications->sole()->data['detail']);
+    }
+
+    public function test_open_risks_due_for_review_are_reminded_to_their_owner_or_to_risk_editors(): void
+    {
+        $this->travelTo('2026-12-11 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $owner = User::factory()->withPermissions('risks.view', 'risks.edit')->create();
+        $viewer = User::factory()->withPermissions('risks.view')->create();
+        $editor = User::factory()->withPermissions('risks.view', 'risks.edit')->create();
+
+        $racking = Risk::factory()->create(['title' => 'Racking collapse', 'owner_id' => $owner->id, 'likelihood' => 3, 'impact' => 4, 'review_on' => '2026-12-18']);
+        Risk::factory()->create(['title' => 'Lone working', 'owner_id' => $owner->id, 'review_on' => '2026-12-10']);
+        Risk::factory()->create(['title' => 'Cyber attack', 'owner_id' => $viewer->id, 'review_on' => '2026-12-11']);
+        Risk::factory()->create(['title' => 'Nobody owns it', 'review_on' => '2026-12-11']);
+        Risk::factory()->create(['title' => 'Far off', 'owner_id' => $owner->id, 'review_on' => '2026-12-25']);
+        Risk::factory()->create(['title' => 'Long overdue', 'owner_id' => $owner->id, 'review_on' => '2026-11-20']);
+        Risk::factory()->create(['title' => 'Closed', 'owner_id' => $owner->id, 'review_on' => '2026-12-11', 'status' => 'closed']);
+
+        // The owner's two, and the viewer's and the unowned one to both risk editors.
+        $this->artisan('reminders:send')->expectsOutput('Sent 6 reminders.')->assertSuccessful();
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+
+        $this->assertEqualsCanonicalizing(
+            ['Risk review due 18 Dec: Racking collapse', 'Risk review overdue since 10 Dec: Lone working', 'Risk review due today: Cyber attack', 'Risk review due today: Nobody owns it'],
+            $owner->notifications->pluck('data.title')->all(),
+        );
+        $this->assertEqualsCanonicalizing(['Risk review due today: Cyber attack', 'Risk review due today: Nobody owns it'], $editor->notifications->pluck('data.title')->all());
+        $this->assertCount(0, $viewer->notifications);
+        $reminder = $owner->notifications->firstWhere('data.title', 'Risk review due 18 Dec: Racking collapse');
+        $this->assertSame('High risk, scored 12 · review it to score it again and set the next date.', $reminder->data['detail']);
+        $this->assertSame('/risks/'.$racking->id, $reminder->data['url']);
+
+        $racking->review($owner, 3, 3, 'Beams replaced', '2027-06-18');
+        $this->travelTo('2026-12-18 07:00:00');
+        $this->artisan('reminders:send')->expectsOutput('Sent 1 reminder.');
+        $this->assertSame(['Risk review due 25 Dec: Far off'], $owner->fresh()->unreadNotifications()->whereDate('created_at', '2026-12-18')->get()->pluck('data.title')->all());
     }
 
     public function test_return_to_work_asbestos_lifting_fridges_and_out_of_hours_are_reminded(): void
