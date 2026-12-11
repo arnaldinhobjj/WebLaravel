@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\StockBatch;
 use App\Models\StockItem;
+use App\Models\StockLevel;
 use App\Models\Warehouse;
 use App\Support\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -64,6 +65,8 @@ class StockBatchController extends Controller
         $item = $batch->item;
 
         $disposed = DB::connection($batch->getConnectionName())->transaction(function () use ($batch, $item, $data): int {
+            // Stock level before batch, as every other stock movement locks them, so the two can't deadlock.
+            StockLevel::where('stock_item_id', $batch->stock_item_id)->where('warehouse_id', $batch->warehouse_id)->lockForUpdate()->first();
             $locked = StockBatch::whereKey($batch->id)->lockForUpdate()->firstOrFail();
             if ($locked->quantity === 0) {
                 throw ValidationException::withMessages(['reason' => 'Nothing is left of this batch.'])->errorBag('dispose'.$batch->id);

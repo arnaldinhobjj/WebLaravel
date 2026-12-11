@@ -7,7 +7,9 @@ use App\Models\StockItem;
 use App\Models\Tag;
 use App\Models\User;
 use App\Models\Warehouse;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class StockBatchTest extends TestCase
@@ -65,5 +67,28 @@ class StockBatchTest extends TestCase
         $this->actingAs(User::factory()->withPermissions('stock.view')->create())->get(route('stock.show', $item))->assertOk()->assertSee('L1')->assertDontSee('Dispose of')->assertDontSee('Book in batch');
         $this->post(route('stock.batches.store', $item), ['warehouse_id' => $warehouse->id, 'quantity' => 1, 'lot_number' => 'L2', 'expires_on' => today()->addYear()->toDateString()])->assertForbidden();
         $this->post(route('stock.batches.dispose', $batch))->assertForbidden();
+    }
+
+    public function test_disposing_of_a_batch_locks_the_stock_level_before_the_batch(): void
+    {
+        $item = StockItem::factory()->create();
+        $warehouse = Warehouse::factory()->create();
+        $item->levels()->create(['warehouse_id' => $warehouse->id, 'quantity' => 2]);
+        $batch = StockBatch::create(['stock_item_id' => $item->id, 'warehouse_id' => $warehouse->id, 'lot_number' => 'L1', 'expires_on' => today()->addDays(3), 'quantity' => 2, 'received_on' => today()]);
+        $this->actingAs(User::factory()->withPermissions('stock.view', 'stock.adjust')->create());
+        $connection = DB::connection($batch->getConnectionName());
+        $outside = $connection->transactionLevel();
+        $queries = [];
+        $connection->listen(function (QueryExecuted $query) use (&$queries, $connection): void {
+            $queries[] = [$connection->transactionLevel(), strtolower($query->sql)];
+        });
+
+        $this->post(route('stock.batches.dispose', $batch))->assertSessionHas('status');
+
+        // Goods out locks the level and then the batches, so disposal must take them in the same order.
+        $find = fn (string $table): int|false => collect($queries)->search(fn (array $q): bool => $q[0] > $outside && preg_match('/^select\b.*\bfrom\W+'.$table.'\b/', $q[1]) === 1);
+        $this->assertIsInt($find('stock_levels'));
+        $this->assertLessThan($find('stock_batches'), $find('stock_levels'));
+        $this->assertSame(0, $batch->refresh()->quantity);
     }
 }
