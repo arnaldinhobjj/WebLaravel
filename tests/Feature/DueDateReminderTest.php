@@ -109,7 +109,11 @@ use App\Models\WhistleblowingReport;
 use App\Models\WorkOrder;
 use App\Models\YardTrailer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
+use RuntimeException;
 use Tests\TestCase;
 
 class DueDateReminderTest extends TestCase
@@ -298,9 +302,13 @@ class DueDateReminderTest extends TestCase
         PestVisit::create(['visited_on' => '2026-11-20', 'contractor' => 'Northgate', 'next_visit_on' => '2026-12-18']);
         PestSighting::create(['location' => 'Bin store', 'pest' => 'rodents']);
 
-        // The missed check-in (to the other monitor, not Helena), Tom's week, the paper and the visit.
-        $this->artisan('reminders:send')->expectsOutput('Sent 4 reminders.')->assertSuccessful();
+        // Tom's week, the paper and the visit; the missed check-in is left to the frequent run.
+        $this->artisan('reminders:send')->expectsOutput('Sent 3 reminders.')->assertSuccessful();
         $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+        $this->assertSame(0, $monitor->notifications()->count());
+
+        // The missed check-in goes to the other monitor, not Helena.
+        $this->artisan('reminders:send --lone-working')->expectsOutput('Sent 1 reminder.');
 
         $this->assertSame('Helena Brandt has missed a check-in', $monitor->notifications->sole()->data['title']);
         $this->assertSame('Working alone at Plant room, due 06:30. Call 07700 900123.', $monitor->notifications->sole()->data['detail']);
@@ -316,6 +324,81 @@ class DueDateReminderTest extends TestCase
         $this->travelTo('2026-12-11 07:35:00');
         $this->artisan('reminders:send --lone-working')->expectsOutput('Sent 1 reminder.');
         $this->assertCount(2, $monitor->fresh()->notifications);
+    }
+
+    public function test_a_failing_reminder_group_is_reported_and_the_rest_still_go_out(): void
+    {
+        $this->travelTo('2026-12-04 07:00:00');
+        Exceptions::fake();
+        $owner = User::factory()->create();
+        $holder = User::factory()->create();
+        Contract::factory()->create(['owner_id' => $owner->id, 'ends_on' => '2027-01-10', 'notice_days' => 30]);
+        Equipment::factory()->create(['assigned_to_id' => $holder->id, 'warranty_ends_on' => '2026-12-15']);
+        Contract::retrieved(fn () => throw new RuntimeException('Contracts are unreachable'));
+
+        $this->artisan('reminders:send')->expectsOutput('remindContractOwners failed: Contracts are unreachable')->assertFailed();
+
+        Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'Contracts are unreachable');
+        $this->assertCount(0, $owner->notifications);
+        $this->assertCount(1, $holder->notifications);
+    }
+
+    public function test_a_reminder_that_fails_to_send_is_tried_again_on_the_next_run(): void
+    {
+        $this->travelTo('2026-12-04 07:00:00');
+        Exceptions::fake();
+        $owner = User::factory()->create();
+        Contract::factory()->create(['owner_id' => $owner->id, 'ends_on' => '2027-01-10', 'notice_days' => 30]);
+        $failing = true;
+        Event::listen(NotificationSending::class, function () use (&$failing): void {
+            if ($failing) {
+                throw new RuntimeException('Mail server down');
+            }
+        });
+
+        $this->artisan('reminders:send')->assertFailed();
+        $this->assertCount(0, $owner->notifications);
+
+        $failing = false;
+        $this->artisan('reminders:send')->expectsOutput('Sent 1 reminder.')->assertSuccessful();
+        $this->assertCount(1, $owner->fresh()->notifications);
+    }
+
+    public function test_a_reminder_another_run_has_claimed_is_not_sent_again(): void
+    {
+        $this->travelTo('2026-12-11 07:00:00');
+        $monitor = User::factory()->withPermissions('lone_working.view', 'lone_working.monitor')->create();
+        $worker = User::factory()->create();
+        LoneWorkSession::create([
+            'user_id' => $worker->id, 'location' => 'Plant room', 'activity' => 'Boiler service', 'phone' => '07700 900123', 'check_every_minutes' => 30,
+            'started_at' => '2026-12-11 06:00:00', 'expected_end_at' => '2026-12-11 10:00:00', 'last_check_in_at' => '2026-12-11 06:00:00',
+        ]);
+        // The other run claims the key just before this one sends.
+        $otherRunStarted = false;
+        Event::listen(NotificationSending::class, function () use (&$otherRunStarted): void {
+            if (! $otherRunStarted) {
+                $otherRunStarted = true;
+                $this->artisan('reminders:send --lone-working');
+            }
+        });
+
+        $this->artisan('reminders:send --lone-working');
+
+        $this->assertCount(1, $monitor->notifications);
+    }
+
+    public function test_the_everyone_tag_is_looked_up_once_however_many_people_there_are(): void
+    {
+        $this->travelTo('2026-12-04 07:00:00');
+        User::factory()->count(5)->withPermissions('equipment.view', 'equipment.edit')->create();
+        Equipment::factory()->create(['warranty_ends_on' => '2026-12-15']);
+        DB::connection(config('fortvale.connections.people'))->enableQueryLog();
+
+        $this->artisan('reminders:send')->assertSuccessful();
+
+        $everyoneLookups = collect(DB::connection(config('fortvale.connections.people'))->getQueryLog())
+            ->filter(fn (array $query): bool => str_contains($query['query'], 'is_everyone'));
+        $this->assertCount(1, $everyoneLookups);
     }
 
     public function test_meeting_actions_pat_retests_dse_and_tomorrows_docks_are_reminded(): void

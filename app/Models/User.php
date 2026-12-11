@@ -319,8 +319,32 @@ class User extends Authenticatable
      */
     public function permissions(): array
     {
-        return $this->permissionCache ??= $this->allTags()
-            ->push(Tag::everyone())
+        return $this->permissionCache ??= $this->permissionsWith(Tag::everyone());
+    }
+
+    /**
+     * Works out each person's permissions with one look-up of the Everyone
+     * tag, instead of one per person.
+     *
+     * @param  Collection<int, User>  $people
+     * @return Collection<int, User>
+     */
+    public static function withPermissionsLoaded(Collection $people): Collection
+    {
+        $everyone = Tag::everyone();
+
+        return $people->each(function (User $person) use ($everyone): void {
+            $person->permissionCache ??= $person->permissionsWith($everyone);
+        });
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function permissionsWith(?Tag $everyone): array
+    {
+        return $this->allTags()
+            ->push($everyone)
             ->filter()
             ->flatMap(fn (Tag $tag): array => $tag->permissions ?? [])
             ->unique()
@@ -341,7 +365,7 @@ class User extends Authenticatable
      */
     public static function whoCan(string $permission): Collection
     {
-        return static::with(['tags', 'department.tags'])->get()->filter(fn (User $user): bool => $user->hasPermission($permission))->values();
+        return static::withPermissionsLoaded(static::with(['tags', 'department.tags'])->get())->filter(fn (User $user): bool => $user->hasPermission($permission))->values();
     }
 
     public function assignedTickets(): HasMany
