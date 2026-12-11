@@ -87,7 +87,7 @@
         </section>
 
         <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Save settings</button
+            <button type="submit" class="btn btn-primary">Save settings</button>
         </div>
     </form>
 

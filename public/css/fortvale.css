@@ -1063,6 +1063,15 @@ select:focus, input[type="text"]:focus, input[type="email"]:focus, input[type="u
 .settings-row { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .settings-row p { margin: 0; max-width: 46ch; }
 .field-row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* The side panel is too narrow for two fields side by side: dates, times and
+   dropdown values were cut off. Pairs only share a row when each gets 200px. */
+.ticket-sidebar .field-row-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+/* Side-panel and other plain card forms had no space between fields, so each
+   label touched the box above it and the button touched the last field.
+   :where() keeps this at zero specificity so forms with their own spacing win. */
+:where(.ticket-layout form.card, .ticket-sidebar .card > form) > :where(.field, .field-row, .check, fieldset) + *,
+:where(.ticket-layout form.card, .ticket-sidebar .card > form) > * + :where(.field, .field-row, .check, fieldset, .btn) { margin-top: 12px; }
+.ticket-sidebar form.card > * + fieldset.field { margin-top: 12px; }
 .field small.muted { font-weight: 400; font-size: 12.5px; }
 
 .input-prefix {
@@ -1238,7 +1247,9 @@ a.action-label:hover { color: var(--accent); }
 .access-table th { color: var(--text-muted); font-weight: 500; }
 .access-table tr:last-child td { border-bottom: 0; }
 .access-table .pill { margin: 0 4px 4px 0; }
-.table-scroll { overflow-x: auto; padding: 0; }
+/* position: relative keeps .sr-only labels inside the scrolling table; otherwise
+   they sit past the right edge and let the whole page slide sideways on phones. */
+.table-scroll { position: relative; overflow-x: auto; padding: 0; }
 .access-section + .access-section { margin-top: 28px; }
 .access-section .page-head { margin-bottom: 10px; }
 .narrow-form { max-width: 720px; display: flex; flex-direction: column; gap: 16px; }
@@ -2523,8 +2534,8 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 
 /* Pulse survey */
 .pulse-layout { margin-top: 16px; display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 20px; align-items: start; }
-@media (max-width: 900px) { .pulse-layout { grid-template-columns: 1fr; } }
-.pulse-scores { border: 0; padding: 0; margin: 0 0 14px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+@media (max-width: 900px) { .pulse-layout { grid-template-columns: minmax(0, 1fr); } }
+.pulse-scores { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .pulse-scores legend { margin-bottom: 8px; font-weight: 600; }
 .pulse-score { position: relative; cursor: pointer; }
 .pulse-score input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
