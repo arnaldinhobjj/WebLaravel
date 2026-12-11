@@ -39,4 +39,15 @@ class ParkingPermitTest extends TestCase
         Tag::everyone()->update(['permissions' => []]);
         $this->actingAs($tom)->get(route('parking.index'))->assertForbidden();
     }
+
+    public function test_a_permit_that_shares_only_its_first_day_with_another_overlaps(): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+        $guard = User::factory()->withPermissions('parking.view', 'parking.create')->create();
+
+        $this->actingAs($guard)->post(route('parking.store'), ['registration' => 'AB12CDE', 'holder_name' => 'Jo Banks', 'car_park' => 'visitor', 'valid_from' => '2026-12-10', 'valid_until' => '2026-12-20'])
+            ->assertSessionHasNoErrors();
+        $this->post(route('parking.store'), ['registration' => 'AB12CDE', 'holder_name' => 'Jo Banks', 'car_park' => 'visitor', 'valid_from' => '2026-12-08', 'valid_until' => '2026-12-10'])
+            ->assertSessionHasErrors(['registration' => 'AB12CDE already has a permit until 20 Dec 2026.']);
+    }
 }

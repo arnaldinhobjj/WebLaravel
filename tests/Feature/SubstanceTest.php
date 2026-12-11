@@ -66,4 +66,13 @@ class SubstanceTest extends TestCase
 
         $this->assertSame(['Never', 'Due soon'], Substance::reviewDue()->orderByRaw('reviewed_on is not null')->orderBy('reviewed_on')->pluck('name')->all());
     }
+
+    public function test_a_review_falling_due_on_the_last_day_of_the_window_is_listed(): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+        Substance::factory()->create(['name' => 'Due in 30 days', 'reviewed_on' => '2026-01-06']);
+        Substance::factory()->create(['name' => 'Due in 31 days', 'reviewed_on' => '2026-01-07']);
+
+        $this->assertSame(['Due in 30 days'], Substance::reviewDue()->pluck('name')->all());
+    }
 }

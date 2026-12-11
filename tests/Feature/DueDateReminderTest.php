@@ -402,4 +402,28 @@ class DueDateReminderTest extends TestCase
         $this->artisan('reminders:send');
         $this->assertSame('Tom Achebe’s last day is today', $hr->fresh()->notifications()->latest('id')->first()->data['title']);
     }
+
+    public function test_reminders_are_sent_on_the_furthest_milestone_day(): void
+    {
+        $this->travelTo('2026-12-07 07:00:00');
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        $buyer = User::factory()->withPermissions('suppliers.view', 'suppliers.edit')->create();
+        $course = TrainingCourse::factory()->create(['name' => 'First aid']);
+        TrainingRecord::factory()->create(['user_id' => $tom->id, 'training_course_id' => $course->id, 'completed_on' => '2024-01-06', 'expires_on' => '2027-01-06']);
+        CorrectiveAction::factory()->create(['title' => 'Fit a guard', 'owner_id' => $tom->id, 'due_on' => '2026-12-10']);
+        SupplierCertificate::create(['supplier_id' => Supplier::factory()->create(['name' => 'Acme Filters'])->id, 'type' => 'iso_9001', 'expires_on' => '2027-01-06']);
+        PpeIssue::create(['user_id' => $tom->id, 'kind' => 'hi_vis', 'quantity' => 1, 'issued_on' => '2026-06-01', 'replace_by' => '2026-12-21']);
+        $meeting = Meeting::create(['title' => 'Site safety', 'held_on' => '2026-12-01', 'user_id' => $tom->id]);
+        $meeting->actions()->create(['description' => 'Order new signs', 'owner_id' => $tom->id, 'due_on' => '2026-12-10']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing([
+            'Your First aid certificate runs out 6 Jan 2027',
+            'Fit a guard is due 10 Dec 2026',
+            'Tom Achebe’s Hi-vis vest or jacket should be replaced 21 Dec 2026',
+            'Due 10 Dec: Order new signs',
+        ], $tom->notifications->pluck('data.title')->all());
+        $this->assertSame('Acme Filters’s ISO 9001 (quality) runs out 6 Jan 2027', $buyer->notifications->sole()->data['title']);
+    }
 }

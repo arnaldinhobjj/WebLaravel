@@ -46,4 +46,16 @@ class FleetTest extends TestCase
         Tag::everyone()->update(['permissions' => []]);
         $this->actingAs($tom)->get(route('fleet.index'))->assertForbidden();
     }
+
+    public function test_a_second_reading_on_the_same_day_is_checked_against_the_first(): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+        $manager = User::factory()->withPermissions('fleet.view', 'fleet.edit')->create();
+        $van = Vehicle::factory()->create();
+
+        $this->actingAs($manager)->post(route('fleet.readings.store', $van), ['read_on' => '2026-12-01', 'odometer' => 52500])->assertSessionHasNoErrors();
+        $this->post(route('fleet.readings.store', $van), ['read_on' => '2026-12-01', 'odometer' => 52400])
+            ->assertSessionHasErrors(['odometer' => 'It read 52500 on 1 Dec 2026, so it can’t be lower.']);
+        $this->post(route('fleet.readings.store', $van), ['read_on' => '2026-12-01', 'odometer' => 52600])->assertSessionHasNoErrors();
+    }
 }
