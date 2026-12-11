@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -83,6 +84,16 @@ class Shift extends Model
     public function timeRange(): string
     {
         return $this->starts_at->format('H:i').'–'.$this->ends_at->format('H:i').($this->ends_at->isSameDay($this->starts_at) ? '' : ' (+1)');
+    }
+
+    /**
+     * Offers to swap this shift.
+     *
+     * @return HasMany<ShiftSwap, $this>
+     */
+    public function swaps(): HasMany
+    {
+        return $this->hasMany(ShiftSwap::class);
     }
 
     /**

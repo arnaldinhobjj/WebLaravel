@@ -61,7 +61,7 @@
     @php $calendarToken = auth()->user()->calendar_token; @endphp
     <section class="card calendar-subscribe" id="subscribe">
         <h3 class="sub-title"><x-icon name="calendar" :size="18" /> Subscribe in your own calendar</h3>
-        <p class="muted">A private link to your shifts, approved leave and room bookings, for Outlook, Google Calendar or your phone. Your calendar app checks it for changes every hour or so. Anyone with the link can see these, so keep it to yourself.</p>
+        <p class="muted">A private link to your shifts, approved leave, room, desk, pool car and charger bookings, on-call weeks, events you’re going to, your next one-to-ones (and your team’s), access reviews you have to do and the change windows you asked for, for Outlook, Google Calendar or your phone. Your calendar app checks it for changes every hour or so. Anyone with the link can see these, so keep it to yourself.</p>
         @if ($calendarToken)
             @php $feedUrl = route('calendar.feed', $calendarToken); @endphp
             <div class="feed-link">

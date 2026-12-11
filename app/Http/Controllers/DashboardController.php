@@ -133,7 +133,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * What the person may add: My day, Who’s in with the in/out board, Checks due with a safety register, the ticket widgets with access to
+     * What the person may add: My day, Who’s in with the in/out board, Work anniversaries with the directory, Checks due with a safety register, Expiring soon with a register that has end dates, the ticket widgets with access to
      * tickets, and a table widget for each table they may see.
      *
      * @param  array<string, TableSource>  $tables
@@ -145,8 +145,14 @@ class DashboardController extends Controller
         if ($me->can('whereabouts.view')) {
             $items[] = ['type' => DashboardWidgetType::WhosIn->value, 'source' => null, 'label' => DashboardWidgetType::WhosIn->label(), 'description' => DashboardWidgetType::WhosIn->description(), 'icon' => 'users'];
         }
+        if ($me->can('directory.view')) {
+            $items[] = ['type' => DashboardWidgetType::Anniversaries->value, 'source' => null, 'label' => DashboardWidgetType::Anniversaries->label(), 'description' => DashboardWidgetType::Anniversaries->description(), 'icon' => 'calendar'];
+        }
         if (collect(DashboardWidgetType::CHECKS_DUE_PERMISSIONS)->contains(fn (string $permission): bool => $me->can($permission))) {
             $items[] = ['type' => DashboardWidgetType::ChecksDue->value, 'source' => null, 'label' => DashboardWidgetType::ChecksDue->label(), 'description' => DashboardWidgetType::ChecksDue->description(), 'icon' => 'list-checks'];
+        }
+        if ($me->can('expiring-soon')) {
+            $items[] = ['type' => DashboardWidgetType::ExpiringSoon->value, 'source' => null, 'label' => DashboardWidgetType::ExpiringSoon->label(), 'description' => DashboardWidgetType::ExpiringSoon->description(), 'icon' => 'clock'];
         }
         foreach ($tables as $key => $table) {
             $items[] = ['type' => DashboardWidgetType::Table->value, 'source' => $key, 'label' => "{$table->label()} table", 'description' => $table->description(), 'icon' => 'table'];

@@ -120,7 +120,7 @@ class TagsTest extends TestCase
         $this->delete(route('tags.destroy', $everyone))->assertSessionHasErrors('permissions');
         $this->assertModelExists($everyone);
 
-        $this->get(route('people.create'))->assertDontSee('value="'.$everyone->id.'"', false);
+        $this->get(route('people.create'))->assertSee('name="tags[]"', false)->assertDontSee('name="tags[]" value="'.$everyone->id.'"', false);
         $this->post(route('departments.store'), ['name' => 'X', 'tags' => [$everyone->id]])->assertSessionHasErrors('tags.0');
     }
 
@@ -200,6 +200,28 @@ class TagsTest extends TestCase
 
         $this->assertSame($hash, $sam->fresh()->password);
         $this->assertSame('Sam O.', $sam->fresh()->name);
+    }
+
+    public function test_a_person_has_a_start_date_and_someone_they_report_to(): void
+    {
+        $sam = User::factory()->create();
+        $helena = User::factory()->create(['name' => 'Helena Brandt']);
+
+        $this->put(route('people.update', $sam), ['name' => $sam->name, 'email' => $sam->email, 'manager_id' => $sam->id])
+            ->assertSessionHasErrors(['manager_id' => 'Someone can’t be their own manager.']);
+        $this->put(route('people.update', $sam), ['name' => $sam->name, 'email' => $sam->email, 'manager_id' => $helena->id, 'started_on' => '2024-03-04'])
+            ->assertSessionHasNoErrors();
+
+        $sam->refresh();
+        $this->assertSame('2024-03-04', $sam->started_on->toDateString());
+        $this->assertTrue($sam->manager->is($helena));
+        $this->assertSame([$sam->id], $helena->reports->modelKeys());
+        $this->get(route('directory.show', $sam))->assertOk()->assertSeeInOrder(['Reports to', 'Helena Brandt']);
+
+        $tom = User::factory()->create(['manager_id' => $sam->id]);
+        $this->put(route('people.update', $helena), ['name' => $helena->name, 'email' => $helena->email, 'manager_id' => $tom->id])
+            ->assertSessionHasErrors(['manager_id' => "{$tom->name} already reports to Helena Brandt, so can’t be their manager."]);
+        $this->assertNull($helena->fresh()->manager_id);
     }
 
     public function test_changes_that_would_leave_nobody_able_to_edit_tags_and_people_are_refused(): void

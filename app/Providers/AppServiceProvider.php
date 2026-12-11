@@ -8,6 +8,8 @@ use App\Models\PolicyDocument;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Approvals;
+use App\Services\ExpiringSoon;
+use App\Services\SafetyWeek;
 use App\Services\Workspace;
 use App\Support\CurrentUser;
 use App\Support\Exports;
@@ -41,6 +43,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('actions-page', fn (User $user): bool => $user->hasPermission('actions.view') || $user->hasPermission('shared_actions.view'));
         Gate::define('approvals', fn (User $user): bool => Approvals::appliesTo($user));
         Gate::define('corrective-actions', fn (User $user): bool => $user->hasPermission('incidents.view_all') || $user->hasPermission('risks.view') || $user->hasPermission('inspections.view') || CorrectiveAction::where('owner_id', $user->id)->exists());
+        Gate::define('expiring-soon', fn (User $user): bool => ExpiringSoon::sourcesFor($user) !== []);
+        Gate::define('safety-week', fn (User $user): bool => SafetyWeek::isVisibleTo($user));
         Gate::define('exports-page', fn (User $user): bool => Exports::for($user) !== []);
         Gate::define('tags-page', fn (User $user): bool => $user->hasPermission('tags.view') || $user->hasPermission('departments.view') || $user->hasPermission('people.view'));
 

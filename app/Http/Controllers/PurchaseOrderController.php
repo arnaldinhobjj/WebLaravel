@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Budget;
 use App\Models\EmailTemplate;
+use App\Models\InterestDeclaration;
 use App\Models\PurchaseOrder;
 use App\Models\StockItem;
 use App\Models\Supplier;
@@ -97,6 +98,7 @@ class PurchaseOrderController extends Controller
 
         return view('purchase-orders.show', [
             'order' => $order,
+            'interest' => in_array($order->status, ['draft', 'submitted', 'approved'], true) ? InterestDeclaration::heldBy($me, $order->supplier_id) : null,
             'budgetCheck' => $order->status === 'submitted' && ($me->can('purchase_orders.approve') || $me->can('budgets.view')) ? Budget::checkFor($order) : null,
             'me' => $me,
             'moves' => array_values(array_filter(array_keys(PurchaseOrder::MOVES), fn (string $move): bool => $move !== 'receive' && $order->allows($move, $me))),

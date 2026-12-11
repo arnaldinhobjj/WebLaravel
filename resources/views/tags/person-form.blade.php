@@ -52,6 +52,21 @@
                     </select>
                     @error('department_id') <p class="field-error">{{ $message }}</p> @enderror
                 </label>
+                <label class="field">
+                    <span>Reports to</span>
+                    <select name="manager_id" @error('manager_id') aria-invalid="true" @enderror>
+                        <option value="">Nobody</option>
+                        @foreach ($managers as $manager)
+                            <option value="{{ $manager->id }}" @selected((string) old('manager_id', $person->manager_id) === (string) $manager->id)>{{ $manager->name }}</option>
+                        @endforeach
+                    </select>
+                    @error('manager_id') <p class="field-error">{{ $message }}</p> @enderror
+                </label>
+                <label class="field">
+                    <span>Started on <small class="muted">(for probation and anniversaries)</small></span>
+                    <input type="date" name="started_on" value="{{ old('started_on', $person->started_on?->toDateString()) }}" @error('started_on') aria-invalid="true" @enderror>
+                    @error('started_on') <p class="field-error">{{ $message }}</p> @enderror
+                </label>
             </div>
 
             <fieldset class="check-list">

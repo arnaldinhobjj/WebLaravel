@@ -36,7 +36,7 @@ class EquipmentCalibrationController extends Controller
 
         $certificate = $request->file('certificate');
         if ($certificate !== null) {
-            $files->assertAcceptable($certificate);
+            $files->assertAcceptableFor($certificate, 'certificate', 'calibration');
         }
 
         $me = CurrentUser::get();

@@ -90,6 +90,31 @@
                     </div>
                 @endif
             @endif
+
+            @if ($safety !== [])
+                <h3 class="sub-title" id="safety">Safety records</h3>
+                <div class="card table-scroll">
+                    <table class="access-table">
+                        <thead><tr><th>Register</th><th>Items</th><th>Needs attention</th><th>Due soon</th></tr></thead>
+                        <tbody>
+                            @foreach ($safety as $register)
+                                <tr>
+                                    <td><a href="{{ $register['url'] }}">{{ $register['label'] }}</a></td>
+                                    <td>{{ $register['total'] }}</td>
+                                    <td>
+                                        @forelse ($register['attention'] as $item)
+                                            <div><a href="{{ $item['url'] }}">{{ $item['name'] }}</a> <span class="due-badge is-overdue">{{ $item['status'] }}</span></div>
+                                        @empty
+                                            <span class="muted">All in date</span>
+                                        @endforelse
+                                    </td>
+                                    <td>@if ($register['soon'] > 0)<span class="due-badge">{{ $register['soon'] }}</span>@else<span class="muted">—</span>@endif</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
         </div>
 
         <aside class="ticket-sidebar">

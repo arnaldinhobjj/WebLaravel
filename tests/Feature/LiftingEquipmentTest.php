@@ -46,6 +46,8 @@ class LiftingEquipmentTest extends TestCase
         $this->post(route('lifting.examinations.store', $item), ['examined_on' => '2026-12-09', 'examiner' => 'Allied Inspections', 'result' => 'fail', 'defects' => 'Link stretched'])
             ->assertSessionHas('status', 'LE-07 is not safe to use. Take it out of service and label it until it is repaired and re-examined.');
         $this->assertSame('unsafe', $item->refresh()->status());
+        $this->post(route('lifting.examinations.store', $item), ['examined_on' => '2026-12-01', 'examiner' => 'Allied Inspections', 'result' => 'fail', 'defects' => 'Hook latch missing'])
+            ->assertSessionHas('status', 'Examination saved. The one on 9 Dec 2026 is later, so it still decides whether LE-07 can be used.');
 
         // Six months on, an in-date pass lapses.
         $this->post(route('lifting.examinations.store', $item), ['examined_on' => '2026-12-09', 'examiner' => 'Allied Inspections', 'result' => 'pass']);

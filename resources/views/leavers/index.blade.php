@@ -46,6 +46,18 @@
                 </div>
             @endif
 
+            @if ($exitSummary !== null && $exitSummary['interviews'] > 0)
+                <h3 class="sub-title">Why people leave <small class="muted">({{ $exitSummary['interviews'] }} exit {{ str('interview')->plural($exitSummary['interviews']) }} in the last {{ \App\Models\ExitInterview::SUMMARY_MONTHS }} months, HR only)</small></h3>
+                <div class="card">
+                    <ul class="plain-list">
+                        @foreach ($exitSummary['reasons'] as $reason => $count)
+                            <li>{{ \App\Models\ExitInterview::REASONS[$reason] ?? $reason }} <span class="muted">· {{ $count }}</span></li>
+                        @endforeach
+                    </ul>
+                    <p class="muted small">Would come back: {{ collect(\App\Models\ExitInterview::WOULD_RETURN)->map(fn (string $label, string $value): string => $label.' '.($exitSummary['would_return'][$value] ?? 0))->implode(', ') }}</p>
+                </div>
+            @endif
+
             <h3 class="sub-title">Standard task list</h3>
             <div class="card">
                 @if ($tasks->isEmpty())

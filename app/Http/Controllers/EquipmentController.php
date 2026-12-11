@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -174,14 +175,26 @@ class EquipmentController extends Controller
             'purchase_cost' => ['nullable', 'string', 'max:20', 'regex:'.PurchaseOrder::PRICE_PATTERN],
             'warranty_ends_on' => ['nullable', 'date', 'after_or_equal:purchased_on'],
             'calibration_every_months' => ['nullable', 'integer', 'min:1', 'max:60'],
+            'useful_life_years' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'residual' => ['nullable', 'string', 'max:20', 'regex:'.PurchaseOrder::PRICE_PATTERN],
+            'disposed_on' => ['nullable', 'date', 'before_or_equal:today', 'after_or_equal:purchased_on', 'prohibited_unless:status,retired', 'required_with:disposal_proceeds'],
+            'disposal_proceeds' => ['nullable', 'string', 'max:20', 'regex:'.PurchaseOrder::PRICE_PATTERN],
             'notes' => ['nullable', 'string', 'max:5000'],
         ], [
             'asset_tag.unique' => 'Another piece of equipment has this asset tag.',
             'asset_tag.regex' => 'Use letters, numbers and dashes only.',
+            'disposed_on.prohibited_unless' => 'Only retired equipment can be disposed of: set the status to Retired.',
+            'disposed_on.required_with' => 'Say when it was sold.',
         ]);
 
-        $data['purchase_cost_cents'] = ($data['purchase_cost'] ?? '') === '' ? null : PurchaseOrder::parseCents($data['purchase_cost']);
-        unset($data['purchase_cost']);
+        foreach (['purchase_cost' => 'purchase_cost_cents', 'residual' => 'residual_cents', 'disposal_proceeds' => 'disposal_cents'] as $field => $column) {
+            $data[$column] = ($data[$field] ?? '') === '' ? null : PurchaseOrder::parseCents($data[$field]);
+            unset($data[$field]);
+        }
+
+        if ($data['residual_cents'] !== null && ($data['purchase_cost_cents'] === null || $data['residual_cents'] > $data['purchase_cost_cents'])) {
+            throw ValidationException::withMessages(['residual' => 'The residual value can’t be more than the cost.']);
+        }
 
         return $data;
     }

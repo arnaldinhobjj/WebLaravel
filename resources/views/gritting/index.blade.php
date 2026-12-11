@@ -54,7 +54,7 @@
                         <fieldset class="check-list">
                             <legend>Areas gritted</legend>
                             @foreach ($active as $area)
-                                <label class="check"><input type="checkbox" name="areas[]" value="{{ $area->id }}" @checked(in_array((string) $area->id, (array) old('areas', $active->pluck('id')->map(fn ($id) => (string) $id)->all()), true))> {{ $area->name }}</label>
+                                <label class="check"><input type="checkbox" name="areas[]" value="{{ $area->id }}" @checked(in_array((string) $area->id, $errors->hasBag('run') ? array_map('strval', (array) old('areas', [])) : $active->pluck('id')->map(fn ($id) => (string) $id)->all(), true))> {{ $area->name }}</label>
                             @endforeach
                             @error('areas', 'run') <p class="field-error">{{ $message }}</p> @enderror
                         </fieldset>

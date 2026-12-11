@@ -1,7 +1,7 @@
 {{-- The viewer's own day: each part shows only when it applies to them. --}}
 @php
     $nothing = ($data['shifts'] ?? collect())->isEmpty() && ($data['bookings'] ?? collect())->isEmpty() && $data['actions']->isEmpty()
-        && $data['keys']->isEmpty() && ($data['parcels'] ?? collect())->isEmpty() && ($data['policies'] ?? collect())->isEmpty();
+        && $data['keys']->isEmpty() && ($data['parcels'] ?? collect())->isEmpty() && ($data['policies'] ?? collect())->isEmpty() && ($data['more'] ?? []) === [];
 @endphp
 <p class="my-day-date muted">{{ today()->format('l j F') }}</p>
 @if ($nothing)
@@ -40,6 +40,14 @@
         @foreach ($data['policies'] ?? [] as $policy)
             <li class="dashboard-list-item">
                 <span class="dashboard-list-text"><x-icon name="shield" :size="14" /> Read and confirm <a href="{{ route('policies.show', $policy) }}">{{ $policy->title }}</a></span>
+            </li>
+        @endforeach
+        @foreach ($data['more'] ?? [] as $item)
+            <li class="dashboard-list-item">
+                <span class="dashboard-list-text"><x-icon :name="$item['icon']" :size="14" /> <a href="{{ $item['url'] }}">{{ $item['text'] }}</a>@if ($item['note']) <span class="muted">· {{ $item['note'] }}</span>@endif</span>
+                @if ($item['badge'])
+                    <span @class(['due-badge', 'is-overdue' => $item['overdue']])>{{ $item['badge'] }}</span>
+                @endif
             </li>
         @endforeach
     </ul>

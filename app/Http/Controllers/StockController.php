@@ -65,6 +65,7 @@ class StockController extends Controller
             'item' => $item->load('supplier'),
             'warehouses' => $warehouses,
             'levels' => $warehouses->mapWithKeys(fn (Warehouse $warehouse): array => [$warehouse->id => (int) ($levels[$warehouse->id] ?? 0)]),
+            'batches' => $item->batches()->with('warehouse')->get(),
             'movements' => $item->movements()->with(['warehouse', 'toWarehouse', 'user', 'workOrder:id,title', 'purchaseOrder:id'])->limit(100)->get(),
             'canSeeWorkOrders' => $me->can('work_orders.view'),
             'canSeePurchaseOrders' => $me->can('purchase_orders.view'),

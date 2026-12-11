@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\FuelFillUp;
 use App\Models\ParkingPermit;
+use App\Models\PenaltyCharge;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleReading;
@@ -59,12 +60,16 @@ class VehicleController extends Controller
     {
         $vehicle->load(['driver', 'readings.user']);
         $readings = $vehicle->readings;
+        $me = CurrentUser::get();
 
         return view('fleet.show', [
             'vehicle' => $vehicle,
             'readings' => $readings->take(20),
             'milesThisYear' => $this->distanceSince($readings, today()->startOfYear()),
             'checks' => $vehicle->checks()->with('user')->limit(10)->get(),
+            'charges' => $me->can('penalty_charges.view')
+                ? PenaltyCharge::with('driver')->visibleTo($me)->where('vehicle_id', $vehicle->id)->orderByDesc('issued_on')->orderByDesc('id')->limit(10)->get()
+                : collect(),
             ...$this->fuel($vehicle),
         ]);
     }

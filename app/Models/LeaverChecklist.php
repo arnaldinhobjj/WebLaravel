@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A leaver's checklist: the standard tasks as they were on the day it was
@@ -42,6 +43,14 @@ class LeaverChecklist extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_id');
+    }
+
+    /**
+     * @return HasOne<ExitInterview, $this>
+     */
+    public function exitInterview(): HasOne
+    {
+        return $this->hasOne(ExitInterview::class);
     }
 
     /**

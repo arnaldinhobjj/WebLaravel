@@ -45,8 +45,16 @@ class StoreDashboardWidgetRequest extends DashboardWidgetRequest
                     $validator->errors()->add('type', 'You don’t have access to the in/out board.');
                 }
 
+                if ($type === DashboardWidgetType::Anniversaries && ! $this->editor()->can('directory.view')) {
+                    $validator->errors()->add('type', 'You don’t have access to the people directory.');
+                }
+
                 if ($type === DashboardWidgetType::ChecksDue && ! collect(DashboardWidgetType::CHECKS_DUE_PERMISSIONS)->contains(fn (string $permission): bool => $this->editor()->can($permission))) {
                     $validator->errors()->add('type', 'You don’t have access to any of the safety registers.');
+                }
+
+                if ($type === DashboardWidgetType::ExpiringSoon && ! $this->editor()->can('expiring-soon')) {
+                    $validator->errors()->add('type', 'You don’t have access to any of the registers with end dates.');
                 }
 
                 if ($type === DashboardWidgetType::Table) {

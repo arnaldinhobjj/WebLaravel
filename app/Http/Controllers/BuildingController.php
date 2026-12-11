@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Building;
 use App\Models\Incident;
 use App\Models\User;
+use App\Services\BuildingSafety;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -64,6 +65,7 @@ class BuildingController extends Controller
                 ? Incident::visibleTo($me)->where('building_id', $building->id)->where('status', '!=', 'closed')->orderByDesc('occurred_at')->get()
                 : null,
             'workOrders' => $me->can('work_orders.view') ? $building->workOrders()->active()->with('assignee')->orderBy('due_on')->get() : null,
+            'safety' => (new BuildingSafety($building, $me))->registers(),
         ]);
     }
 
