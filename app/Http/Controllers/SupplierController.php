@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\DeliveryDiscrepancy;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
 use App\Models\SupplierRating;
+use App\Models\SupplierReturn;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -70,12 +72,34 @@ class SupplierController extends Controller
                 : null,
             'shipments' => $me->can('shipments.view') ? $supplier->shipments()->limit(20)->get() : null,
             'contracts' => $me->can('contracts.view') ? $supplier->contracts()->orderByDesc('starts_on')->get() : null,
+            'discrepancies' => $me->can('discrepancies.view')
+                ? $this->openThenRecent(DeliveryDiscrepancy::where('supplier_id', $supplier->id)->orderByDesc('received_on')->orderByDesc('id'), DeliveryDiscrepancy::OPEN_STATUSES)
+                : null,
+            'returns' => $me->can('supplier_returns.view')
+                ? $this->openThenRecent(SupplierReturn::with('lines')->where('supplier_id', $supplier->id)->orderByDesc('id'), SupplierReturn::OPEN_STATUSES)
+                : null,
             'certificates' => $supplier->certificates()->get(),
             'scorecard' => $supplier->scorecard(),
             'ratings' => $supplier->ratings()->with(['user', 'purchaseOrder'])->latest('id')->limit(20)->get(),
             'ordersToRate' => $canRate ? $this->ordersToRate($supplier) : null,
             'chosenOrder' => $request->integer('order') ?: null,
         ]);
+    }
+
+    /**
+     * Every open record, then the latest closed ones, up to ten in all.
+     *
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $query
+     * @param  list<string>  $openStatuses
+     * @return \Illuminate\Support\Collection<int, TModel>
+     */
+    private function openThenRecent(Builder $query, array $openStatuses): \Illuminate\Support\Collection
+    {
+        $open = (clone $query)->whereIn('status', $openStatuses)->get();
+
+        return $open->toBase()->concat((clone $query)->whereNotIn('status', $openStatuses)->limit(max(0, 10 - $open->count()))->get());
     }
 
     /**

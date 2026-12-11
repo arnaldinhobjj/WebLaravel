@@ -8,6 +8,9 @@
             <h2 class="section-title">Directory <x-icon name="user" :size="26" class="title-icon" /></h2>
             <p class="page-sub">Everyone at Fort Vale: what they do, where they sit and how to reach them.</p>
         </div>
+        <div class="page-head-actions">
+            <a href="{{ route('directory.org-chart') }}" class="btn">Org chart</a>
+        </div>
     </div>
 
     <form method="GET" action="{{ route('directory.index') }}" class="filters" data-auto-submit>

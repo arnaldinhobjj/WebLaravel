@@ -2,50 +2,107 @@
 
 namespace Tests\Feature;
 
+use App\Models\AccessReview;
 use App\Models\AfterHoursRequest;
+use App\Models\AlarmActivation;
 use App\Models\AsbestosItem;
+use App\Models\Audit;
+use App\Models\AuditFinding;
+use App\Models\BackupJob;
+use App\Models\Building;
+use App\Models\BuildingCertificate;
+use App\Models\CardTransaction;
+use App\Models\CctvRequest;
+use App\Models\ChangeRequest;
 use App\Models\CleaningArea;
 use App\Models\CleaningLog;
+use App\Models\CompanyCard;
+use App\Models\CompanyEvent;
+use App\Models\Complaint;
+use App\Models\ContinuityPlan;
 use App\Models\Contract;
+use App\Models\ContractorVisit;
 use App\Models\CorrectiveAction;
+use App\Models\CourierBooking;
+use App\Models\CustomerReturn;
+use App\Models\DataBreach;
+use App\Models\DataRequest;
 use App\Models\Defibrillator;
+use App\Models\DeliveryDiscrepancy;
 use App\Models\DockBooking;
 use App\Models\DseAssessment;
 use App\Models\EmergencyLight;
 use App\Models\Equipment;
 use App\Models\EquipmentCalibration;
+use App\Models\EvacuationPlan;
+use App\Models\FgasUnit;
 use App\Models\FireAlarmTest;
 use App\Models\FireCallPoint;
 use App\Models\FireDoor;
 use App\Models\FireExtinguisher;
+use App\Models\FireRiskAssessment;
+use App\Models\Forklift;
+use App\Models\ForkliftOperator;
 use App\Models\Fridge;
+use App\Models\Gift;
+use App\Models\HealthSurveillanceEnrolment;
+use App\Models\InsurancePolicy;
+use App\Models\InterestConfirmation;
+use App\Models\InterestDeclaration;
+use App\Models\ItRenewal;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
 use App\Models\LeaveRequest;
+use App\Models\LegalRequirement;
+use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
+use App\Models\LockupCheck;
 use App\Models\LoneWorkSession;
 use App\Models\Meeting;
 use App\Models\OnCallWeek;
+use App\Models\PackagingMovement;
+use App\Models\PackagingType;
 use App\Models\Parcel;
 use App\Models\PatAppliance;
+use App\Models\PenaltyCharge;
 use App\Models\PestSighting;
 use App\Models\PestVisit;
 use App\Models\PpeIssue;
+use App\Models\PressureSystem;
+use App\Models\Probation;
+use App\Models\PurchaseRequest;
+use App\Models\RackingRun;
+use App\Models\RetentionRule;
+use App\Models\RightToWorkCheck;
+use App\Models\SafetyRole;
 use App\Models\SafetyStation;
+use App\Models\ServiceOutage;
+use App\Models\Shift;
+use App\Models\ShiftSwap;
 use App\Models\SiteInduction;
 use App\Models\SiteKey;
+use App\Models\SoftwareSubscription;
+use App\Models\StockBatch;
+use App\Models\StockItem;
 use App\Models\Substance;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
+use App\Models\SupplierReturn;
 use App\Models\SupplyRequest;
 use App\Models\Tag;
+use App\Models\Timesheet;
 use App\Models\TrainingCourse;
 use App\Models\TrainingRecord;
+use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\VehicleBooking;
+use App\Models\Warehouse;
 use App\Models\WaterCheck;
 use App\Models\WaterOutlet;
+use App\Models\WhistleblowingReport;
+use App\Models\YardTrailer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -401,5 +458,495 @@ class DueDateReminderTest extends TestCase
         $this->travelTo('2026-12-13 07:00:00');
         $this->artisan('reminders:send');
         $this->assertSame('Tom Achebe’s last day is today', $hr->fresh()->notifications()->latest('id')->first()->data['title']);
+    }
+
+    public function test_the_newer_safety_registers_remind_whoever_looks_after_them(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $building = Building::factory()->create(['name' => 'Building C']);
+        $fireSafety = User::factory()->withPermissions('fire_safety.edit', 'peeps.edit')->create();
+        $facilities = User::factory()->withPermissions('building_certificates.edit', 'lev.edit', 'safety_roles.edit')->create();
+        $warehouse = User::factory()->withPermissions('racking.edit', 'forklifts.edit')->create();
+
+        $assessment = FireRiskAssessment::create(['building_id' => $building->id, 'assessed_on' => '2025-06-01', 'assessor' => 'J. Reid', 'risk_level' => 'moderate', 'review_months' => 12]);
+        $assessment->actions()->create(['description' => 'Replace the stair 2 door closer', 'priority' => 'high', 'due_on' => '2025-06-08']);
+        BuildingCertificate::create(['building_id' => $building->id, 'kind' => 'gas_safety', 'issued_on' => '2025-11-01', 'expires_on' => '2026-11-01', 'satisfactory' => true]);
+        $run = RackingRun::create(['reference' => 'AISLE 4']);
+        $run->inspections()->create(['inspected_on' => '2026-12-01', 'kind' => 'expert', 'inspector' => 'R. Patel']);
+        $run->damages()->create(['found_on' => '2026-12-09', 'position' => 'Bay 5', 'severity' => 'red', 'description' => 'Beam dropped']);
+        $truck = Forklift::create(['reference' => 'FLT 2', 'kind' => 'counterbalance']);
+        $truck->checks()->create(['checked_on' => '2026-12-09', 'passed' => false, 'faults' => ['brakes'], 'notes' => 'Soft brakes']);
+        $driver = User::factory()->create(['name' => 'Derek Lamar']);
+        ForkliftOperator::create(['user_id' => $driver->id, 'kinds' => ['counterbalance'], 'trained_on' => '2023-11-01', 'expires_on' => '2026-11-20']);
+        $hood = LevSystem::create(['reference' => 'LEV 2', 'name' => 'Dust extractor', 'controls' => 'Wood dust', 'exam_months' => 14]);
+        $hood->examinations()->create(['examined_on' => '2026-12-01', 'examiner' => 'AirSafe', 'passed' => false, 'findings' => 'Split duct']);
+        EvacuationPlan::create(['user_id' => User::factory()->create(['name' => 'Sam Okafor'])->id, 'needs' => ['mobility'], 'route' => 'Ground floor door', 'temporary_until' => '2026-12-01', 'reviewed_on' => '2026-11-01']);
+        $role = SafetyRole::create(['name' => 'Fire marshal']);
+        $role->targets()->create(['building_id' => $building->id, 'needed' => 1]);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertEqualsCanonicalizing([
+            '1 fire risk assessment to review or act on — 1 with overdue actions. First: Building C.',
+            '1 evacuation plan to review — 1 temporary and now ended. First: Sam Okafor.',
+        ], $bells($fireSafety));
+        $this->assertEqualsCanonicalizing([
+            '1 building certificate to renew or put right — 1 expired or unsatisfactory. First: Building C Gas safety.',
+            '1 extraction system to examine or repair — 1 failed. First: LEV 2.',
+            '1 safety role short of cover today — First: Building C Fire marshal.',
+        ], $bells($facilities));
+        $this->assertEqualsCanonicalizing([
+            '1 racking run to inspect or repair — 1 with red damage, to keep out of use. First: AISLE 4.',
+            '1 forklift off the road after a failed check — First: FLT 2.',
+            '1 forklift licence expired or due for a refresher — 1 expired. First: Derek Lamar.',
+        ], $bells($warehouse));
+
+        // Weekly, except safety role cover, which is checked each day.
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+        $this->travelTo('2026-12-11 07:00:00');
+        $this->artisan('reminders:send');
+        $this->assertCount(4, $bells($facilities));
+        $this->assertCount(3, $bells($warehouse));
+    }
+
+    public function test_people_registers_remind_hr_fleet_training_and_managers(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $hr = User::factory()->withPermissions('right_to_work.edit', 'health_surveillance.edit', 'probation.view_all')->create();
+        $fleet = User::factory()->withPermissions('driving_licences.edit')->create();
+        $trainer = User::factory()->withPermissions('training_requests.manage')->create();
+        $priya = User::factory()->create(['name' => 'Priya Natarajan']);
+        $sam = User::factory()->create(['name' => 'Sam Okafor', 'started_on' => '2025-11-01', 'manager_id' => $priya->id]);
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        foreach (User::whereKeyNot($sam->id)->get() as $person) {
+            RightToWorkCheck::create(['user_id' => $person->id, 'checked_on' => '2026-01-05', 'method' => 'manual', 'document' => 'passport_uk']);
+        }
+
+        VehicleBooking::create(['vehicle_id' => Vehicle::factory()->create()->id, 'user_id' => $tom->id, 'starts_at' => '2026-12-14 09:00', 'ends_at' => '2026-12-14 17:00', 'purpose' => 'Site visit']);
+        HealthSurveillanceEnrolment::create(['user_id' => $sam->id, 'kind' => 'hearing']);
+        Probation::create(['user_id' => $sam->id, 'starts_on' => '2026-09-01', 'midpoint_on' => '2026-12-01', 'ends_on' => '2027-03-01']);
+        TrainingRequest::create(['user_id' => $sam->id, 'title' => 'Forklift novice', 'reason' => 'Goods-in', 'status' => 'pending']);
+        TrainingRequest::create(['user_id' => $tom->id, 'title' => 'First aid at work', 'reason' => 'Nights', 'status' => 'approved', 'decided_at' => now()]);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertEqualsCanonicalizing([
+            '1 right-to-work check missing or due a follow-up — 1 missing or run out. First: Sam Okafor.',
+            '1 health check to arrange or follow up — 1 overdue, never done or referred. First: Sam Okafor hearing (audiometry).',
+            '1 probation with a review due — First: Sam Okafor.',
+        ], $bells($hr));
+        $this->assertSame(['1 driver needing a licence check — 1 overdue, missing or not to drive. First: Tom Achebe.'], $bells($fleet));
+        $this->assertSame(['1 approved training request to book — First: Tom Achebe First aid at work.'], $bells($trainer));
+        $this->assertEqualsCanonicalizing([
+            'Sam Okafor’s midpoint probation review is due — Talk through how they’re getting on and write it up.',
+            'Sam Okafor asked for training: Forklift novice — Approve or decline it.',
+            '1 person in your team is overdue an appraisal or one-to-one — First: Sam Okafor.',
+        ], $bells($priya));
+        $this->assertSame([], $bells($sam));
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+    }
+
+    public function test_timesheets_shift_swaps_and_events_send_reminders(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $planner = User::factory()->withPermissions('shifts.edit')->create();
+        $approver = User::factory()->withPermissions('timesheets.approve')->create();
+        $priya = User::factory()->create(['name' => 'Priya Natarajan']);
+        $tom = User::factory()->create(['name' => 'Tom Achebe', 'manager_id' => $priya->id]);
+        $sam = User::factory()->create(['name' => 'Sam Okafor']);
+
+        Timesheet::create(['user_id' => $tom->id, 'week_starts_on' => '2026-11-30', 'status' => 'draft']);
+        Timesheet::create(['user_id' => $tom->id, 'week_starts_on' => '2026-12-07', 'status' => 'draft']);
+        Timesheet::create(['user_id' => $tom->id, 'week_starts_on' => '2026-11-23', 'status' => 'submitted', 'submitted_at' => '2026-12-07 17:00']);
+        Timesheet::create(['user_id' => $sam->id, 'week_starts_on' => '2026-11-23', 'status' => 'submitted', 'submitted_at' => '2026-12-09 17:00']);
+        $soon = Shift::create(['user_id' => $sam->id, 'starts_at' => '2026-12-11 06:00', 'ends_at' => '2026-12-11 14:00']);
+        $later = Shift::create(['user_id' => $tom->id, 'starts_at' => '2026-12-18 06:00', 'ends_at' => '2026-12-18 14:00']);
+        ShiftSwap::create(['shift_id' => $soon->id, 'from_user_id' => $sam->id, 'status' => 'offered']);
+        ShiftSwap::create(['shift_id' => $later->id, 'from_user_id' => $tom->id, 'taken_by_id' => $sam->id, 'status' => 'taken']);
+        $event = CompanyEvent::create(['title' => 'Summer barbecue', 'location' => 'Yard', 'starts_at' => '2026-12-11 16:00']);
+        $event->signups()->create(['user_id' => $priya->id, 'status' => 'going']);
+        $event->signups()->create(['user_id' => $sam->id, 'status' => 'waitlist']);
+        CompanyEvent::create(['title' => 'Called off', 'starts_at' => '2026-12-11 12:00', 'cancelled_at' => now()])->signups()->create(['user_id' => $tom->id, 'status' => 'going']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertSame(['Submit your timesheet for the week of 30 Nov — It’s still a draft, so it can’t be approved.'], $bells($tom));
+        $this->assertEqualsCanonicalizing([
+            'Tom Achebe’s timesheet is waiting for approval — Week of 23 Nov, submitted 7 Dec.',
+            'Tomorrow: Summer barbecue — 16:00 at Yard. Can’t make it? Let the next person have your place.',
+        ], $bells($priya));
+        $this->assertSame([], $bells($approver));
+        $this->assertSame(['Shift swap to approve: Fri 18 Dec — Sam Okafor has taken Tom Achebe’s shift.'], $bells($planner));
+        $this->assertSame(['Nobody has taken your shift on Fri 11 Dec yet — It’s still yours unless someone takes it and a rota planner approves.'], $bells($sam));
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $this->assertCount(2, $bells($priya));
+    }
+
+    public function test_security_registers_remind_whoever_looks_after_them(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $guard = User::factory()->withPermissions('lockups.edit', 'alarms.edit', 'contractors.edit')->create();
+        $cctv = User::factory()->withPermissions('cctv.manage')->create();
+        $fleet = User::factory()->withPermissions('penalty_charges.edit')->create();
+        $host = User::factory()->create();
+
+        $warehouse = Building::factory()->create(['name' => 'Warehouse']);
+        $office = Building::factory()->create(['name' => 'Office']);
+        Building::factory()->create(['name' => 'Annex']);
+        LockupCheck::create(['building_id' => $warehouse->id, 'checked_at' => '2026-12-08 18:00', 'alarm_set' => true]);
+        LockupCheck::create(['building_id' => $office->id, 'checked_at' => '2026-12-08 18:00', 'alarm_set' => true]);
+        LockupCheck::create(['building_id' => $office->id, 'checked_at' => '2026-12-09 18:00', 'alarm_set' => true]);
+
+        AlarmActivation::create(['building_id' => $warehouse->id, 'activated_at' => '2026-12-07 02:10', 'cause' => 'unknown']);
+        AlarmActivation::create(['building_id' => $warehouse->id, 'activated_at' => '2026-12-09 02:10', 'cause' => 'unknown']);
+        AlarmActivation::create(['building_id' => $office->id, 'activated_at' => '2026-12-07 03:00', 'cause' => 'false_alarm']);
+
+        CctvRequest::create(['requested_by_id' => $host->id, 'reason' => 'incident', 'cameras' => 'Goods in', 'footage_from' => '2026-12-06 02:00', 'footage_to' => '2026-12-06 03:00', 'status' => 'pending'])
+            ->forceFill(['created_at' => '2026-12-07 09:00'])->save();
+        CctvRequest::create(['requested_by_id' => $host->id, 'reason' => 'incident', 'cameras' => 'Car park', 'footage_from' => '2026-12-09 02:00', 'footage_to' => '2026-12-09 03:00', 'status' => 'pending']);
+        CctvRequest::create(['requested_by_id' => $host->id, 'reason' => 'insurance', 'cameras' => 'Yard', 'footage_from' => '2026-11-01 02:00', 'footage_to' => '2026-11-01 03:00', 'status' => 'released', 'released_to' => 'Acme Insurance', 'released_at' => '2026-11-03 10:00', 'keep_until' => '2026-12-09']);
+
+        ContractorVisit::create(['company' => 'Kestrel Roofing', 'contact_name' => 'Jo Price', 'work' => 'Gutters', 'host_id' => $host->id, 'signed_in_at' => '2026-12-08 08:00', 'rams_checked' => true, 'inducted' => true]);
+        ContractorVisit::create(['company' => 'Late Sparks', 'contact_name' => 'Mo Reid', 'work' => 'Lighting', 'signed_in_at' => '2026-12-09 07:30', 'rams_checked' => true, 'inducted' => true]);
+        ContractorVisit::create(['company' => 'Early Glazing', 'contact_name' => 'Ali Shah', 'work' => 'Windows', 'signed_in_at' => '2026-12-10 06:30', 'rams_checked' => true, 'inducted' => true]);
+
+        PenaltyCharge::create(['registration' => 'KE21STR', 'kind' => 'council', 'issuer' => 'Council', 'reference' => 'PCN1', 'issued_on' => '2026-11-28', 'offence' => 'Parking', 'amount_cents' => 7000, 'discounted_cents' => 3500, 'discount_until' => '2026-12-12', 'status' => 'open']);
+        PenaltyCharge::create(['registration' => 'KE22STR', 'kind' => 'council', 'issuer' => 'Council', 'reference' => 'PCN2', 'issued_on' => '2026-11-01', 'offence' => 'Parking', 'amount_cents' => 7000, 'due_on' => '2026-12-01', 'status' => 'open']);
+        PenaltyCharge::create(['registration' => 'KE23STR', 'kind' => 'council', 'issuer' => 'Council', 'reference' => 'PCN3', 'issued_on' => '2026-11-01', 'offence' => 'Parking', 'amount_cents' => 7000, 'due_on' => '2026-12-01', 'status' => 'appealed']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertEqualsCanonicalizing([
+            'No lock-up recorded on Wed 9 Dec — Warehouse is usually locked up and checked.',
+            'Why did the alarm go off at Warehouse? — On Mon 7 Dec, 02:10. False alarms count towards losing police response, so record the cause.',
+            'Kestrel Roofing is still signed in — Since Tue 8 Dec, 08:00. Sign them out, or the fire roll call will look for them.',
+            'Late Sparks is still signed in — Since Wed 9 Dec, 07:30. Sign them out, or the fire roll call will look for them.',
+        ], $bells($guard));
+        $this->assertEqualsCanonicalizing([
+            'CCTV request waiting for a decision: Goods in — The recorder overwrites footage from 6 Dec on 6 Jan.',
+            'Delete the CCTV copy given to Acme Insurance — It was to be kept until 9 Dec 2026.',
+        ], $bells($cctv));
+        $this->assertSame(['Kestrel Roofing is still signed in — Since Tue 8 Dec, 08:00. Sign them out, or the fire roll call will look for them.'], $bells($host));
+        $this->assertEqualsCanonicalizing([
+            'Pay PCN1 by 12 Dec for the discount — £35.00 to Council.',
+            'PCN2 for KE22STR is overdue — £70.00 to Council.',
+        ], $bells($fleet));
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+    }
+
+    public function test_logistics_registers_remind_whoever_looks_after_them(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $buyer = User::factory()->withPermissions('discrepancies.edit', 'supplier_returns.edit', 'packaging.edit', 'customer_returns.edit')->create();
+        $courierDesk = User::factory()->withPermissions('couriers.edit')->create();
+        $yardLead = User::factory()->withPermissions('yard.edit')->create();
+        $storeman = User::factory()->withPermissions('stock.adjust')->create();
+        $requester = User::factory()->create();
+
+        $nordic = Supplier::factory()->create(['name' => 'Nordic Tools']);
+        DeliveryDiscrepancy::create(['supplier_id' => $nordic->id, 'received_on' => '2026-11-28', 'kind' => 'damaged', 'item' => 'Drill bits', 'status' => 'raised', 'raised_on' => '2026-12-01']);
+        DeliveryDiscrepancy::create(['supplier_id' => $nordic->id, 'received_on' => '2026-12-04', 'kind' => 'short', 'item' => 'Gloves', 'status' => 'raised', 'raised_on' => '2026-12-05']);
+        DeliveryDiscrepancy::create(['supplier_id' => $nordic->id, 'received_on' => '2026-11-01', 'kind' => 'short', 'item' => 'Tape', 'status' => 'open']);
+
+        $authorised = SupplierReturn::create(['supplier_id' => $nordic->id, 'reason' => 'damaged', 'status' => 'authorised', 'authorised_on' => '2026-12-01']);
+        $sentBack = SupplierReturn::create(['supplier_id' => $nordic->id, 'reason' => 'damaged', 'status' => 'sent', 'sent_on' => '2026-10-20']);
+        SupplierReturn::create(['supplier_id' => $nordic->id, 'reason' => 'damaged', 'status' => 'sent', 'sent_on' => '2026-11-20']);
+
+        $pallet = PackagingType::create(['name' => 'CHEP pallet', 'deposit_cents' => 800]);
+        PackagingMovement::create(['packaging_type_id' => $pallet->id, 'counterparty' => 'Acme Foods', 'direction' => 'in', 'quantity' => 10, 'moved_on' => '2026-09-01']);
+        PackagingMovement::create(['packaging_type_id' => $pallet->id, 'counterparty' => 'Brook Dairy', 'direction' => 'out', 'quantity' => 4, 'moved_on' => '2026-12-01']);
+
+        $parcel = ['requested_by_id' => $requester->id, 'address' => '1 High Street', 'postcode' => 'BA1 1AA', 'contents' => 'Papers', 'parcels' => 1, 'service' => 'standard'];
+        $mill = CourierBooking::create([...$parcel, 'recipient' => 'Mill Ltd', 'status' => 'requested', 'needed_by' => '2026-12-11']);
+        $mill->forceFill(['created_at' => '2026-12-09 15:00'])->save();
+        CourierBooking::create([...$parcel, 'recipient' => 'Fresh Ltd', 'status' => 'requested']);
+        $quay = CourierBooking::create([...$parcel, 'recipient' => 'Quay Ltd', 'status' => 'booked', 'carrier' => 'dpd', 'collection_on' => '2026-12-09']);
+        $slow = CourierBooking::create([...$parcel, 'recipient' => 'Slow Ltd', 'status' => 'collected', 'carrier' => 'ups', 'collection_on' => '2026-12-01']);
+
+        $warehouse = Building::factory()->create(['name' => 'Warehouse']);
+        $trailer = ['building_id' => $warehouse->id, 'purpose' => 'inbound', 'load' => 'loaded'];
+        YardTrailer::create([...$trailer, 'trailer_number' => 'TR 100', 'haulier' => 'Haulfast', 'arrived_at' => '2026-12-07 06:00']);
+        YardTrailer::create([...$trailer, 'trailer_number' => 'TR 200', 'haulier' => 'Haulfast', 'arrived_at' => '2026-12-09 06:00']);
+        YardTrailer::create([...$trailer, 'trailer_number' => 'TR 300', 'haulier' => 'Haulfast', 'arrived_at' => '2026-12-01 06:00', 'departed_at' => '2026-12-02 06:00']);
+
+        $sealant = StockItem::factory()->create(['name' => 'Fire sealant', 'unit' => 'tubes', 'min_level' => 0]);
+        $store = Warehouse::factory()->create(['name' => 'Main store']);
+        $batch = ['stock_item_id' => $sealant->id, 'warehouse_id' => $store->id, 'received_on' => '2026-06-01'];
+        StockBatch::create([...$batch, 'lot_number' => 'A0', 'expires_on' => '2026-12-09', 'quantity' => 2]);
+        StockBatch::create([...$batch, 'lot_number' => 'A1', 'expires_on' => '2026-12-15', 'quantity' => 4]);
+        StockBatch::create([...$batch, 'lot_number' => 'A2', 'expires_on' => '2026-12-15', 'quantity' => 0]);
+        StockBatch::create([...$batch, 'lot_number' => 'A3', 'expires_on' => '2027-03-01', 'quantity' => 6]);
+
+        $expected = CustomerReturn::create(['customer' => 'Hillside Clinic', 'reason' => 'faulty', 'item' => 'Filter', 'quantity' => 1, 'status' => 'expected']);
+        $expected->forceFill(['created_at' => '2026-11-20 10:00'])->save();
+        $cameBack = CustomerReturn::create(['customer' => 'Bay Cafe', 'reason' => 'faulty', 'item' => 'Kettle', 'quantity' => 1, 'status' => 'received', 'received_on' => '2026-12-05']);
+        CustomerReturn::create(['customer' => 'Hill Farm', 'reason' => 'faulty', 'item' => 'Kettle', 'quantity' => 1, 'status' => 'received', 'received_on' => '2026-12-09']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertEqualsCanonicalizing([
+            'Chase Nordic Tools about Drill bits — Raised with them on 1 Dec and not put right yet.',
+            "Send {$authorised->number()} back to Nordic Tools — They authorised it on 1 Dec.",
+            "No credit yet for {$sentBack->number()} from Nordic Tools — Sent back on 20 Oct.",
+            'We still hold 10 CHEP pallet from Acme Foods — Nothing has moved since 1 Sep 2026; £80.00 in deposits.',
+            "{$expected->number()} from Hillside Clinic hasn’t arrived — Expected since 20 Nov. Chase the customer, or cancel it.",
+            "Inspect {$cameBack->number()} from Bay Cafe — It came back on 5 Dec.",
+        ], $bells($buyer));
+        $this->assertEqualsCanonicalizing([
+            "Book a courier for {$mill->number()} to Mill Ltd — Asked for on 9 Dec, needed by 11 Dec.",
+            "{$quay->number()} to Quay Ltd wasn’t collected — DPD was booked to collect it on 9 Dec.",
+            "Chase UPS about {$slow->number()} — Collected on 1 Dec and not delivered to Slow Ltd yet.",
+        ], $bells($courierDesk));
+        $this->assertEqualsCanonicalizing([
+            "{$quay->number()} to Quay Ltd wasn’t collected — DPD was booked to collect it on 9 Dec.",
+            "Chase UPS about {$slow->number()} — Collected on 1 Dec and not delivered to Slow Ltd yet.",
+        ], $bells($requester));
+        $this->assertSame(['TR 100 has been in the yard since Mon 7 Dec — Haulfast at Warehouse. Send it on, or ask the haulier to collect it.'], $bells($yardLead));
+        $this->assertEqualsCanonicalizing([
+            'Lot A0 of Fire sealant has expired — 2 tubes left in Main store.',
+            'Lot A1 of Fire sealant expires on 15 Dec — 4 tubes left in Main store.',
+        ], $bells($storeman));
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+    }
+
+    public function test_finance_registers_remind_whoever_looks_after_them(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $buyer = User::factory()->withPermissions('purchase_requests.manage')->create();
+        $it = User::factory()->withPermissions('subscriptions.edit')->create();
+        $insurer = User::factory()->withPermissions('insurance.edit')->create();
+        $giftManager = User::factory()->withPermissions('gifts.manage')->create();
+        $hr = User::factory()->withPermissions('interests.manage')->create();
+        $owner = User::factory()->create();
+        $sam = User::factory()->create(['name' => 'Sam Okafor']);
+        $holder = User::factory()->create();
+
+        $ladder = PurchaseRequest::create(['requested_by_id' => $sam->id, 'item' => 'Ladder', 'quantity' => 1, 'reason' => 'Loft', 'status' => 'pending']);
+        $ladder->forceFill(['created_at' => '2026-12-01 09:00'])->save();
+        PurchaseRequest::create(['requested_by_id' => $sam->id, 'item' => 'Gloves', 'quantity' => 2, 'reason' => 'Yard', 'status' => 'pending'])->forceFill(['created_at' => '2026-12-09 09:00'])->save();
+
+        $card = CompanyCard::create(['holder_id' => $holder->id, 'name' => 'Visa', 'last_four' => '4421']);
+        $line = ['company_card_id' => $card->id, 'amount_cents' => 1800, 'category' => 'travel'];
+        CardTransaction::create([...$line, 'merchant' => 'Trainline', 'spent_on' => '2026-11-30', 'status' => 'unexplained'])->forceFill(['created_at' => '2026-12-01 09:00'])->save();
+        CardTransaction::create([...$line, 'merchant' => 'Hotel', 'spent_on' => '2026-11-18', 'status' => 'queried'])->forceFill(['created_at' => '2026-11-20 09:00'])->save();
+        CardTransaction::create([...$line, 'merchant' => 'Taxi', 'spent_on' => '2026-12-07', 'status' => 'unexplained'])->forceFill(['created_at' => '2026-12-08 09:00'])->save();
+
+        $subscription = ['category' => 'productivity', 'billing' => 'monthly', 'cost_cents' => 10000, 'auto_renews' => true, 'notice_days' => 30, 'status' => 'active', 'owner_id' => $owner->id];
+        SoftwareSubscription::create([...$subscription, 'name' => 'Chat tool', 'renews_on' => '2027-01-15', 'seats_total' => 10, 'seats_used' => 5]);
+        SoftwareSubscription::create([...$subscription, 'name' => 'Old CRM', 'renews_on' => '2026-12-01']);
+        SoftwareSubscription::create([...$subscription, 'name' => 'Design suite', 'renews_on' => '2027-06-01']);
+        SoftwareSubscription::create([...$subscription, 'name' => 'Gone', 'renews_on' => '2026-11-01', 'status' => 'cancelled', 'cancelled_on' => '2026-10-01']);
+
+        $policy = ['premium_cents' => 1840000, 'starts_on' => '2026-01-01', 'owner_id' => $owner->id];
+        $property = InsurancePolicy::create([...$policy, 'kind' => 'property', 'insurer' => 'Harbour Mutual', 'policy_number' => 'HM-1', 'ends_on' => '2027-01-20']);
+        InsurancePolicy::create([...$policy, 'kind' => 'motor', 'insurer' => 'Roadwise', 'policy_number' => 'RW-1', 'ends_on' => '2026-12-20']);
+        InsurancePolicy::create([...$policy, 'kind' => 'cyber', 'insurer' => 'Cyber Co', 'policy_number' => 'CC-1', 'ends_on' => '2026-12-01']);
+        InsurancePolicy::create([...$policy, 'kind' => 'goods', 'insurer' => 'Old Co', 'policy_number' => 'OC-1', 'ends_on' => '2026-09-01']);
+        $property->claims()->create(['incident_on' => '2026-10-01', 'description' => 'Burst pipe in the store.', 'status' => 'open', 'recorded_by_id' => $sam->id]);
+        $property->claims()->create(['incident_on' => '2026-11-01', 'description' => 'Roof leak.', 'status' => 'submitted', 'submitted_on' => '2026-11-20']);
+
+        $gift = ['user_id' => $sam->id, 'direction' => 'received', 'kind' => 'gift', 'description' => 'Whisky', 'value_cents' => 8000, 'occurred_on' => '2026-11-20'];
+        Gift::create([...$gift, 'counterparty' => 'Brightline IT', 'status' => 'pending'])->forceFill(['created_at' => '2026-12-01 09:00'])->save();
+        Gift::create([...$gift, 'counterparty' => 'Nordic Fixings', 'status' => 'declined', 'decided_at' => '2026-11-25 10:00', 'decision_note' => 'No']);
+        Gift::create([...$gift, 'counterparty' => 'CleanCo', 'status' => 'declined', 'decided_at' => '2026-12-08 10:00', 'decision_note' => 'No']);
+
+        InterestDeclaration::create(['user_id' => $sam->id, 'kind' => 'family', 'party' => 'Kestrel', 'details' => 'Brother'])->forceFill(['created_at' => '2026-12-01 09:00'])->save();
+        InterestConfirmation::create(['user_id' => $holder->id, 'confirmed_on' => '2025-11-01']);
+        InterestConfirmation::create(['user_id' => $it->id, 'confirmed_on' => '2026-06-01']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertSame(["{$ladder->number()} is still waiting — 1 × Ladder for Sam Okafor, asked for on 1 Dec."], $bells($buyer));
+        $this->assertEqualsCanonicalizing([
+            'Explain your card payment to Trainline — £18.00 on 30 Nov.',
+            'Explain your card payment to Hotel — £18.00 on 18 Nov, queried by finance.',
+            'Confirm your declarations of interest — You last confirmed on 1 Nov 2025; it’s needed once a year.',
+        ], $bells($holder));
+        $subscriptions = [
+            'Keep Chat tool? — It renews itself on 15 Jan; give notice by 16 Dec to stop it. £1,200.00 a year, and only 5 of 10 licences are used.',
+            'Did Old CRM renew? — It was due to renew on 1 Dec. Mark it renewed or cancelled.',
+        ];
+        $this->assertEqualsCanonicalizing($subscriptions, $bells($it));
+        $insurance = [
+            'Buildings and contents · Harbour Mutual renews on 20 Jan — Policy HM-1, £18,400.00 last year. Get the renewal terms in.',
+            'Motor fleet · Roadwise renews on 20 Dec — Policy RW-1, £18,400.00 last year. Get the renewal terms in.',
+            'Cyber · Cyber Co has ended — Policy CC-1 ended on 1 Dec. Record the renewal, or the cover that replaced it.',
+            'Submit the claim to Harbour Mutual — Burst pipe in the store. Happened on 1 Oct.',
+        ];
+        $this->assertEqualsCanonicalizing($insurance, $bells($insurer));
+        $this->assertEqualsCanonicalizing([...$subscriptions, ...$insurance], $bells($owner));
+        $this->assertSame(['Decide on Sam Okafor’s gift — Gift from Brightline IT, £80.00, declared on 1 Dec.'], $bells($giftManager));
+        $this->assertSame(['Review Sam Okafor’s declaration of interest — Family or close friend there: Kestrel, declared on 1 Dec.'], $bells($hr));
+        $this->assertEqualsCanonicalizing([
+            'Submit the claim to Harbour Mutual — Burst pipe in the store. Happened on 1 Oct.',
+            'Give back the gift from Nordic Fixings — It was declined on 25 Nov. Mark the day you gave it back.',
+            'Confirm your declarations of interest — Please confirm that what you’ve declared is up to date.',
+        ], $bells($sam));
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.')->assertSuccessful();
+    }
+
+    public function test_governance_registers_remind_whoever_looks_after_them_and_keep_concerns_anonymous(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $privacy = User::factory()->withPermissions('data_requests.edit', 'breaches.manage')->create();
+        $assignee = User::factory()->create();
+        $handler = User::factory()->withPermissions('whistleblowing.manage')->create();
+        $raisedOne = User::factory()->withPermissions('whistleblowing.manage')->create();
+        $complaints = User::factory()->withPermissions('complaints.edit', 'audits.edit', 'legal.edit')->create();
+        $owner = User::factory()->create();
+
+        $copyRequest = DataRequest::create(['kind' => 'access', 'requester_name' => 'Jordan Ellis', 'received_on' => '2026-11-17', 'details' => 'X', 'status' => 'open', 'assigned_to_id' => $assignee->id]);
+        $erasure = DataRequest::create(['kind' => 'erasure', 'requester_name' => 'Pat Doyle', 'received_on' => '2026-11-05', 'details' => 'X', 'status' => 'open']);
+        DataRequest::create(['kind' => 'access', 'requester_name' => 'Lee Hart', 'received_on' => '2026-10-01', 'identity_requested_on' => '2026-10-02', 'details' => 'X', 'status' => 'open']);
+
+        $breach = ['description' => 'X', 'status' => 'open'];
+        DataBreach::create([...$breach, 'title' => 'Payroll file emailed out', 'discovered_at' => '2026-12-09 10:00:00']);
+        $visitorBook = DataBreach::create([...$breach, 'title' => 'Visitor book left out', 'discovered_at' => '2026-12-07 09:00:00', 'risk' => 'risk', 'handled_by_id' => $assignee->id]);
+        $laptop = DataBreach::create([...$breach, 'title' => 'Laptop stolen', 'discovered_at' => '2026-12-01 09:00:00']);
+        DataBreach::create([...$breach, 'title' => 'Wrong address on a letter', 'discovered_at' => '2026-12-01 09:00:00', 'risk' => 'unlikely']);
+
+        RetentionRule::create(['record' => 'Accident book', 'category' => 'health_safety', 'keep_months' => 36, 'from_event' => 'the last entry', 'disposal' => 'shred', 'dispose_every_months' => 12, 'owner_id' => $owner->id, 'last_reviewed_on' => '2025-11-01'])->forceFill(['created_at' => '2025-01-01 09:00'])->save();
+        RetentionRule::create(['record' => 'CCTV footage', 'category' => 'security', 'keep_months' => 1, 'from_event' => 'recording', 'disposal' => 'delete', 'owner_id' => $owner->id, 'last_reviewed_on' => '2026-06-01']);
+
+        $concern = ['category' => 'safety', 'details' => 'Secret details', 'status' => 'received'];
+        WhistleblowingReport::create([...$concern, 'reference' => 'WB-AAA111', 'summary' => 'Secret one', 'anonymous' => true])->forceFill(['created_at' => '2026-12-04 09:00'])->save();
+        WhistleblowingReport::create([...$concern, 'reference' => 'WB-BBB222', 'summary' => 'Secret two', 'reporter_id' => $raisedOne->id])->forceFill(['created_at' => '2026-11-20 09:00'])->save();
+        WhistleblowingReport::create([...$concern, 'reference' => 'WB-CCC333', 'summary' => 'Secret three', 'anonymous' => true, 'status' => 'investigating', 'acknowledged_at' => '2026-09-15 10:00', 'handler_id' => $handler->id])->forceFill(['created_at' => '2026-09-14 09:00'])->save();
+
+        $complaint = ['received_on' => '2026-12-07', 'channel' => 'phone', 'category' => 'staff', 'details' => 'X', 'status' => 'open'];
+        $rudeDriver = Complaint::create([...$complaint, 'complainant' => 'Kestrel Foods', 'summary' => 'Rude driver', 'owner_id' => $owner->id]);
+        $latePallets = Complaint::create([...$complaint, 'complainant' => 'Ann Bell', 'summary' => 'Late pallets', 'received_on' => '2026-11-09', 'acknowledged_on' => '2026-11-10']);
+
+        Audit::create(['title' => 'Fire safety', 'planned_on' => '2026-12-15', 'status' => 'planned', 'lead_auditor_id' => $owner->id]);
+        Audit::create(['title' => 'Key register', 'planned_on' => '2026-12-01', 'status' => 'planned']);
+        Audit::create(['title' => 'Stock', 'planned_on' => '2027-03-01', 'status' => 'planned', 'lead_auditor_id' => $owner->id]);
+        $done = Audit::create(['title' => 'Waste', 'planned_on' => '2026-11-01', 'done_on' => '2026-11-01', 'status' => 'done']);
+        AuditFinding::create(['audit_id' => $done->id, 'kind' => 'minor', 'description' => 'Skip labels missing.', 'owner_id' => $owner->id, 'due_on' => '2026-12-05']);
+        AuditFinding::create(['audit_id' => $done->id, 'kind' => 'minor', 'description' => 'Bins overfull.', 'owner_id' => $owner->id, 'due_on' => '2026-12-20']);
+
+        $evaluated = LegalRequirement::create(['title' => 'Equality Act 2010', 'area' => 'employment', 'applies_how' => 'X', 'evaluate_every_months' => 12, 'owner_id' => $owner->id]);
+        $evaluated->evaluations()->create(['evaluated_on' => '2025-12-20', 'result' => 'compliant']);
+        LegalRequirement::create(['title' => 'Building Safety Act 2022', 'area' => 'fire', 'applies_how' => 'X', 'evaluate_every_months' => 12]);
+
+        $plan = ContinuityPlan::create(['title' => 'Loss of power', 'scenario' => 'X', 'owner_id' => $owner->id, 'recovery_hours' => 4, 'first_steps' => 'X', 'test_every_months' => 12]);
+        $plan->exercises()->create(['tested_on' => '2025-11-01', 'kind' => 'desk', 'result' => 'passed', 'notes' => 'X']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertEqualsCanonicalizing(["Answer {$copyRequest->reference()} by 17 Dec — A copy of their data from Jordan Ellis.", "Report {$visitorBook->reference()} to the regulator by 10 Dec 09:00 — Visitor book left out. Found 7 Dec 09:00."], $bells($assignee));
+        $this->assertEqualsCanonicalizing([
+            "{$erasure->reference()} is overdue — Erase their data from Pat Doyle, due on 5 Dec.",
+            "Report {$visitorBook->reference()} to the regulator by 10 Dec 09:00 — Visitor book left out. Found 7 Dec 09:00.",
+            "Assess {$laptop->reference()}: the 72 hours are up — Laptop stolen. Found 1 Dec 09:00.",
+        ], $bells($privacy));
+        $this->assertEqualsCanonicalizing([
+            'Acknowledge concern WB-AAA111 by 11 Dec — Whoever raised it should hear within 7 days that it has been received.',
+            'Concern WB-BBB222 hasn’t been acknowledged — Whoever raised it should hear within 7 days that it has been received.',
+            'Give feedback on concern WB-CCC333 by 15 Dec — Whoever raised it should hear what is being done within 3 months of it being acknowledged.',
+        ], $bells($handler));
+        $this->assertSame(['Acknowledge concern WB-AAA111 by 11 Dec — Whoever raised it should hear within 7 days that it has been received.'], $bells($raisedOne));
+        $this->assertStringNotContainsString('Secret', implode(' ', [...$bells($handler), ...$bells($raisedOne)]));
+        $this->assertEqualsCanonicalizing([
+            "{$latePallets->reference()} is past its response date — Late pallets, from Ann Bell.",
+            'Record the Key register audit — It was planned for 1 Dec. Record what was found, or cancel it.',
+            'Evaluate compliance with Building Safety Act 2022 — It’s due now.',
+        ], $bells($complaints));
+        $this->assertEqualsCanonicalizing([
+            'Review the retention rule for Accident book — Keep '.RetentionRule::periodLabel(36).' from the last entry. Check it still holds and mark it reviewed.',
+            'Time to dispose of old Accident book — Anything older than '.RetentionRule::periodLabel(36).' from the last entry: confidential shredding. Record it once done.',
+            "Acknowledge {$rudeDriver->reference()} — Rude driver, from Kestrel Foods. It should have been acknowledged by 9 Dec.",
+            'Fire safety audit on Tue 15 Dec — Get the evidence together and tell the people being audited.',
+            'Close the finding from the Waste audit — Skip labels missing. Due on 5 Dec.',
+            'Evaluate compliance with Equality Act 2010 — Due by 20 Dec.',
+            'Test the continuity plan: Loss of power — It’s due now. Recovery target: 4 hours.',
+        ], $bells($owner));
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.')->assertSuccessful();
+    }
+
+    public function test_it_and_plant_registers_remind_whoever_looks_after_them(): void
+    {
+        $this->travelTo('2026-12-10 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $it = User::factory()->withPermissions('changes.manage', 'access_reviews.edit', 'renewals.edit', 'backups.edit', 'outages.manage')->create();
+        $otherIt = User::factory()->withPermissions('changes.manage')->create();
+        $plant = User::factory()->withPermissions('fgas.edit', 'pressure.edit')->create();
+        $requester = User::factory()->create();
+        $reviewer = User::factory()->create();
+        $owner = User::factory()->create();
+
+        $change = ['kind' => 'normal', 'description' => 'X', 'reason' => 'X', 'risk' => 'medium', 'impact' => 'X'];
+        $firewall = ChangeRequest::create([...$change, 'title' => 'Upgrade firewall', 'system' => 'Firewall', 'starts_at' => '2026-12-10 18:00', 'ends_at' => '2026-12-10 20:00', 'status' => 'pending', 'requested_by_id' => $requester->id]);
+        $patch = ChangeRequest::create([...$change, 'title' => 'Patch the WMS', 'system' => 'WMS', 'starts_at' => '2026-12-09 18:00', 'ends_at' => '2026-12-09 20:00', 'status' => 'pending', 'requested_by_id' => $it->id]);
+        ChangeRequest::create([...$change, 'title' => 'Later', 'system' => 'WMS', 'starts_at' => '2026-12-20 18:00', 'ends_at' => '2026-12-20 20:00', 'status' => 'pending', 'requested_by_id' => $requester->id]);
+        $switch = ChangeRequest::create([...$change, 'title' => 'Swap the switch', 'system' => 'Network', 'starts_at' => '2026-12-09 18:00', 'ends_at' => '2026-12-09 20:00', 'status' => 'approved', 'requested_by_id' => $requester->id]);
+
+        AccessReview::create(['system' => 'Finance', 'reviewer_id' => $reviewer->id, 'due_on' => '2026-12-15', 'status' => 'open']);
+        AccessReview::create(['system' => 'WMS', 'due_on' => '2026-12-01', 'status' => 'open']);
+        AccessReview::create(['system' => 'HR', 'reviewer_id' => $reviewer->id, 'due_on' => '2027-02-01', 'status' => 'open']);
+
+        ItRenewal::create(['kind' => 'domain', 'name' => 'example.com', 'expires_on' => '2026-12-30', 'auto_renews' => false, 'owner_id' => $owner->id, 'status' => 'active']);
+        ItRenewal::create(['kind' => 'certificate', 'name' => 'shop.example.com', 'expires_on' => '2026-12-25', 'auto_renews' => true, 'status' => 'active']);
+        ItRenewal::create(['kind' => 'certificate', 'name' => 'portal.example.com', 'expires_on' => '2026-12-05', 'auto_renews' => false, 'status' => 'active']);
+
+        BackupJob::create(['name' => 'WMS database', 'covers' => 'X', 'destination' => 'Cloud', 'frequency' => 'daily', 'restore_test_every_months' => 3, 'owner_id' => $owner->id, 'status' => 'active'])->forceFill(['created_at' => '2026-12-01 09:00'])->save();
+        $fine = BackupJob::create(['name' => 'File server', 'covers' => 'X', 'destination' => 'NAS', 'frequency' => 'weekly', 'restore_test_every_months' => 6, 'status' => 'active']);
+        $fine->checks()->create(['checked_on' => '2026-12-08', 'kind' => 'backup', 'result' => 'ok']);
+        $fine->checks()->create(['checked_on' => '2026-11-01', 'kind' => 'restore', 'result' => 'ok']);
+
+        ServiceOutage::create(['service' => 'Email', 'impact' => 'down', 'summary' => 'X', 'started_at' => '2026-12-08 09:00', 'status' => 'open']);
+        ServiceOutage::create(['service' => 'VPN', 'impact' => 'degraded', 'summary' => 'X', 'started_at' => '2026-12-10 06:00', 'status' => 'open']);
+
+        $unit = fn (string $reference, string $name, float $kg) => FgasUnit::create(['reference' => $reference, 'name' => $name, 'refrigerant' => 'R410A', 'gwp' => 2088, 'charge_kg' => $kg]);
+        $unit('AC 1', 'Server room', 4.2)->checks()->create(['checked_on' => '2025-12-20', 'engineer' => 'X', 'leak_found' => false]);
+        $unit('AC 2', 'Office VRF', 28)->checks()->create(['checked_on' => '2026-11-01', 'engineer' => 'X', 'leak_found' => true, 'notes' => 'Joint']);
+        $unit('HP 1', 'Canteen', 1);
+
+        $system = fn (string $reference, string $name) => PressureSystem::create(['reference' => $reference, 'name' => $name, 'kind' => 'compressor', 'scheme_ref' => 'W-'.$reference, 'scheme_by' => 'Sentinel', 'exam_months' => 26]);
+        $system('PS 1', 'Compressor')->examinations()->create(['examined_on' => '2024-10-20', 'examiner' => 'X', 'result' => 'safe']);
+        $system('PS 2', 'Receiver')->examinations()->create(['examined_on' => '2026-12-01', 'examiner' => 'X', 'result' => 'repairs', 'repairs_by' => '2026-12-15', 'findings' => 'Drain valve seized.']);
+        $system('PS 3', 'Boiler')->examinations()->create(['examined_on' => '2024-01-01', 'examiner' => 'X', 'result' => 'unsafe', 'findings' => 'Valve']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+
+        $bells = fn (User $user): array => $user->fresh()->notifications->map(fn ($bell): string => $bell->data['title'].' — '.$bell->data['detail'])->all();
+        $this->assertEqualsCanonicalizing([
+            "{$firewall->reference()} starts 10 Dec 18:00 and isn’t approved yet — Upgrade firewall (Firewall).",
+            'The WMS access review is overdue — Keep, remove or change each account, then complete it.',
+            'portal.example.com has expired — TLS certificate. Renew it and record the new expiry date.',
+            'Email is still not working — Down since 8 Dec 09:00. Post an update, or resolve it if it’s fixed.',
+        ], $bells($it));
+        $this->assertEqualsCanonicalizing([
+            "{$firewall->reference()} starts 10 Dec 18:00 and isn’t approved yet — Upgrade firewall (Firewall).",
+            "{$patch->reference()} should have started and isn’t approved — Patch the WMS (WMS).",
+        ], $bells($otherIt));
+        $this->assertSame(["Say how {$switch->reference()} went — Swap the switch finished 9 Dec 20:00. Close it as done or rolled back."], $bells($requester));
+        $this->assertSame(['Review who has access to Finance by 15 Dec — Keep, remove or change each account, then complete it.'], $bells($reviewer));
+        $this->assertEqualsCanonicalizing([
+            'example.com expires 30 Dec 2026 — Domain name. Renew it and record the new expiry date.',
+            'Check the WMS database backup ran — Daily to Cloud.',
+            'Test a restore from the WMS database backup — Due every 3 months. Record how long it took.',
+        ], $bells($owner));
+        $this->assertEqualsCanonicalizing([
+            'Leak check for AC 1 due by 20 Dec 2026 — Server room: 8.77 tonnes CO2e of R410A.',
+            'Follow-up leak check for AC 2 is overdue — Office VRF: 58.46 tonnes CO2e of R410A.',
+            'Examination of PS 1 due by 20 Dec 2026 — Compressor, under written scheme W-PS 1.',
+            'Repairs to PS 2 due by 15 Dec 2026 — Drain valve seized.',
+        ], $bells($plant));
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.')->assertSuccessful();
     }
 }

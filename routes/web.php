@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccessController;
+use App\Http\Controllers\AccessReviewController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\ActionRunController;
 use App\Http\Controllers\ActivityController;
@@ -8,28 +9,47 @@ use App\Http\Controllers\AfterHoursController;
 use App\Http\Controllers\AiController;
 use App\Http\Controllers\AiSkillController;
 use App\Http\Controllers\AiTaskController;
+use App\Http\Controllers\AlarmController;
 use App\Http\Controllers\AnnouncementController;
+use App\Http\Controllers\AppraisalController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AsbestosController;
 use App\Http\Controllers\AssetReportController;
 use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\AuditController;
+use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BudgetController;
+use App\Http\Controllers\BudgetReportController;
+use App\Http\Controllers\BuildingCertificateController;
 use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\CalendarFeedController;
+use App\Http\Controllers\CarbonReportController;
+use App\Http\Controllers\CctvController;
+use App\Http\Controllers\ChangeRequestController;
 use App\Http\Controllers\CleaningController;
+use App\Http\Controllers\CompanyCardController;
+use App\Http\Controllers\ComplaintController;
 use App\Http\Controllers\ComplianceReportController;
+use App\Http\Controllers\ContinuityPlanController;
 use App\Http\Controllers\ContractController;
+use App\Http\Controllers\ContractorVisitController;
 use App\Http\Controllers\CorrectiveActionController;
+use App\Http\Controllers\CourierController;
+use App\Http\Controllers\CustomerReturnController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
+use App\Http\Controllers\DataBreachController;
+use App\Http\Controllers\DataRequestController;
 use App\Http\Controllers\DefaultDashboardController;
 use App\Http\Controllers\DefibrillatorController;
+use App\Http\Controllers\DeliveryDiscrepancyController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DeskController;
 use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\DockController;
+use App\Http\Controllers\DrivingLicenceController;
 use App\Http\Controllers\DseController;
 use App\Http\Controllers\EmailController;
 use App\Http\Controllers\EmailSettingsController;
@@ -38,28 +58,44 @@ use App\Http\Controllers\EmergencyContactController;
 use App\Http\Controllers\EmergencyLightingController;
 use App\Http\Controllers\EquipmentCalibrationController;
 use App\Http\Controllers\EquipmentController;
+use App\Http\Controllers\EvacuationPlanController;
+use App\Http\Controllers\EvChargingController;
+use App\Http\Controllers\EventController;
 use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\ExpiringSoonReportController;
 use App\Http\Controllers\ExportController;
+use App\Http\Controllers\FgasController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\FileSettingsController;
 use App\Http\Controllers\FindController;
 use App\Http\Controllers\FireDoorController;
+use App\Http\Controllers\FireRiskController;
 use App\Http\Controllers\FireSafetyController;
 use App\Http\Controllers\FirstAidController;
+use App\Http\Controllers\ForkliftController;
 use App\Http\Controllers\FridgeController;
 use App\Http\Controllers\FuelFillUpController;
+use App\Http\Controllers\GiftController;
 use App\Http\Controllers\GrittingController;
 use App\Http\Controllers\HandoverController;
+use App\Http\Controllers\HealthSurveillanceController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\InductionController;
 use App\Http\Controllers\InspectionController;
+use App\Http\Controllers\InsuranceController;
+use App\Http\Controllers\InterestController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\ItRenewalController;
+use App\Http\Controllers\KnowledgeBaseController;
 use App\Http\Controllers\LadderController;
 use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LeaverController;
+use App\Http\Controllers\LegalRegisterController;
+use App\Http\Controllers\LevController;
 use App\Http\Controllers\LiftingEquipmentController;
 use App\Http\Controllers\LockerController;
+use App\Http\Controllers\LockupController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\LoneWorkingController;
 use App\Http\Controllers\LostItemController;
@@ -73,33 +109,54 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OnCallController;
 use App\Http\Controllers\OvertimeController;
+use App\Http\Controllers\PackagingController;
 use App\Http\Controllers\ParkingPermitController;
 use App\Http\Controllers\PatController;
 use App\Http\Controllers\PatrolController;
+use App\Http\Controllers\PenaltyChargeController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\PestControlController;
 use App\Http\Controllers\PettyCashController;
 use App\Http\Controllers\PolicyController;
 use App\Http\Controllers\PoolVehicleController;
 use App\Http\Controllers\PpeController;
+use App\Http\Controllers\PressureSystemController;
+use App\Http\Controllers\ProbationController;
 use App\Http\Controllers\PulseController;
 use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\PurchaseRequestController;
+use App\Http\Controllers\RackingController;
+use App\Http\Controllers\RegisterExportController;
+use App\Http\Controllers\ReorderController;
+use App\Http\Controllers\RetentionController;
 use App\Http\Controllers\ReturnToWorkController;
+use App\Http\Controllers\RightToWorkController;
 use App\Http\Controllers\RiskController;
+use App\Http\Controllers\RollCallController;
 use App\Http\Controllers\RoomController;
+use App\Http\Controllers\SafetyRoleController;
 use App\Http\Controllers\SafetyStationController;
+use App\Http\Controllers\SafetyWeekReportController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\SavedTicketViewController;
+use App\Http\Controllers\ServiceOutageController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SharedActionController;
 use App\Http\Controllers\ShiftController;
+use App\Http\Controllers\ShiftSwapController;
 use App\Http\Controllers\ShipmentController;
+use App\Http\Controllers\SicknessController;
 use App\Http\Controllers\SiteKeyController;
+use App\Http\Controllers\SkillController;
+use App\Http\Controllers\SoftwareSubscriptionController;
+use App\Http\Controllers\SpaceReportController;
+use App\Http\Controllers\StockBatchController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\SubstanceController;
 use App\Http\Controllers\SuggestionController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SupplierReturnController;
 use App\Http\Controllers\SupplyRequestController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TeamController;
@@ -108,9 +165,11 @@ use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketDuplicateController;
 use App\Http\Controllers\TicketFollowController;
 use App\Http\Controllers\TicketTimeEntryController;
+use App\Http\Controllers\TimesheetController;
 use App\Http\Controllers\ToolboxTalkController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\TrainingGapsController;
+use App\Http\Controllers\TrainingRequestController;
 use App\Http\Controllers\UtilityController;
 use App\Http\Controllers\VehicleCheckController;
 use App\Http\Controllers\VehicleController;
@@ -119,8 +178,10 @@ use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WasteController;
 use App\Http\Controllers\WaterHygieneController;
 use App\Http\Controllers\WhereaboutsController;
+use App\Http\Controllers\WhistleblowingController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\WorkPermitController;
+use App\Http\Controllers\YardController;
 use App\Http\Middleware\EnsureCurrentUser;
 use App\Models\Folder;
 use App\Models\Invoice;
@@ -289,6 +350,7 @@ Route::middleware('auth')->group(function () {
     // People directory: everyone's job title, department and contact details.
     Route::prefix('directory')->name('directory.')->middleware('can:directory.view')->group(function () {
         Route::get('/', [DirectoryController::class, 'index'])->name('index');
+        Route::get('/org-chart', [DirectoryController::class, 'orgChart'])->name('org-chart');
         Route::get('/{person:username}', [DirectoryController::class, 'show'])->name('show');
     });
 
@@ -308,6 +370,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/{shift}/edit', [ShiftController::class, 'edit'])->whereNumber('shift')->middleware('can:shifts.edit')->name('edit');
         Route::put('/{shift}', [ShiftController::class, 'update'])->whereNumber('shift')->middleware('can:shifts.edit')->name('update');
         Route::delete('/{shift}', [ShiftController::class, 'destroy'])->whereNumber('shift')->middleware('can:shifts.delete')->name('destroy');
+    });
+
+    // Shift swaps: offer a shift, a colleague takes it, a rota planner approves.
+    Route::prefix('shift-swaps')->name('shift-swaps.')->middleware('can:shifts.view')->controller(ShiftSwapController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::post('/{swap}/take', 'take')->whereNumber('swap')->name('take');
+        Route::post('/{swap}/decision', 'decide')->whereNumber('swap')->middleware('can:shifts.edit')->name('decide');
+        Route::post('/{swap}/cancel', 'cancel')->whereNumber('swap')->name('cancel');
     });
 
     // Maintenance: recurring tasks, marking them done, planning them.
@@ -490,6 +561,87 @@ Route::middleware('auth')->group(function () {
         });
     });
 
+    // Fire risk assessments: the one in force for each building and its actions.
+    Route::prefix('fire-risk')->name('fire-risk.')->middleware('can:fire_safety.view')->controller(FireRiskController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:fire_safety.edit')->name('store');
+        Route::prefix('/{assessment}')->whereNumber('assessment')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/actions', 'storeAction')->middleware('can:fire_safety.edit')->name('actions.store');
+            Route::post('/actions/{action}/done', 'completeAction')->whereNumber('action')->middleware('can:fire_safety.edit')->name('actions.done');
+        });
+    });
+
+    // Building certificates: gas safety, EICR, EPC, services, with expiry dates.
+    Route::prefix('building-certificates')->name('building-certificates.')->middleware('can:building_certificates.view')->controller(BuildingCertificateController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:building_certificates.edit')->name('store');
+        Route::get('/{certificate}', 'show')->whereNumber('certificate')->name('show');
+        Route::delete('/{certificate}', 'destroy')->whereNumber('certificate')->middleware('can:building_certificates.edit')->name('destroy');
+    });
+
+    // Racking: runs, monthly and yearly inspections, and damage anyone can report.
+    Route::prefix('racking')->name('racking.')->middleware('can:racking.view')->controller(RackingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:racking.edit')->name('store');
+        Route::prefix('/{run}')->whereNumber('run')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:racking.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:racking.edit')->name('retire');
+            Route::post('/inspections', 'storeInspection')->middleware('can:racking.edit')->name('inspections.store');
+            Route::post('/damages', 'storeDamage')->middleware('can:racking.report')->name('damages.store');
+            Route::post('/damages/{damage}/repaired', 'repairDamage')->whereNumber('damage')->middleware('can:racking.edit')->name('damages.repair');
+        });
+    });
+
+    // Forklifts: trucks, the daily pre-use check, and operator licences.
+    Route::prefix('forklifts')->name('forklifts.')->middleware('can:forklifts.view')->controller(ForkliftController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:forklifts.edit')->name('store');
+        Route::post('/operators', 'storeOperator')->middleware('can:forklifts.edit')->name('operators.store');
+        Route::delete('/operators/{operator}', 'destroyOperator')->whereNumber('operator')->middleware('can:forklifts.edit')->name('operators.destroy');
+        Route::prefix('/{forklift}')->whereNumber('forklift')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:forklifts.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:forklifts.edit')->name('retire');
+            Route::post('/checks', 'storeCheck')->middleware('can:forklifts.check')->name('checks.store');
+        });
+    });
+
+    // Extraction (LEV): systems and their COSHH thorough examinations.
+    Route::prefix('lev')->name('lev.')->middleware('can:lev.view')->controller(LevController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:lev.edit')->name('store');
+        Route::prefix('/{system}')->whereNumber('system')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:lev.edit')->name('update');
+            Route::post('/retire', 'retire')->middleware('can:lev.edit')->name('retire');
+            Route::post('/examinations', 'storeExamination')->middleware('can:lev.edit')->name('examinations.store');
+        });
+    });
+
+    // Evacuation plans (PEEPs): seen by the person, their buddies and fire wardens.
+    Route::prefix('evacuation-plans')->name('peeps.')->middleware('can:peeps.view')->controller(EvacuationPlanController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/new', 'create')->middleware('can:peeps.edit')->name('create');
+        Route::post('/', 'store')->middleware('can:peeps.edit')->name('store');
+        Route::prefix('/{plan}')->whereNumber('plan')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::put('/', 'update')->middleware('can:peeps.edit')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:peeps.edit')->name('destroy');
+            Route::post('/agree', 'agree')->name('agree');
+        });
+    });
+
+    // Safety roles: first aiders, fire marshals and the cover each building needs.
+    Route::prefix('safety-roles')->name('safety-roles.')->middleware('can:safety_roles.view')->controller(SafetyRoleController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/roles', 'storeRole')->middleware('can:safety_roles.edit')->name('roles.store');
+        Route::post('/holders', 'storeHolder')->middleware('can:safety_roles.edit')->name('holders.store');
+        Route::delete('/holders/{holder}', 'destroyHolder')->whereNumber('holder')->middleware('can:safety_roles.edit')->name('holders.destroy');
+        Route::post('/targets', 'storeTarget')->middleware('can:safety_roles.edit')->name('targets.store');
+    });
+
     // Ladders: the register and its detailed inspections.
     Route::prefix('ladders')->name('ladders.')->middleware('can:ladders.view')->controller(LadderController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -626,6 +778,439 @@ Route::middleware('auth')->group(function () {
         Route::post('/{patrol}/finish', 'finish')->whereNumber('patrol')->name('finish');
     });
 
+    // Lock-up checks: what to check when locking each building up, and each lock-up.
+    Route::prefix('lock-up')->name('lock-up.')->middleware('can:lockups.view')->controller(LockupController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/checklist', 'checklist')->middleware('can:lockups.edit')->name('checklist');
+        Route::put('/checklist', 'saveChecklist')->middleware('can:lockups.edit')->name('checklist.save');
+        Route::get('/{building}/check', 'create')->whereNumber('building')->middleware('can:lockups.create')->name('create');
+        Route::post('/{building}/check', 'store')->whereNumber('building')->middleware('can:lockups.create')->name('store');
+        Route::get('/checks/{lockupCheck}', 'show')->whereNumber('lockupCheck')->name('show');
+    });
+
+    // Alarm activations: each time an intruder alarm went off, why, and who attended.
+    Route::prefix('alarms')->name('alarms.')->middleware('can:alarms.view')->controller(AlarmController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:alarms.create')->name('create');
+        Route::post('/', 'store')->middleware('can:alarms.create')->name('store');
+        Route::get('/{alarmActivation}/edit', 'edit')->whereNumber('alarmActivation')->name('edit');
+        Route::put('/{alarmActivation}', 'update')->whereNumber('alarmActivation')->name('update');
+    });
+
+    // CCTV requests: asking for footage, deciding, releasing and deleting the copy.
+    Route::prefix('cctv')->name('cctv.')->middleware('can:cctv.view')->controller(CctvController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:cctv.create')->name('create');
+        Route::post('/', 'store')->middleware('can:cctv.create')->name('store');
+        Route::prefix('{cctvRequest}')->whereNumber('cctvRequest')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/decide', 'decide')->middleware('can:cctv.manage')->name('decide');
+            Route::post('/release', 'release')->middleware('can:cctv.manage')->name('release');
+            Route::post('/copy-deleted', 'deleteCopy')->middleware('can:cctv.manage')->name('delete-copy');
+        });
+    });
+
+    // Contractors on site: signing them in and out once their paperwork is checked.
+    Route::prefix('contractors')->name('contractors.')->middleware('can:contractors.view')->controller(ContractorVisitController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/sign-in', 'create')->middleware('can:contractors.create')->name('create');
+        Route::post('/', 'store')->middleware('can:contractors.create')->name('store');
+        Route::prefix('{contractorVisit}')->whereNumber('contractorVisit')->group(function () {
+            Route::post('/sign-out', 'signOut')->middleware('can:contractors.create')->name('sign-out');
+            Route::get('/edit', 'edit')->middleware('can:contractors.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:contractors.edit')->name('update');
+        });
+    });
+
+    // Fire roll call: everyone who may be on site, ticked off at the assembly point.
+    Route::prefix('roll-call')->name('roll-call.')->middleware('can:roll_call.view')->controller(RollCallController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:roll_call.create')->name('store');
+        Route::get('/sheet', 'sheet')->middleware('can:roll_call.create')->name('sheet');
+        Route::prefix('{rollCall}')->whereNumber('rollCall')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/print', 'print')->name('print');
+            Route::post('/entries/{entry}', 'mark')->whereNumber('entry')->middleware('can:roll_call.create')->name('mark');
+            Route::post('/add', 'add')->middleware('can:roll_call.create')->name('add');
+            Route::post('/finish', 'finish')->middleware('can:roll_call.create')->name('finish');
+        });
+    });
+
+    // EV charging: booking the car park's chargers in fair slots.
+    Route::prefix('ev-charging')->name('ev-charging.')->middleware('can:ev_charging.view')->controller(EvChargingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:ev_charging.create')->name('store');
+        Route::delete('/bookings/{evChargerBooking}', 'destroy')->whereNumber('evChargerBooking')->name('destroy');
+        Route::post('/chargers', 'storeCharger')->middleware('can:ev_charging.edit')->name('chargers.store');
+        Route::post('/chargers/{evCharger}/toggle', 'toggleCharger')->whereNumber('evCharger')->middleware('can:ev_charging.edit')->name('chargers.toggle');
+    });
+
+    // Penalty charges: parking tickets and fines for company vehicles.
+    Route::prefix('penalty-charges')->name('penalty-charges.')->middleware('can:penalty_charges.view')->controller(PenaltyChargeController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:penalty_charges.create')->name('create');
+        Route::post('/', 'store')->middleware('can:penalty_charges.create')->name('store');
+        Route::get('/{penaltyCharge}/edit', 'edit')->whereNumber('penaltyCharge')->middleware('can:penalty_charges.edit')->name('edit');
+        Route::put('/{penaltyCharge}', 'update')->whereNumber('penaltyCharge')->middleware('can:penalty_charges.edit')->name('update');
+    });
+
+    // Delivery discrepancies: goods that arrived short, over, damaged or wrong.
+    Route::prefix('discrepancies')->name('discrepancies.')->middleware('can:discrepancies.view')->controller(DeliveryDiscrepancyController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:discrepancies.create')->name('create');
+        Route::post('/', 'store')->middleware('can:discrepancies.create')->name('store');
+        Route::get('/{discrepancy}/edit', 'edit')->whereNumber('discrepancy')->middleware('can:discrepancies.edit')->name('edit');
+        Route::put('/{discrepancy}', 'update')->whereNumber('discrepancy')->middleware('can:discrepancies.edit')->name('update');
+    });
+
+    // Returns to supplier: authorised, sent back and credited.
+    Route::prefix('supplier-returns')->name('supplier-returns.')->middleware('can:supplier_returns.view')->controller(SupplierReturnController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:supplier_returns.create')->name('create');
+        Route::post('/', 'store')->middleware('can:supplier_returns.create')->name('store');
+        Route::prefix('{supplierReturn}')->whereNumber('supplierReturn')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/authorise', 'authorise')->middleware('can:supplier_returns.edit')->name('authorise');
+            Route::post('/send', 'send')->middleware('can:supplier_returns.edit')->name('send');
+            Route::post('/close', 'close')->middleware('can:supplier_returns.edit')->name('close');
+        });
+    });
+
+    // Returnable packaging: pallets, cages and crates in and out, and who holds whose.
+    Route::prefix('packaging')->name('packaging.')->middleware('can:packaging.view')->controller(PackagingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:packaging.create')->name('store');
+        Route::post('/types', 'storeType')->middleware('can:packaging.edit')->name('types.store');
+        Route::post('/types/{packagingType}/toggle', 'toggleType')->whereNumber('packagingType')->middleware('can:packaging.edit')->name('types.toggle');
+    });
+
+    // Couriers: parcels going out, asked for by anyone and booked by the mailroom.
+    Route::prefix('couriers')->name('couriers.')->middleware('can:couriers.view')->controller(CourierController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:couriers.create')->name('create');
+        Route::post('/', 'store')->middleware('can:couriers.create')->name('store');
+        Route::prefix('{booking}')->whereNumber('booking')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/book', 'book')->middleware('can:couriers.edit')->name('book');
+            Route::post('/progress', 'progress')->middleware('can:couriers.edit')->name('progress');
+            Route::post('/cancel', 'cancel')->name('cancel');
+        });
+    });
+
+    // Yard: trailers checked in at the gate, onto the docks and out again.
+    Route::prefix('yard')->name('yard.')->middleware('can:yard.view')->controller(YardController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:yard.create')->name('store');
+        Route::put('/{trailer}', 'update')->whereNumber('trailer')->middleware('can:yard.edit')->name('update');
+        Route::post('/{trailer}/depart', 'depart')->whereNumber('trailer')->middleware('can:yard.create')->name('depart');
+    });
+
+    // Customer returns: goods sent back by customers, inspected and settled.
+    Route::prefix('customer-returns')->name('customer-returns.')->middleware('can:customer_returns.view')->controller(CustomerReturnController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:customer_returns.create')->name('create');
+        Route::post('/', 'store')->middleware('can:customer_returns.create')->name('store');
+        Route::prefix('{return}')->whereNumber('return')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/receive', 'receive')->middleware('can:customer_returns.edit')->name('receive');
+            Route::post('/settle', 'settle')->middleware('can:customer_returns.edit')->name('settle');
+            Route::post('/cancel', 'cancel')->middleware('can:customer_returns.edit')->name('cancel');
+        });
+    });
+
+    // Purchase requests: anyone asks for something to be bought; purchasing order it or decline it.
+    Route::prefix('purchase-requests')->name('purchase-requests.')->middleware('can:purchase_requests.view')->controller(PurchaseRequestController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:purchase_requests.create')->name('store');
+        Route::prefix('{purchaseRequest}')->whereNumber('purchaseRequest')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/order', 'order')->middleware('can:purchase_requests.manage')->name('order');
+            Route::post('/decline', 'decline')->middleware('can:purchase_requests.manage')->name('decline');
+            Route::post('/withdraw', 'withdraw')->name('withdraw');
+        });
+    });
+
+    // Gifts and hospitality: everyone declares, managers decide on the bigger ones.
+    Route::prefix('gifts')->name('gifts.')->middleware('can:gifts.view')->controller(GiftController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:gifts.create')->name('store');
+        Route::prefix('{gift}')->whereNumber('gift')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/decide', 'decide')->middleware('can:gifts.manage')->name('decide');
+            Route::post('/given-back', 'giveBack')->name('give-back');
+            Route::post('/withdraw', 'withdraw')->name('withdraw');
+        });
+    });
+
+    // Declarations of interest: everyone declares and confirms yearly; managers review.
+    Route::prefix('interests')->name('interests.')->middleware('can:interests.view')->controller(InterestController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:interests.create')->name('store');
+        Route::post('/confirm', 'confirm')->middleware('can:interests.create')->name('confirm');
+        Route::prefix('{interestDeclaration}')->whereNumber('interestDeclaration')->group(function () {
+            Route::post('/end', 'end')->name('end');
+            Route::post('/review', 'review')->middleware('can:interests.manage')->name('review');
+        });
+    });
+
+    // Data requests: logged on arrival, answered within a month of it or of proof of identity.
+    Route::prefix('data-requests')->name('data-requests.')->middleware('can:data_requests.view')->controller(DataRequestController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:data_requests.create')->name('store');
+        Route::prefix('{dataRequest}')->whereNumber('dataRequest')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:data_requests.edit')->group(function () {
+                Route::post('/identity', 'identity')->name('identity');
+                Route::post('/extend', 'extend')->name('extend');
+                Route::post('/assign', 'assign')->name('assign');
+                Route::post('/close', 'close')->name('close');
+            });
+        });
+    });
+
+    // Data breaches: anyone reports one; those who manage them assess, report and close.
+    Route::prefix('data-breaches')->name('data-breaches.')->middleware('can:breaches.view')->controller(DataBreachController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:breaches.create')->name('store');
+        Route::prefix('{dataBreach}')->whereNumber('dataBreach')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:breaches.manage')->group(function () {
+                Route::post('/assess', 'assess')->name('assess');
+                Route::post('/contain', 'contain')->name('contain');
+                Route::post('/report', 'report')->name('report');
+                Route::post('/tell', 'tell')->name('tell');
+                Route::post('/close', 'close')->name('close');
+            });
+        });
+    });
+
+    // Records retention: the schedule, reviewed yearly, and a log of disposals.
+    Route::prefix('retention')->name('retention.')->middleware('can:retention.view')->controller(RetentionController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:retention.create')->name('create');
+        Route::post('/', 'store')->middleware('can:retention.create')->name('store');
+        Route::prefix('{retentionRule}')->whereNumber('retentionRule')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:retention.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:retention.edit')->name('update');
+            Route::post('/review', 'review')->middleware('can:retention.edit')->name('review');
+            Route::post('/dispose', 'dispose')->name('dispose');
+        });
+    });
+
+    // Whistleblowing: concerns raised by name or anonymously, handled in confidence.
+    Route::prefix('whistleblowing')->name('whistleblowing.')->middleware('can:whistleblowing.view')->controller(WhistleblowingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:whistleblowing.create')->name('store');
+        Route::get('/follow-up', 'followUpForm')->name('follow-up');
+        Route::post('/follow-up', 'followUp')->middleware('throttle:10,1')->name('follow-up.open');
+        Route::prefix('{whistleblowingReport}')->whereNumber('whistleblowingReport')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/messages', 'message')->name('message');
+            Route::middleware('can:whistleblowing.manage')->group(function () {
+                Route::post('/acknowledge', 'acknowledge')->name('acknowledge');
+                Route::post('/close', 'close')->name('close');
+            });
+        });
+    });
+
+    // Complaints: acknowledged in two working days, answered in twenty, escalated if not satisfied.
+    Route::prefix('complaints')->name('complaints.')->middleware('can:complaints.view')->controller(ComplaintController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:complaints.create')->name('store');
+        Route::prefix('{complaint}')->whereNumber('complaint')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:complaints.edit')->group(function () {
+                Route::post('/acknowledge', 'acknowledge')->name('acknowledge');
+                Route::post('/assign', 'assign')->name('assign');
+                Route::post('/resolve', 'resolve')->name('resolve');
+                Route::post('/escalate', 'escalate')->name('escalate');
+            });
+        });
+    });
+
+    // Internal audits: the programme, each audit's findings, and closing them.
+    Route::prefix('audits')->name('audits.')->middleware('can:audits.view')->controller(AuditController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:audits.create')->name('store');
+        Route::prefix('{audit}')->whereNumber('audit')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:audits.edit')->group(function () {
+                Route::post('/complete', 'complete')->name('complete');
+                Route::post('/cancel', 'cancel')->name('cancel');
+                Route::post('/findings', 'addFinding')->name('findings.store');
+            });
+            Route::post('/findings/{finding}/close', 'closeFinding')->whereNumber('finding')->name('findings.close');
+        });
+    });
+
+    // Legal register: what applies, how, and regular compliance evaluations.
+    Route::prefix('legal')->name('legal.')->middleware('can:legal.view')->controller(LegalRegisterController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:legal.create')->name('create');
+        Route::post('/', 'store')->middleware('can:legal.create')->name('store');
+        Route::prefix('{legalRequirement}')->whereNumber('legalRequirement')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:legal.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:legal.edit')->name('update');
+            Route::post('/evaluate', 'evaluate')->name('evaluate');
+        });
+    });
+
+    // Continuity plans: what to do when something big goes wrong, tested regularly.
+    Route::prefix('continuity')->name('continuity.')->middleware('can:continuity.view')->controller(ContinuityPlanController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:continuity.create')->name('create');
+        Route::post('/', 'store')->middleware('can:continuity.create')->name('store');
+        Route::prefix('{continuityPlan}')->whereNumber('continuityPlan')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:continuity.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:continuity.edit')->name('update');
+            Route::post('/tests', 'test')->name('test');
+        });
+    });
+
+    // Change requests: asked for, approved by someone else and closed with how it went.
+    Route::prefix('changes')->name('changes.')->middleware('can:changes.view')->controller(ChangeRequestController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:changes.create')->name('store');
+        Route::prefix('{changeRequest}')->whereNumber('changeRequest')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:changes.manage')->group(function () {
+                Route::post('/approve', 'approve')->name('approve');
+                Route::post('/reject', 'reject')->name('reject');
+            });
+            Route::post('/close', 'close')->name('close');
+            Route::post('/cancel', 'cancel')->name('cancel');
+        });
+    });
+
+    // Access reviews: reviewers keep, remove or change each account; IT makes the changes.
+    Route::prefix('access-reviews')->name('access-reviews.')->controller(AccessReviewController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:access_reviews.create')->name('store');
+        Route::prefix('{accessReview}')->whereNumber('accessReview')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/decide', 'decide')->name('decide');
+            Route::post('/complete', 'complete')->name('complete');
+            Route::post('/entries/{entry}/action', 'action')->whereNumber('entry')->middleware('can:access_reviews.edit')->name('action');
+        });
+    });
+
+    // Domains and certificates: what runs out when, renewed or retired.
+    Route::prefix('renewals')->name('renewals.')->middleware('can:renewals.view')->controller(ItRenewalController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:renewals.create')->name('store');
+        Route::prefix('{itRenewal}')->whereNumber('itRenewal')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:renewals.edit')->group(function () {
+                Route::put('/', 'update')->name('update');
+                Route::post('/renew', 'renew')->name('renew');
+                Route::post('/retire', 'retire')->name('retire');
+            });
+        });
+    });
+
+    // Backups: checks that they ran and test restores.
+    Route::prefix('backups')->name('backups.')->middleware('can:backups.view')->controller(BackupController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:backups.create')->name('store');
+        Route::prefix('{backupJob}')->whereNumber('backupJob')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/checks', 'check')->name('check');
+            Route::middleware('can:backups.edit')->group(function () {
+                Route::put('/', 'update')->name('update');
+                Route::post('/retire', 'retire')->name('retire');
+            });
+        });
+    });
+
+    // Service outages: anyone reports, IT updates and resolves.
+    Route::prefix('outages')->name('outages.')->middleware('can:outages.view')->controller(ServiceOutageController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:outages.create')->name('store');
+        Route::prefix('{serviceOutage}')->whereNumber('serviceOutage')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:outages.manage')->group(function () {
+                Route::post('/updates', 'postUpdate')->name('update');
+                Route::post('/resolve', 'resolve')->name('resolve');
+                Route::post('/dismiss', 'dismiss')->name('dismiss');
+            });
+        });
+    });
+
+    // F-gas: refrigerant held and leak checks.
+    Route::prefix('fgas')->name('fgas.')->middleware('can:fgas.view')->controller(FgasController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:fgas.edit')->name('store');
+        Route::prefix('{fgasUnit}')->whereNumber('fgasUnit')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:fgas.edit')->group(function () {
+                Route::put('/', 'update')->name('update');
+                Route::post('/retire', 'retire')->name('retire');
+                Route::post('/checks', 'storeCheck')->name('checks.store');
+            });
+        });
+    });
+
+    // Pressure systems: written schemes and examinations.
+    Route::prefix('pressure')->name('pressure.')->middleware('can:pressure.view')->controller(PressureSystemController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:pressure.edit')->name('store');
+        Route::prefix('{pressureSystem}')->whereNumber('pressureSystem')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::middleware('can:pressure.edit')->group(function () {
+                Route::put('/', 'update')->name('update');
+                Route::post('/retire', 'retire')->name('retire');
+                Route::post('/examinations', 'storeExamination')->name('examinations.store');
+                Route::post('/examinations/{examination}/repaired', 'repaired')->whereNumber('examination')->scopeBindings()->name('repaired');
+            });
+        });
+    });
+
+    // Company cards: statement lines explained by the holder, approved or queried by finance.
+    Route::prefix('company-cards')->name('company-cards.')->middleware('can:card_transactions.view')->controller(CompanyCardController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'storeCard')->middleware('can:card_transactions.manage')->name('store');
+        Route::post('/{card}/toggle', 'toggleCard')->whereNumber('card')->middleware('can:card_transactions.manage')->name('toggle');
+        Route::post('/lines', 'storeLines')->middleware('can:card_transactions.manage')->name('lines.store');
+        Route::prefix('lines/{transaction}')->whereNumber('transaction')->name('lines.')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/explain', 'explain')->name('explain');
+            Route::post('/decide', 'decide')->middleware('can:card_transactions.manage')->name('decide');
+        });
+    });
+
+    // Software subscriptions: costs, licences in use and renewal dates.
+    Route::prefix('subscriptions')->name('subscriptions.')->middleware('can:subscriptions.view')->controller(SoftwareSubscriptionController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:subscriptions.create')->name('create');
+        Route::post('/', 'store')->middleware('can:subscriptions.create')->name('store');
+        Route::prefix('{subscription}')->whereNumber('subscription')->group(function () {
+            Route::get('/edit', 'edit')->middleware('can:subscriptions.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:subscriptions.edit')->name('update');
+            Route::post('/renew', 'renew')->middleware('can:subscriptions.edit')->name('renew');
+            Route::post('/cancel', 'cancel')->middleware('can:subscriptions.edit')->name('cancel');
+            Route::delete('/', 'destroy')->middleware('can:subscriptions.delete')->name('destroy');
+        });
+    });
+
+    // Insurance: policies, renewals and claims.
+    Route::prefix('insurance')->name('insurance.')->middleware('can:insurance.view')->controller(InsuranceController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:insurance.create')->name('create');
+        Route::post('/', 'store')->middleware('can:insurance.create')->name('store');
+        Route::post('/claims/{claim}', 'updateClaim')->whereNumber('claim')->middleware('can:insurance.edit')->name('claims.update');
+        Route::prefix('{policy}')->whereNumber('policy')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->middleware('can:insurance.edit')->name('edit');
+            Route::put('/', 'update')->middleware('can:insurance.edit')->name('update');
+            Route::post('/renew', 'renew')->middleware('can:insurance.edit')->name('renew');
+            Route::post('/claims', 'storeClaim')->middleware('can:insurance.edit')->name('claims.store');
+            Route::delete('/', 'destroy')->middleware('can:insurance.delete')->name('destroy');
+        });
+    });
+
     // Access control: badges, keys and fobs, what they open and whether they came back.
     Route::prefix('access')->name('access.')->middleware('can:access.view')->controller(AccessController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -677,6 +1262,7 @@ Route::middleware('auth')->group(function () {
 
     // Exports: every CSV export I may download.
     Route::get('/reports/exports', [ExportController::class, 'index'])->middleware('can:exports-page')->name('reports.exports');
+    Route::get('/reports/exports/{register}', [RegisterExportController::class, 'show'])->name('reports.exports.register');
 
     // Reports: compliance figures across training, maintenance, incidents, patrols, meters and access.
     Route::prefix('reports')->name('reports.')->middleware('can:reports.compliance')->controller(ComplianceReportController::class)->group(function () {
@@ -694,6 +1280,33 @@ Route::middleware('auth')->group(function () {
     Route::prefix('reports')->name('reports.')->middleware('can:reports.assets')->controller(AssetReportController::class)->group(function () {
         Route::get('/assets', 'index')->name('assets');
         Route::get('/assets/export', 'export')->name('assets.export');
+    });
+
+    // Reports: each department's budget against its approved orders, month by month.
+    Route::prefix('reports')->name('reports.')->middleware('can:budgets.view')->controller(BudgetReportController::class)->group(function () {
+        Route::get('/budget', 'index')->name('budget');
+        Route::get('/budget/export', 'export')->name('budget.export');
+    });
+
+    // Reports: carbon emissions by scope from what the registers record.
+    Route::prefix('reports')->name('reports.')->middleware('can:reports.carbon')->controller(CarbonReportController::class)->group(function () {
+        Route::get('/carbon', 'index')->name('carbon');
+        Route::get('/carbon/export', 'export')->name('carbon.export');
+    });
+
+    // Reports: what runs out soon across every register I can see.
+    Route::prefix('reports')->name('reports.')->middleware('can:expiring-soon')->controller(ExpiringSoonReportController::class)->group(function () {
+        Route::get('/expiring', 'index')->name('expiring');
+        Route::get('/expiring/export', 'export')->name('expiring.export');
+    });
+
+    // Reports: a week of health and safety at a glance.
+    Route::get('/reports/safety-week', [SafetyWeekReportController::class, 'index'])->middleware('can:safety-week')->name('reports.safety-week');
+
+    // Reports: how much of the office is used, desks, rooms and days in.
+    Route::prefix('reports')->name('reports.')->middleware('can:reports.space')->controller(SpaceReportController::class)->group(function () {
+        Route::get('/space', 'index')->name('space');
+        Route::get('/space/export', 'export')->name('space.export');
     });
 
     // Docks: hauliers' slots on the loading docks.
@@ -758,6 +1371,15 @@ Route::middleware('auth')->group(function () {
             Route::put('/{stocktake}', 'update')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('update');
             Route::post('/{stocktake}/apply', 'apply')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('apply');
             Route::post('/{stocktake}/cancel', 'cancel')->whereNumber('stocktake')->middleware('can:stock.adjust')->name('cancel');
+        });
+        Route::prefix('batches')->name('batches.')->controller(StockBatchController::class)->group(function () {
+            Route::get('/expiring', 'expiring')->name('expiring');
+            Route::post('/items/{item}', 'store')->whereNumber('item')->middleware('can:stock.adjust')->name('store');
+            Route::post('/{batch}/dispose', 'dispose')->whereNumber('batch')->middleware('can:stock.adjust')->name('dispose');
+        });
+        Route::prefix('reorder')->name('reorder.')->controller(ReorderController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->middleware('can:purchase_orders.create')->name('store');
         });
         Route::controller(StockController::class)->group(function () {
             Route::get('/', 'index')->name('index');
@@ -853,6 +1475,47 @@ Route::middleware('auth')->group(function () {
             Route::post('/actions', 'storeAction')->name('actions.store');
             Route::post('/actions/{action}/toggle', 'toggleAction')->whereNumber('action')->name('actions.toggle');
             Route::delete('/actions/{action}', 'destroyAction')->whereNumber('action')->name('actions.destroy');
+        });
+    });
+
+    // Skills matrix: who can do what, and skills too few people can cover.
+    Route::prefix('skills')->name('skills.')->middleware('can:skills.view')->controller(SkillController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'storeSkill')->middleware('can:skills.edit')->name('store');
+        Route::put('/{skill}', 'updateSkill')->whereNumber('skill')->middleware('can:skills.edit')->name('update');
+        Route::delete('/{skill}', 'destroySkill')->whereNumber('skill')->middleware('can:skills.edit')->name('destroy');
+        Route::get('/people/{person}', 'person')->whereNumber('person')->name('person');
+        Route::put('/people/{person}', 'savePerson')->whereNumber('person')->name('person.save');
+    });
+
+    // Knowledge base: how-to articles to search before raising a ticket.
+    Route::prefix('knowledge-base')->name('kb.')->middleware('can:knowledge_base.view')->controller(KnowledgeBaseController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/suggest', 'suggest')->middleware('throttle:60,1')->name('suggest');
+        Route::get('/create', 'create')->middleware('can:knowledge_base.create')->name('create');
+        Route::post('/', 'store')->middleware('can:knowledge_base.create')->name('store');
+        Route::prefix('/{article}')->whereNumber('article')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->name('edit');
+            Route::put('/', 'update')->name('update');
+            Route::delete('/', 'destroy')->middleware('can:knowledge_base.delete')->name('destroy');
+            Route::post('/vote', 'vote')->name('vote');
+        });
+    });
+
+    // Events: sign up for a place, or the waiting list when full.
+    Route::prefix('events')->name('events.')->middleware('can:events.view')->controller(EventController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/create', 'create')->middleware('can:events.create')->name('create');
+        Route::post('/', 'store')->middleware('can:events.create')->name('store');
+        Route::prefix('/{event}')->whereNumber('event')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/edit', 'edit')->name('edit');
+            Route::put('/', 'update')->name('update');
+            Route::post('/cancel', 'cancel')->name('cancel');
+            Route::post('/signup', 'signUp')->name('signup');
+            Route::delete('/signup', 'withdraw')->name('withdraw');
+            Route::get('/calendar.ics', 'calendar')->name('calendar');
         });
     });
 
@@ -994,6 +1657,45 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{checklist}', 'destroy')->whereNumber('checklist')->middleware('can:onboarding.edit')->name('destroy');
     });
 
+    // Driver checks: DVLA licence checks for people who drive for work.
+    Route::prefix('driver-checks')->name('driving-licences.')->middleware('can:driving_licences.view')->controller(DrivingLicenceController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{person}', 'show')->whereNumber('person')->name('show');
+        Route::post('/{person}', 'store')->whereNumber('person')->middleware('can:driving_licences.edit')->name('store');
+    });
+
+    // Health surveillance: who needs which checks and the outcomes. HR only.
+    Route::prefix('health-surveillance')->name('health-surveillance.')->middleware('can:health_surveillance.view')->controller(HealthSurveillanceController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/enrolments', 'storeEnrolment')->middleware('can:health_surveillance.edit')->name('enrolments.store');
+        Route::delete('/enrolments/{enrolment}', 'destroyEnrolment')->whereNumber('enrolment')->middleware('can:health_surveillance.edit')->name('enrolments.destroy');
+        Route::get('/{person}', 'show')->whereNumber('person')->name('show');
+        Route::post('/{person}', 'storeCheck')->whereNumber('person')->middleware('can:health_surveillance.edit')->name('checks.store');
+    });
+
+    // One-to-ones and appraisals: managers write them up, the person adds their notes.
+    Route::prefix('one-to-ones')->name('appraisals.')->middleware('can:appraisals.view')->controller(AppraisalController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/people/{person}', 'show')->whereNumber('person')->name('show');
+        Route::post('/people/{person}', 'store')->whereNumber('person')->middleware('can:appraisals.edit')->name('store');
+        Route::patch('/{meeting}/my-notes', 'updateReportNotes')->whereNumber('meeting')->name('notes.update');
+    });
+
+    // Probation: HR start one per new starter; their manager holds the reviews.
+    Route::prefix('probation')->name('probation.')->middleware('can:probation.view')->controller(ProbationController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:probation.edit')->name('store');
+        Route::get('/{probation}', 'show')->whereNumber('probation')->name('show');
+        Route::post('/{probation}/reviews', 'storeReview')->whereNumber('probation')->middleware('can:probation.edit')->name('reviews.store');
+    });
+
+    // Right to work: checks on file and follow-ups for time-limited permission. HR only.
+    Route::prefix('right-to-work')->name('right-to-work.')->middleware('can:right_to_work.view')->controller(RightToWorkController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{person}', 'show')->whereNumber('person')->name('show');
+        Route::post('/{person}', 'store')->whereNumber('person')->middleware('can:right_to_work.edit')->name('store');
+    });
+
     // Leavers: a checklist per leaver and what they still have to hand back.
     Route::prefix('leavers')->name('leavers.')->middleware('can:onboarding.view')->controller(LeaverController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -1002,6 +1704,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/tasks/{task}', 'destroyTask')->whereNumber('task')->middleware('can:onboarding.edit')->name('tasks.destroy');
         Route::get('/{checklist}', 'show')->whereNumber('checklist')->name('show');
         Route::post('/{checklist}/items/{item}', 'toggle')->whereNumber(['checklist', 'item'])->middleware('can:onboarding.edit')->name('toggle');
+        Route::put('/{checklist}/exit-interview', 'saveExitInterview')->whereNumber('checklist')->middleware('can:onboarding.edit')->name('exit-interview.save');
         Route::delete('/{checklist}', 'destroy')->whereNumber('checklist')->middleware('can:onboarding.edit')->name('destroy');
     });
 
@@ -1110,6 +1813,20 @@ Route::middleware('auth')->group(function () {
         Route::post('/{claim}/decide', 'decide')->whereNumber('claim')->middleware('can:expenses.approve')->name('decide');
     });
 
+    // Sickness absence: the last year of sick leave and Bradford scores.
+    Route::prefix('sickness')->name('sickness.')->middleware('can:sickness.view')->controller(SicknessController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{person}', 'show')->whereNumber('person')->name('show');
+    });
+
+    // Timesheets: hours for each week, sent to the manager to approve.
+    Route::prefix('timesheets')->name('timesheets.')->middleware('can:timesheets.view')->controller(TimesheetController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::put('/weeks/{week}', 'save')->where('week', '\d{4}-\d{2}-\d{2}')->middleware('can:timesheets.create')->name('save');
+        Route::get('/{timesheet}', 'show')->whereNumber('timesheet')->name('show');
+        Route::post('/{timesheet}/decision', 'decide')->whereNumber('timesheet')->name('decide');
+    });
+
     // Overtime: claims, decisions in the Approvals inbox, and monthly totals.
     Route::prefix('overtime')->name('overtime.')->middleware('can:overtime.view')->controller(OvertimeController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -1141,6 +1858,19 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->middleware('can:toolbox_talks.create')->name('store');
         Route::get('/{talk}', 'show')->whereNumber('talk')->name('show');
         Route::delete('/{talk}', 'destroy')->whereNumber('talk')->name('destroy');
+    });
+
+    // Training requests: anyone asks, their manager decides, training administrators book.
+    Route::prefix('training-requests')->name('training-requests.')->middleware('can:training_requests.view')->controller(TrainingRequestController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('can:training_requests.create')->name('store');
+        Route::prefix('/{trainingRequest}')->whereNumber('trainingRequest')->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::post('/decision', 'decide')->name('decide');
+            Route::post('/booking', 'book')->middleware('can:training_requests.manage')->name('book');
+            Route::post('/attended', 'complete')->middleware('can:training_requests.manage')->name('complete');
+            Route::post('/cancel', 'cancel')->name('cancel');
+        });
     });
 
     // Training: courses, who completed them and which certificates run out.

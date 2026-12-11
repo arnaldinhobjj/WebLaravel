@@ -26,6 +26,14 @@ class Exports
         ['label' => 'Overtime', 'description' => 'This month’s approved hours per person by rate, for payroll.', 'route' => 'overtime.totals.export', 'params' => [], 'page' => 'overtime.totals', 'can' => 'overtime.approve'],
         ['label' => 'Expenses', 'description' => 'This month’s approved expense claims, one per line, for payroll.', 'route' => 'expenses.totals.export', 'params' => [], 'page' => 'expenses.totals', 'can' => 'expenses.approve'],
         ['label' => 'Compliance report', 'description' => 'This month’s figures and the twelve-month trend.', 'route' => 'reports.compliance.export', 'params' => [], 'page' => 'reports.compliance', 'can' => 'reports.compliance'],
+        ['label' => 'Expiring soon', 'description' => 'Everything you can see that runs out in the next 90 days, or already has.', 'route' => 'reports.expiring.export', 'params' => ['days' => '90'], 'page' => 'reports.expiring', 'can' => 'expiring-soon'],
+        ['label' => 'Contracts', 'description' => 'Each contract with its supplier, term, notice date, value and owner.', 'route' => 'reports.exports.register', 'params' => ['register' => 'contracts'], 'page' => 'contracts.index', 'can' => 'contracts.view'],
+        ['label' => 'Insurance', 'description' => 'Each policy with its insurer, dates, premium, excess, sum insured and open claims.', 'route' => 'reports.exports.register', 'params' => ['register' => 'insurance'], 'page' => 'insurance.index', 'can' => 'insurance.view'],
+        ['label' => 'Software subscriptions', 'description' => 'Each subscription with its cost, seats, renewal and notice dates.', 'route' => 'reports.exports.register', 'params' => ['register' => 'subscriptions'], 'page' => 'subscriptions.index', 'can' => 'subscriptions.view'],
+        ['label' => 'Building certificates', 'description' => 'The certificate in force for each building and kind, with its expiry.', 'route' => 'reports.exports.register', 'params' => ['register' => 'building-certificates'], 'page' => 'building-certificates.index', 'can' => 'building_certificates.view'],
+        ['label' => 'F-gas register', 'description' => 'Each unit with its refrigerant, charge, CO2 equivalent, checks and top-ups.', 'route' => 'reports.exports.register', 'params' => ['register' => 'fgas'], 'page' => 'fgas.index', 'can' => 'fgas.view'],
+        ['label' => 'Gifts and hospitality', 'description' => 'Everyone’s declarations, what was decided and by whom.', 'route' => 'reports.exports.register', 'params' => ['register' => 'gifts'], 'page' => 'gifts.index', 'can' => 'gifts.manage'],
+        ['label' => 'Declarations of interest', 'description' => 'Everyone’s declared interests, with dates and reviews.', 'route' => 'reports.exports.register', 'params' => ['register' => 'interests'], 'page' => 'interests.index', 'can' => 'interests.manage'],
     ];
 
     /**
@@ -35,6 +43,6 @@ class Exports
      */
     public static function for(User $person): array
     {
-        return array_values(array_filter(self::ALL, fn (array $export): bool => $person->hasPermission($export['can'])));
+        return array_values(array_filter(self::ALL, fn (array $export): bool => $person->can($export['can'])));
     }
 }

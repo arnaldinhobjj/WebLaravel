@@ -86,9 +86,10 @@
     @endcan
 
     @can('training.edit')
-        <details class="card visitor-register" @if ($errors->hasAny(['name', 'valid_for_months', 'description']) || $courses->isEmpty()) open @endif>
+        <details class="card visitor-register" @if ($errors->hasAny(['name', 'valid_for_months', 'description', 'course']) || $courses->isEmpty()) open @endif>
             <summary><x-icon name="settings" :size="16" /> Courses ({{ $courses->count() }})</summary>
             <div class="visitor-form">
+                @error('course') <p class="field-error">{{ $message }}</p> @enderror
                 @foreach ($courses as $course)
                     <form method="POST" action="{{ route('training.courses.update', $course) }}" class="course-row">
                         @csrf

@@ -107,6 +107,19 @@ class FileStore
     }
 
     /**
+     * As assertAcceptable(), with any error put on one field of a form that
+     * takes a single file alongside other fields.
+     */
+    public function assertAcceptableFor(UploadedFile $upload, string $field, string $errorBag = 'default'): void
+    {
+        try {
+            $this->assertAcceptable($upload);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages([$field => $exception->errors()['files'] ?? [$exception->getMessage()]])->errorBag($errorBag);
+        }
+    }
+
+    /**
      * Makes an old version the newest again, as a new version, so nothing is lost.
      */
     public function restoreVersion(StoredFile $file, FileVersion $version, User $person): FileVersion

@@ -4,11 +4,19 @@ namespace Tests\Feature;
 
 use App\Enums\DashboardWidgetType;
 use App\Enums\WidgetScope;
+use App\Models\CardTransaction;
+use App\Models\CompanyCard;
 use App\Models\Dashboard;
+use App\Models\Gift;
 use App\Models\Invoice;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseRequest;
+use App\Models\Shift;
+use App\Models\ShiftSwap;
 use App\Models\StockItem;
 use App\Models\Tag;
+use App\Models\Timesheet;
+use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\DashboardTables\TableSources;
@@ -40,6 +48,69 @@ class ApprovalsAndExportsTest extends TestCase
         $this->actingAs($invoicesOnly)->get(route('approvals.index'))->assertOk()->assertSee('NF-7741')->assertSee('MINE-1')->assertDontSee('Radio batteries');
 
         $this->actingAs(User::factory()->withPermissions('purchase_orders.view')->create())->get(route('approvals.index'))->assertForbidden();
+    }
+
+    public function test_managers_see_their_teams_timesheets_and_training_and_planners_see_taken_swaps(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        $manager = User::factory()->create();
+        $tom = User::factory()->create(['name' => 'Tom Achebe', 'manager_id' => $manager->id]);
+        $sam = User::factory()->create(['name' => 'Sam Okafor']);
+        $this->actingAs($manager)->get(route('approvals.index'))->assertOk()->assertSee('Nothing is waiting for you.');
+
+        $timesheet = Timesheet::create(['user_id' => $tom->id, 'week_starts_on' => '2026-11-30', 'status' => 'submitted', 'submitted_at' => now()]);
+        Timesheet::create(['user_id' => $sam->id, 'week_starts_on' => '2026-11-30', 'status' => 'submitted', 'submitted_at' => now()]);
+        Timesheet::create(['user_id' => $tom->id, 'week_starts_on' => '2026-12-07', 'status' => 'draft']);
+        $request = TrainingRequest::create(['user_id' => $tom->id, 'title' => 'Forklift refresher', 'reason' => 'Licence due', 'status' => 'pending']);
+        TrainingRequest::create(['user_id' => $sam->id, 'title' => 'Excel course', 'reason' => 'Reports', 'status' => 'pending']);
+
+        $this->get(route('approvals.index'))->assertOk()
+            ->assertSeeInOrder(['Timesheets', 'Tom Achebe', 'w/c 30 Nov 2026', route('timesheets.show', $timesheet), 'Training requests', 'Forklift refresher', route('training-requests.show', $request)])
+            ->assertDontSee('Sam Okafor')->assertDontSee('Excel course')->assertDontSee('id="shift-swaps"', false)
+            ->assertSee('<span class="nav-badge">2</span>', false);
+
+        $planner = User::factory()->withPermissions('shifts.view', 'shifts.edit')->create();
+        $shift = Shift::create(['user_id' => $tom->id, 'starts_at' => '2026-12-14 06:00', 'ends_at' => '2026-12-14 14:00']);
+        ShiftSwap::create(['shift_id' => $shift->id, 'from_user_id' => $tom->id, 'taken_by_id' => $sam->id, 'status' => 'taken']);
+        ShiftSwap::create(['shift_id' => $shift->id, 'from_user_id' => $tom->id, 'status' => 'offered']);
+        $this->actingAs($planner)->get(route('approvals.index'))->assertOk()
+            ->assertSeeInOrder(['id="shift-swaps"', 'Mon 14 Dec', 'Tom Achebe', 'Sam Okafor'], false)->assertDontSee('Forklift refresher')
+            ->assertSee('<span class="nav-badge">1</span>', false);
+
+        $this->actingAs($sam)->get(route('approvals.index'))->assertForbidden();
+    }
+
+    public function test_the_inbox_lists_purchase_requests_card_payments_and_gifts_but_not_my_own(): void
+    {
+        $this->travelTo('2026-12-04 10:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $finance = User::factory()->withPermissions('purchase_requests.view', 'purchase_requests.manage', 'card_transactions.view', 'card_transactions.manage', 'gifts.view', 'gifts.manage')->create();
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+
+        $request = fn (User $by, string $item, string $status = 'pending') => PurchaseRequest::create(['requested_by_id' => $by->id, 'item' => $item, 'quantity' => 2, 'estimate_cents' => 4500, 'reason' => 'Needed', 'status' => $status]);
+        $request($tom, 'Head torches');
+        $request($finance, 'My own chair');
+        $request($tom, 'Already ordered', 'ordered');
+
+        $tomsCard = CompanyCard::create(['holder_id' => $tom->id, 'name' => 'Ops card', 'last_four' => '4242', 'monthly_limit_cents' => 100000, 'is_active' => true]);
+        $myCard = CompanyCard::create(['holder_id' => $finance->id, 'name' => 'Finance card', 'last_four' => '1111', 'monthly_limit_cents' => 100000, 'is_active' => true]);
+        $line = fn (CompanyCard $card, string $merchant, string $status) => CardTransaction::create(['company_card_id' => $card->id, 'spent_on' => '2026-12-01', 'merchant' => $merchant, 'amount_cents' => 1999, 'purpose' => 'Parts', 'category' => 'supplies', 'status' => $status]);
+        $line($tomsCard, 'Screwfix', 'explained');
+        $line($tomsCard, 'Unexplained shop', 'unexplained');
+        $line($myCard, 'My own lunch', 'explained');
+
+        $gift = fn (User $by, string $what, string $status = 'pending') => Gift::create(['user_id' => $by->id, 'direction' => 'received', 'kind' => 'hospitality', 'counterparty' => 'Apex Lifts', 'description' => $what, 'value_cents' => 15000, 'occurred_on' => '2026-11-30', 'status' => $status]);
+        $gift($tom, 'Rugby tickets');
+        $gift($finance, 'My own dinner');
+        $gift($tom, 'Small diary', 'noted');
+
+        $this->actingAs($finance)->get(route('approvals.index'))->assertOk()
+            ->assertSeeInOrder(['Purchase requests', 'Tom Achebe', '2 × Head torches', '£45.00', 'Company card payments', 'Tom Achebe', 'Screwfix', '£19.99', 'Gifts and hospitality', 'Tom Achebe', 'Hospitality: Rugby tickets', '£150.00'])
+            ->assertDontSee('My own chair')->assertDontSee('Already ordered')->assertDontSee('Unexplained shop')->assertDontSee('My own lunch')->assertDontSee('My own dinner')->assertDontSee('Small diary')
+            ->assertSee('<span class="nav-badge">3</span>', false);
+
+        $this->actingAs(User::factory()->withPermissions('gifts.view', 'gifts.manage')->create())->get(route('approvals.index'))->assertOk()
+            ->assertSee('Rugby tickets')->assertSee('My own dinner')->assertDontSee('Head torches');
     }
 
     public function test_the_exports_page_lists_only_the_exports_i_may_download(): void

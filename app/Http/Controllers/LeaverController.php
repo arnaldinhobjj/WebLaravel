@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ExitInterview;
 use App\Models\LeaverChecklist;
 use App\Models\LeaverItem;
 use App\Models\LeaverTask;
@@ -30,6 +31,7 @@ class LeaverController extends Controller
             'finished' => $checklists->filter(fn (LeaverChecklist $list): bool => $list->done_count >= $list->items_count)->sortByDesc('leaves_on')->take(20)->values(),
             'tasks' => LeaverTask::orderBy('position')->orderBy('id')->get(),
             'people' => User::whereNotIn('id', LeaverChecklist::pluck('user_id'))->orderBy('name')->get(['id', 'name']),
+            'exitSummary' => CurrentUser::get()->can('onboarding.edit') ? ExitInterview::summary() : null,
         ]);
     }
 
@@ -63,7 +65,7 @@ class LeaverController extends Controller
     public function show(LeaverChecklist $checklist): View
     {
         return view('leavers.show', [
-            'checklist' => $checklist->load(['user', 'createdBy', 'items.doneBy']),
+            'checklist' => $checklist->load(['user', 'createdBy', 'items.doneBy', 'exitInterview.heldBy']),
             'holdings' => $checklist->holdings(),
         ]);
     }
@@ -84,6 +86,31 @@ class LeaverController extends Controller
         }
 
         return redirect()->to(route('leavers.show', $checklist).'#item-'.$item->id)->with('status', $message);
+    }
+
+    /**
+     * Records the exit interview, or corrects it.
+     */
+    public function saveExitInterview(Request $request, LeaverChecklist $checklist): RedirectResponse
+    {
+        $data = $request->validateWithBag('exit', [
+            'held_on' => ['required', 'date', 'before_or_equal:today'],
+            'reasons' => ['required', 'array', 'min:1'],
+            'reasons.*' => ['string', 'distinct', Rule::in(array_keys(ExitInterview::REASONS))],
+            'would_return' => ['required', Rule::in(array_keys(ExitInterview::WOULD_RETURN))],
+            'comments' => ['nullable', 'string', 'max:5000'],
+        ], [
+            'held_on.before_or_equal' => 'Record the interview once it has happened.',
+            'reasons.required' => 'Tick at least one reason they gave for leaving.',
+            'would_return.required' => 'Say whether they’d come back.',
+        ]);
+
+        $checklist->exitInterview()->updateOrCreate([], [
+            'held_on' => $data['held_on'], 'reasons' => array_values($data['reasons']), 'would_return' => $data['would_return'],
+            'comments' => $data['comments'] ?? null, 'held_by_id' => CurrentUser::get()->id,
+        ]);
+
+        return redirect()->route('leavers.show', $checklist)->with('status', 'Exit interview saved.');
     }
 
     public function destroy(LeaverChecklist $checklist): RedirectResponse

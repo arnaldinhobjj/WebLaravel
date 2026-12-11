@@ -241,6 +241,12 @@
                     <dt>With</dt><dd>{{ $equipment->assignedTo?->name ?? '—' }}</dd>
                     <dt>Supplier</dt><dd>@if ($equipment->supplier)@can('suppliers.view')<a href="{{ route('suppliers.show', $equipment->supplier) }}">{{ $equipment->supplier->name }}</a>@else{{ $equipment->supplier->name }}@endcan @else — @endif</dd>
                     <dt>Bought</dt><dd>{{ $equipment->purchased_on?->format('j M Y') ?? '—' }}{{ $equipment->purchase_cost_cents !== null ? ' · '.\App\Models\PurchaseOrder::money($equipment->purchase_cost_cents) : '' }}</dd>
+                    @if ($equipment->bookValueCents() !== null)
+                        <dt>Book value</dt><dd>{{ \App\Models\PurchaseOrder::money($equipment->bookValueCents($equipment->disposed_on)) }}{{ $equipment->disposed_on ? ' when disposed of' : '' }} <small class="muted">· {{ $equipment->usefulLifeYears() }}-year life{{ $equipment->residual_cents ? ' to '.\App\Models\PurchaseOrder::money($equipment->residual_cents) : '' }}</small></dd>
+                    @endif
+                    @if ($equipment->disposed_on)
+                        <dt>Disposed of</dt><dd>{{ $equipment->disposed_on->format('j M Y') }}{{ $equipment->disposal_cents !== null ? ' for '.\App\Models\PurchaseOrder::money($equipment->disposal_cents) : '' }}</dd>
+                    @endif
                     <dt>Warranty</dt><dd>{{ $equipment->warranty_ends_on ? ($equipment->isUnderWarranty() ? 'Until ' : 'Ended ').$equipment->warranty_ends_on->format('j M Y') : '—' }}</dd>
                 </dl>
             </div>

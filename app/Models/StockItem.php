@@ -55,6 +55,16 @@ class StockItem extends Model
     }
 
     /**
+     * Batches with something left, the first to expire first.
+     *
+     * @return HasMany<StockBatch, $this>
+     */
+    public function batches(): HasMany
+    {
+        return $this->hasMany(StockBatch::class)->where('quantity', '>', 0)->orderBy('expires_on')->orderBy('id');
+    }
+
+    /**
      * @return HasMany<StockMovement, $this>
      */
     public function movements(): HasMany
@@ -105,12 +115,14 @@ class StockItem extends Model
     /**
      * Records a movement and updates the levels it touches, all or nothing,
      * optionally for a work order or the purchase order it arrived with.
+     * Goods out use the batches that expire first, unless $fromBatches is
+     * false because the caller has already taken them from a batch.
      *
      * @throws ValidationException when it would take out more than is there
      */
-    public function record(string $kind, int $warehouseId, int $quantity, ?int $toWarehouseId, ?string $reason, ?User $by, ?int $workOrderId = null, ?int $purchaseOrderId = null): StockMovement
+    public function record(string $kind, int $warehouseId, int $quantity, ?int $toWarehouseId, ?string $reason, ?User $by, ?int $workOrderId = null, ?int $purchaseOrderId = null, bool $fromBatches = true): StockMovement
     {
-        return DB::connection($this->getConnectionName())->transaction(function () use ($kind, $warehouseId, $quantity, $toWarehouseId, $reason, $by, $workOrderId, $purchaseOrderId): StockMovement {
+        return DB::connection($this->getConnectionName())->transaction(function () use ($kind, $warehouseId, $quantity, $toWarehouseId, $reason, $by, $workOrderId, $purchaseOrderId, $fromBatches): StockMovement {
             $level = $this->lockedLevel($warehouseId);
 
             $change = match ($kind) {
@@ -128,6 +140,13 @@ class StockItem extends Model
             if ($kind === 'move') {
                 $destination = $this->lockedLevel((int) $toWarehouseId);
                 $destination->update(['quantity' => $destination->quantity + $quantity]);
+                StockBatch::move($this->id, $warehouseId, (int) $toWarehouseId, $quantity, $by?->id);
+            }
+            if ($kind === 'out' && $fromBatches) {
+                StockBatch::take($this->id, $warehouseId, $quantity);
+            }
+            if ($change < 0) {
+                StockBatch::trimTo($this->id, $warehouseId, $level->quantity);
             }
 
             return $this->movements()->create([

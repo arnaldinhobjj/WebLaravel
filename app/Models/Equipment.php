@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Database\Factories\EquipmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  * A piece of equipment worth keeping track of: where it is, who has it,
  * whether it works, and when its warranty runs out.
  */
-#[Fillable(['asset_tag', 'name', 'category', 'serial', 'status', 'building_id', 'location', 'assigned_to_id', 'supplier_id', 'purchased_on', 'purchase_cost_cents', 'warranty_ends_on', 'calibration_every_months', 'notes'])]
+#[Fillable(['asset_tag', 'name', 'category', 'serial', 'status', 'building_id', 'location', 'assigned_to_id', 'supplier_id', 'purchased_on', 'purchase_cost_cents', 'warranty_ends_on', 'calibration_every_months', 'notes', 'useful_life_years', 'residual_cents', 'disposed_on', 'disposal_cents'])]
 class Equipment extends Model
 {
     /** @use HasFactory<EquipmentFactory> */
@@ -66,6 +67,10 @@ class Equipment extends Model
             'purchase_cost_cents' => 'integer',
             'warranty_ends_on' => 'date',
             'calibration_every_months' => 'integer',
+            'useful_life_years' => 'integer',
+            'residual_cents' => 'integer',
+            'disposed_on' => 'date',
+            'disposal_cents' => 'integer',
         ];
     }
 
@@ -270,23 +275,55 @@ class Equipment extends Model
 
     public function usefulLifeYears(): int
     {
-        return self::USEFUL_LIFE_YEARS[$this->category] ?? self::USEFUL_LIFE_YEARS['other'];
+        return $this->useful_life_years ?? self::USEFUL_LIFE_YEARS[$this->category] ?? self::USEFUL_LIFE_YEARS['other'];
     }
 
     /**
-     * What it is worth on the books today: the cost written off in a straight
-     * line over its useful life from the day it was bought. Null when the
-     * cost or purchase date is not known.
+     * What it is worth on the books on a day (today by default): the cost
+     * less what it will still be worth at the end of its useful life,
+     * written off in a straight line from the day it was bought. Null when
+     * the cost or purchase date is not known.
      */
-    public function bookValueCents(): ?int
+    public function bookValueCents(?CarbonInterface $on = null): ?int
     {
         if ($this->purchase_cost_cents === null || $this->purchased_on === null) {
             return null;
         }
 
-        $lifeDays = $this->purchased_on->diffInDays($this->purchased_on->copy()->addYears($this->usefulLifeYears()));
-        $usedDays = max(0, $this->purchased_on->diffInDays(today(), false));
+        $residual = min($this->residual_cents ?? 0, $this->purchase_cost_cents);
+        $lifeDays = $this->purchased_on->diffInDays($this->depreciatedOn());
+        $usedDays = min($lifeDays, max(0, $this->purchased_on->diffInDays(Carbon::parse($on ?? today())->startOfDay(), false)));
 
-        return (int) round($this->purchase_cost_cents * max(0, 1 - $usedDays / $lifeDays));
+        return $residual + (int) round(($this->purchase_cost_cents - $residual) * (1 - $usedDays / $lifeDays));
+    }
+
+    /**
+     * The day its useful life ends and only the residual value is left.
+     */
+    public function depreciatedOn(): ?Carbon
+    {
+        return $this->purchased_on?->copy()->addYears($this->usefulLifeYears());
+    }
+
+    /**
+     * Past its useful life: written down as far as it goes.
+     */
+    public function isFullyDepreciated(): bool
+    {
+        return $this->bookValueCents() !== null && $this->depreciatedOn()->lte(today());
+    }
+
+    /**
+     * What selling or scrapping it made against what it was still worth on
+     * the books that day: positive is a gain, negative a loss. Null until it
+     * has been disposed of with a known cost.
+     */
+    public function disposalGainCents(): ?int
+    {
+        if ($this->disposed_on === null || $this->bookValueCents($this->disposed_on) === null) {
+            return null;
+        }
+
+        return ($this->disposal_cents ?? 0) - $this->bookValueCents($this->disposed_on);
     }
 }

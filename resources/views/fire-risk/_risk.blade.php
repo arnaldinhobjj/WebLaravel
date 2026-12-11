@@ -1,0 +1,1 @@
+<span @class(['pill', 'pill-pass' => in_array($level, ['trivial', 'tolerable'], true), 'pill-fail' => in_array($level, ['substantial', 'intolerable'], true)])>{{ \App\Models\FireRiskAssessment::RISK_LEVELS[$level] ?? $level }} risk</span>

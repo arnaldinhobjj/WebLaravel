@@ -26,6 +26,13 @@
             @error('subject') <p class="field-error">{{ $message }}</p> @enderror
         </label>
 
+        @can('knowledge_base.view')
+            <div class="kb-suggest" data-kb-suggest="{{ route('kb.suggest') }}" aria-live="polite" hidden>
+                <p class="kb-suggest-title"><x-icon name="search" :size="15" /> These articles might answer it</p>
+                <ul class="plain-list"></ul>
+            </div>
+        @endcan
+
         <div class="field-row">
             <label class="field">
                 <span>Category</span>

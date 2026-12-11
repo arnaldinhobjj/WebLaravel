@@ -9,12 +9,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
-#[Fillable(['name', 'username', 'email', 'job_title', 'department_id', 'theme', 'email_preferences', 'password'])]
+#[Fillable(['name', 'username', 'email', 'job_title', 'started_on', 'department_id', 'manager_id', 'theme', 'email_preferences', 'password'])]
 #[Hidden(['password', 'remember_token', 'calendar_token'])]
 class User extends Authenticatable
 {
@@ -78,6 +79,8 @@ class User extends Authenticatable
             'password' => 'hashed',
             'email_preferences' => 'array',
             'default_dashboard_id' => 'integer',
+            'started_on' => 'date',
+            'manager_id' => 'integer',
         ];
     }
 
@@ -108,6 +111,96 @@ class User extends Authenticatable
     public function accessCredentials(): HasMany
     {
         return $this->hasMany(AccessCredential::class);
+    }
+
+    /**
+     * Who they report to.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'manager_id');
+    }
+
+    /**
+     * The people who report to them.
+     *
+     * @return HasMany<User, $this>
+     */
+    public function reports(): HasMany
+    {
+        return $this->hasMany(User::class, 'manager_id')->orderBy('name');
+    }
+
+    /**
+     * Their most recent driving licence check.
+     *
+     * @return HasOne<DrivingLicenceCheck, $this>
+     */
+    public function lastDrivingLicenceCheck(): HasOne
+    {
+        return $this->hasOne(DrivingLicenceCheck::class)->ofMany(['checked_on' => 'max', 'id' => 'max']);
+    }
+
+    /**
+     * Their most recent appraisal.
+     *
+     * @return HasOne<OneToOne, $this>
+     */
+    public function lastAppraisal(): HasOne
+    {
+        return $this->hasOne(OneToOne::class)->ofMany(['held_on' => 'max', 'id' => 'max'], fn ($query) => $query->where('kind', 'appraisal'));
+    }
+
+    /**
+     * Their most recent meeting with their manager, one-to-one or appraisal.
+     *
+     * @return HasOne<OneToOne, $this>
+     */
+    public function lastMeeting(): HasOne
+    {
+        return $this->hasOne(OneToOne::class)->ofMany(['held_on' => 'max', 'id' => 'max']);
+    }
+
+    /**
+     * Their most recent one-to-one (appraisals not included).
+     *
+     * @return HasOne<OneToOne, $this>
+     */
+    public function lastOneToOne(): HasOne
+    {
+        return $this->hasOne(OneToOne::class)->ofMany(['held_on' => 'max', 'id' => 'max'], fn ($query) => $query->where('kind', 'one_to_one'));
+    }
+
+    /**
+     * Their probation, once HR have started one.
+     *
+     * @return HasOne<Probation, $this>
+     */
+    public function probation(): HasOne
+    {
+        return $this->hasOne(Probation::class);
+    }
+
+    /**
+     * Their most recent right-to-work check.
+     *
+     * @return HasOne<RightToWorkCheck, $this>
+     */
+    public function lastRightToWorkCheck(): HasOne
+    {
+        return $this->hasOne(RightToWorkCheck::class)->ofMany(['checked_on' => 'max', 'id' => 'max']);
+    }
+
+    /**
+     * Their personal emergency evacuation plan, if they need one.
+     *
+     * @return HasOne<EvacuationPlan, $this>
+     */
+    public function evacuationPlan(): HasOne
+    {
+        return $this->hasOne(EvacuationPlan::class);
     }
 
     /**
@@ -217,6 +310,17 @@ class User extends Authenticatable
     public function hasPermission(string $permission): bool
     {
         return in_array($permission, $this->permissions(), true);
+    }
+
+    /**
+     * Everyone who has the permission, through their own tags, their
+     * department's or the Everyone tag.
+     *
+     * @return Collection<int, User>
+     */
+    public static function whoCan(string $permission): Collection
+    {
+        return static::with(['tags', 'department.tags'])->get()->filter(fn (User $user): bool => $user->hasPermission($permission))->values();
     }
 
     public function assignedTickets(): HasMany
