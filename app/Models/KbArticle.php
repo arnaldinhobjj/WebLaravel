@@ -96,9 +96,17 @@ class KbArticle extends Model
             foreach ($words as $word => $wholeWordOnly) {
                 $escaped = addcslashes((string) $word, '%_\\');
                 $patterns = $wholeWordOnly ? [$escaped, "{$escaped} %", "% {$escaped}", "% {$escaped} %"] : ["%{$escaped}%"];
-                $matches = fn (string $column): string => '('.implode(' or ', array_fill(0, count($patterns), "lower({$column}) like ?")).')';
-                $score[] = "(case when {$matches('title')} then ".(3 * $weight)." when {$matches('summary')} then ".(2 * $weight)." when {$matches('body')} then {$weight} else 0 end)";
-                array_push($bindings, ...$patterns, ...$patterns, ...$patterns);
+                $cases = [];
+                foreach (['title' => 3, 'summary' => 2, 'body' => 1] as $column => $points) {
+                    $matches = [];
+                    foreach ($patterns as $pattern) {
+                        [$text, $textBindings] = $wholeWordOnly ? self::spacedOut($column) : ["lower({$column})", []];
+                        $matches[] = "{$text} like ?";
+                        array_push($bindings, ...$textBindings, ...[$pattern]);
+                    }
+                    $cases[] = 'when ('.implode(' or ', $matches).') then '.($points * $weight);
+                }
+                $score[] = '(case '.implode(' ', $cases).' else 0 end)';
             }
         }
         $score = implode(' + ', $score);
@@ -108,6 +116,26 @@ class KbArticle extends Model
             ->whereRaw("{$score} > 0", $bindings)
             ->orderByRaw("{$score} desc", $bindings)->orderByDesc('view_count')->orderBy('title')
             ->limit($limit)->get();
+    }
+
+    /** What separates words besides a space, for matching short words whole. */
+    private const WORD_BREAKS = ['.', ',', ':', ';', '!', '?', '(', ')', '[', ']', '/', '-', "'", '"', "\n", "\r", "\t"];
+
+    /**
+     * A column lower-cased with punctuation and line breaks turned into
+     * spaces, so "VPN:", "(VPN)" and "Use VPN." all hold "vpn" as a word.
+     * REPLACE works the same on every database the app runs on.
+     *
+     * @return array{0: string, 1: list<string>}
+     */
+    private static function spacedOut(string $column): array
+    {
+        $sql = "lower({$column})";
+        foreach (self::WORD_BREAKS as $ignored) {
+            $sql = "replace({$sql}, ?, ' ')";
+        }
+
+        return [$sql, self::WORD_BREAKS];
     }
 
     /**

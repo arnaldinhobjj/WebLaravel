@@ -74,6 +74,13 @@ class KnowledgeBaseTest extends TestCase
             ['title' => 'Connecting to the VPN', 'summary' => null, 'url' => route('kb.show', $vpn, false)],
         ]);
         $this->getJson(route('kb.suggest', ['q' => 'my pc']))->assertOk()->assertExactJson([]);
+        // Punctuation and line breaks end a word as a space does.
+        $punctuated = collect(['VPN: setup', 'Remote access (VPN)', 'Use VPN.'])->map(fn (string $title) => KbArticle::create(['title' => $title, 'category' => 'IT', 'body' => 'x', 'is_published' => true]));
+        $inText = KbArticle::create(['title' => 'Working from home', 'category' => 'IT', 'body' => "Start the\nVPN\nfirst.", 'is_published' => true]);
+        $found = collect($this->getJson(route('kb.suggest', ['q' => 'vpn']))->assertOk()->json())->pluck('title')->all();
+        $this->assertEqualsCanonicalizing(['Connecting to the VPN', 'VPN: setup', 'Remote access (VPN)', 'Use VPN.', 'Working from home'], $found);
+        $punctuated->each->delete();
+        $inText->delete();
 
         // The description is matched too, though a word in the subject counts for more.
         $outlook = KbArticle::create(['title' => 'Outlook keeps asking for a password', 'category' => 'IT', 'body' => 'Sign out and back in.', 'is_published' => true]);
