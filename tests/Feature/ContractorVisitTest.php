@@ -134,4 +134,32 @@ class ContractorVisitTest extends TestCase
         $this->put(route('contractors.update', $visit), [...$fields, 'supplier_id' => $other->id, 'company' => 'Southside Subcontracting', 'insurance_seen' => 1])->assertSessionHas('status', 'Saved.');
         $this->assertSame(['Southside Subcontracting', null, true], $insurance());
     }
+
+    public function test_a_subcontractor_is_covered_when_the_supplier_paid_for_subcontractor_cover(): void
+    {
+        $this->travelTo('2026-12-10 08:00:00');
+        $buyer = User::factory()->withPermissions('suppliers.view', 'suppliers.edit', 'contractors.view', 'contractors.create')->create();
+        $supplier = Supplier::factory()->create(['name' => 'Northgate Heating']);
+        $host = User::factory()->create();
+        $visit = ['supplier_id' => $supplier->id, 'company' => 'Ace Flues', 'contact_name' => 'Kim Lee', 'headcount' => 1, 'work' => 'Flue liner', 'host_id' => $host->id, 'rams_checked' => 1, 'inducted' => 1];
+
+        $this->actingAs($buyer)->post(route('suppliers.certificates.store', $supplier), ['type' => 'public_liability', 'expires_on' => '2027-03-31']);
+        $this->post(route('contractors.store'), $visit)
+            ->assertSessionHasErrors(['insurance_seen' => 'There’s no in-date public liability insurance on record for Ace Flues, so see their certificate first.']);
+
+        // Renewing the policy with the extra cover lets their subcontractor in on it.
+        $this->post(route('suppliers.certificates.store', $supplier), ['type' => 'public_liability', 'expires_on' => '2027-03-31', 'covers_subcontractors' => 1])
+            ->assertSessionHas('status', 'Renewed Public liability insurance.');
+        $this->get(route('suppliers.show', $supplier))->assertSee('covers their subcontractors');
+        $this->post(route('contractors.store'), $visit)->assertSessionHasNoErrors();
+        $signedIn = ContractorVisit::sole();
+        $this->assertSame(['Ace Flues', '2027-03-31', false], [$signedIn->company, $signedIn->insured_until?->toDateString(), $signedIn->insurance_seen]);
+
+        // Only public liability can cover subcontractors, and lapsed cover covers nobody.
+        $this->post(route('suppliers.certificates.store', $supplier), ['type' => 'employers_liability', 'expires_on' => '2027-03-31', 'covers_subcontractors' => 1]);
+        $this->assertFalse($supplier->certificates()->where('type', 'employers_liability')->value('covers_subcontractors'));
+        $this->travelTo('2027-04-01 08:00:00');
+        $this->post(route('contractors.store'), [...$visit, 'contact_name' => 'Ray Ng'])
+            ->assertSessionHasErrors(['insurance_seen' => 'There’s no in-date public liability insurance on record for Ace Flues, so see their certificate first.']);
+    }
 }

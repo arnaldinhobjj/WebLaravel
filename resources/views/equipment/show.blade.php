@@ -96,7 +96,7 @@
                                 <label class="check"><input type="radio" name="result" value="failed" @checked(old('result') === 'failed')> <span>Failed (marks it in repair)</span></label>
                             </div>
                             <label class="field">
-                                <span>Certificate <small class="muted">(PDF or photo, optional)</small></span>
+                                <span>Certificate <small class="muted">(any document or photo, not a program; optional)</small></span>
                                 <input type="file" name="certificate">
                                 @error('certificate', 'calibration') <p class="field-error">{{ $message }}</p> @enderror
                             </label>

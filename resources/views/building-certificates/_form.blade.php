@@ -52,7 +52,7 @@
         @error('notes', 'certificate') <p class="field-error">{{ $message }}</p> @enderror
     </label>
     <label class="field">
-        <span>Certificate file <small class="muted">(PDF or photo, optional)</small></span>
+        <span>Certificate file <small class="muted">(any document or photo, not a program; optional)</small></span>
         <input type="file" name="file" @error('file', 'certificate') aria-invalid="true" @enderror>
         @error('file', 'certificate') <p class="field-error">{{ $message }}</p> @enderror
     </label>
