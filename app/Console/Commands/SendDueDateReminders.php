@@ -74,6 +74,7 @@ use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
 use App\Models\RetentionRule;
+use App\Models\Risk;
 use App\Models\SafetyStation;
 use App\Models\ServiceOutage;
 use App\Models\ShiftSwap;
@@ -156,6 +157,12 @@ class SendDueDateReminders extends Command
     /** Days after a meeting action was due that its owner is chased, once. */
     public const MEETING_ACTION_OVERDUE_DAYS = 1;
 
+    /** Days before a risk's next review that whoever reviews it is reminded. */
+    public const RISK_REVIEW_MILESTONES = [7, 0];
+
+    /** Days after a risk's review date that whoever reviews it is chased, once. */
+    public const RISK_REVIEW_OVERDUE_DAYS = 1;
+
     /** Days before a PAT retest is due that it joins the list for the testers. */
     public const PAT_RETEST_DAYS = 14;
 
@@ -208,7 +215,7 @@ class SendDueDateReminders extends Command
             + $this->remindAboutWaitingPost() + $this->remindAboutExtinguishers() + $this->remindAboutCleaning()
             + $this->remindAboutWaterChecks() + $this->remindAboutInductions() + $this->remindAboutCalibration()
             + $this->remindAboutLoneWorkers() + $this->remindAboutOnCall() + $this->remindAboutWaitingSupplies() + $this->remindAboutPestVisit()
-            + $this->remindAboutMeetingActions() + $this->remindAboutPatRetests() + $this->remindAboutDse() + $this->remindAboutDocksTomorrow()
+            + $this->remindAboutMeetingActions() + $this->remindAboutRiskReviews() + $this->remindAboutPatRetests() + $this->remindAboutDse() + $this->remindAboutDocksTomorrow()
             + $this->remindAboutReturnToWork() + $this->remindAboutAsbestos() + $this->remindAboutLiftingEquipment() + $this->remindAboutOutOfHours()
             + $this->remindAboutSafetyChecks() + $this->remindAboutSafetyRegisters() + $this->remindAboutLeavers()
             + $this->remindAboutPeopleRegisters() + $this->remindManagers() + $this->remindAboutTimesheetsSwapsAndEvents()
@@ -753,6 +760,43 @@ class SendDueDateReminders extends Command
                 "meeting-action:{$action->id}:{$action->due_on->toDateString()}:{$milestone}",
                 collect([$action->owner]),
                 new DueDateReminder($title, "From {$action->meeting->title} · tick it off on the meeting when it’s done.", route('meetings.show', $action->meeting_id, false)),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Open risks coming up for review: a week before, on the day, and the day
+     * after if still not reviewed. The owner is reminded when they can review
+     * risks; otherwise, or when nobody owns it, everyone who can.
+     */
+    private function remindAboutRiskReviews(): int
+    {
+        $sent = 0;
+        $reviewers = null;
+        $risks = Risk::with('owner.tags', 'owner.department.tags')->where('status', 'open')
+            ->whereDate('review_on', '>=', today()->subDays(self::RISK_REVIEW_OVERDUE_DAYS))->whereDate('review_on', '<=', today()->addDays(max(self::RISK_REVIEW_MILESTONES)))->get();
+
+        foreach ($risks as $risk) {
+            $overdue = $risk->review_on->lt(today());
+            $milestone = $overdue ? 'overdue' : $this->milestone($risk->review_on, self::RISK_REVIEW_MILESTONES);
+            if ($milestone === null) {
+                continue;
+            }
+
+            $recipients = $risk->owner?->hasPermission('risks.edit')
+                ? collect([$risk->owner])
+                : ($reviewers ??= $this->peopleWhoCan('risks.edit'));
+            $title = match (true) {
+                $overdue => "Risk review overdue since {$risk->review_on->format('j M')}: {$risk->title}",
+                $milestone === 0 => "Risk review due today: {$risk->title}",
+                default => "Risk review due {$risk->review_on->format('j M')}: {$risk->title}",
+            };
+            $sent += $this->sendOnce(
+                "risk-review:{$risk->id}:{$risk->review_on->toDateString()}:{$milestone}",
+                $recipients,
+                new DueDateReminder($title, ucfirst($risk->level()).' risk, scored '.$risk->score().' · review it to score it again and set the next date.', route('risks.show', $risk, false)),
             );
         }
 
