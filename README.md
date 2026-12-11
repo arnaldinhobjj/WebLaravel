@@ -362,6 +362,16 @@ If you used the app before Oracle support, add the `DB_*` and `TICKETS_DB_CONNEC
 - A small migration renames the `from`/`to` columns of `ticket_activities`, which are reserved words in Oracle.
 - Moving existing tickets into Oracle isn't automatic; start fresh with `php artisan migrate:fresh --seed`.
 
+### Behind a load balancer or proxy
+
+If a load balancer, reverse proxy or CDN (Cloudflare, say) sits in front of Fort Vale, set its addresses in `.env` so that each person's own IP address is used, not the proxy's. Otherwise the per-address sign-in limit (30 failed attempts in 10 minutes) counts everyone as one address and can lock the whole site out:
+
+```dotenv
+TRUSTED_PROXIES=10.0.0.0/8          # comma-separated IPs or CIDR ranges; * trusts whichever proxy is calling
+```
+
+Leave it empty when nothing sits in front of the app. On Laravel Cloud, Forge and Vapor, Laravel trusts their proxies without it.
+
 ## Dashboards
 
 `/dashboard` shows a page of widgets: ticket charts and counts, and tables of tickets, people, files or action runs. There are two kinds of dashboard:
