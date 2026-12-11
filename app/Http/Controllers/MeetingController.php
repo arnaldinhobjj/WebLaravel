@@ -7,6 +7,7 @@ use App\Models\MeetingAction;
 use App\Models\User;
 use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,7 @@ class MeetingController extends Controller
 
         return view('meetings.index', [
             'meetings' => Meeting::withCount(['actions', 'actions as open_actions_count' => fn ($query) => $query->whereNull('done_at')])
-                ->when($search !== '', fn ($query) => $query->whereRaw('lower(title) like ?', ['%'.mb_strtolower($search).'%']))
+                ->when($search !== '', fn ($query) => $query->whereRaw('lower(title) like ? escape \'!\'', [Like::contains(mb_strtolower($search))]))
                 ->orderByDesc('held_on')->orderByDesc('id')->paginate(25)->withQueryString(),
             'myActions' => MeetingAction::open()->where('owner_id', $me->id)->with('meeting')
                 ->orderByRaw('due_on is null')->orderBy('due_on')->orderBy('id')->get(),

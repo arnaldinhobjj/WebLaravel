@@ -9,6 +9,7 @@ use App\Models\SupplierCertificate;
 use App\Models\SupplierRating;
 use App\Models\SupplierReturn;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -36,9 +37,9 @@ class SupplierController extends Controller
             ])
             ->withAvg('ratings', 'quality')->withAvg('ratings', 'delivery')->withAvg('ratings', 'price')
             ->when($term !== '', function (Builder $query) use ($term): void {
-                $like = '%'.mb_strtolower($term).'%';
-                $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ?', [$like])
-                    ->orWhereRaw('lower(contact_name) like ?', [$like])->orWhereRaw('lower(account_number) like ?', [$like]));
+                $like = Like::contains(mb_strtolower($term));
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ? escape \'!\'', [$like])
+                    ->orWhereRaw('lower(contact_name) like ? escape \'!\'', [$like])->orWhereRaw('lower(account_number) like ? escape \'!\'', [$like]));
             })
             ->when($category !== null, fn (Builder $query) => $query->where('category', $category))
             ->when($status !== null, fn (Builder $query) => $query->where('status', $status))

@@ -7,6 +7,7 @@ use App\Models\Incident;
 use App\Models\User;
 use App\Services\BuildingSafety;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,9 +33,9 @@ class BuildingController extends Controller
                 'incidents as open_incidents_count' => fn (Builder $query) => $query->where('status', '!=', 'closed'),
             ])
             ->when($term !== '', function (Builder $query) use ($term): void {
-                $like = '%'.mb_strtolower($term).'%';
-                $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ?', [$like])
-                    ->orWhereRaw('lower(code) like ?', [$like])->orWhereRaw('lower(address) like ?', [$like]));
+                $like = Like::contains(mb_strtolower($term));
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ? escape \'!\'', [$like])
+                    ->orWhereRaw('lower(code) like ? escape \'!\'', [$like])->orWhereRaw('lower(address) like ? escape \'!\'', [$like]));
             })
             ->orderBy('name')
             ->get();

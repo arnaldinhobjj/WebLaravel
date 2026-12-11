@@ -204,6 +204,22 @@ class FilesTest extends TestCase
         $this->get(route('files.preview', $svg))->assertSee('can’t be shown here');
     }
 
+    public function test_a_version_that_cannot_be_saved_leaves_no_content_behind(): void
+    {
+        $folder = Folder::factory()->create(['name' => 'Quality']);
+        FileVersion::creating(fn (): never => throw new \RuntimeException('Saving failed'));
+
+        try {
+            $this->withoutExceptionHandling()->post(route('files.upload', $folder), ['files' => [UploadedFile::fake()->createWithContent('checklist.txt', 'hello')]]);
+            $this->fail('The upload should have failed.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Saving failed', $exception->getMessage());
+        }
+
+        $this->assertSame([], Storage::disk('files')->allFiles());
+        $this->assertSame(0, StoredFile::count());
+    }
+
     // Search and trash
 
     public function test_search_finds_files_and_folders_by_name(): void
@@ -213,6 +229,19 @@ class FilesTest extends TestCase
 
         $this->get(route('files.search', ['q' => 'DRILL']))->assertSee('Fire drill plan.txt')->assertSee('Library / Safety');
         $this->get(route('files.search', ['q' => 'safe']))->assertSee('Safety');
+    }
+
+    public function test_search_matches_percent_underscore_and_exclamation_marks_literally(): void
+    {
+        $folder = Folder::factory()->create(['name' => 'Sales']);
+        $this->upload($folder, 'q1_report.txt');
+        $this->upload($folder, 'q1-report.txt');
+        $this->upload($folder, '50% off.txt');
+        $this->upload($folder, 'Sale now!.txt');
+
+        $this->get(route('files.search', ['q' => 'q1_']))->assertSee('q1_report.txt')->assertDontSee('q1-report.txt');
+        $this->get(route('files.search', ['q' => '50%']))->assertSee('50% off.txt')->assertDontSee('q1_report.txt');
+        $this->get(route('files.search', ['q' => 'now!']))->assertSee('Sale now!.txt')->assertDontSee('50% off.txt');
     }
 
     public function test_trash_restore_and_purge(): void

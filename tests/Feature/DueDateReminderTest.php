@@ -49,6 +49,7 @@ use App\Models\HealthSurveillanceEnrolment;
 use App\Models\InsurancePolicy;
 use App\Models\InterestConfirmation;
 use App\Models\InterestDeclaration;
+use App\Models\Invoice;
 use App\Models\ItRenewal;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
@@ -59,6 +60,7 @@ use App\Models\LiftingEquipment;
 use App\Models\LoadingDock;
 use App\Models\LockupCheck;
 use App\Models\LoneWorkSession;
+use App\Models\MaintenanceTask;
 use App\Models\Meeting;
 use App\Models\OnCallWeek;
 use App\Models\PackagingMovement;
@@ -71,6 +73,7 @@ use App\Models\PestVisit;
 use App\Models\PpeIssue;
 use App\Models\PressureSystem;
 use App\Models\Probation;
+use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
 use App\Models\RackingRun;
 use App\Models\RetentionRule;
@@ -103,6 +106,7 @@ use App\Models\Warehouse;
 use App\Models\WaterCheck;
 use App\Models\WaterOutlet;
 use App\Models\WhistleblowingReport;
+use App\Models\WorkOrder;
 use App\Models\YardTrailer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\Events\NotificationSending;
@@ -475,6 +479,112 @@ class DueDateReminderTest extends TestCase
         $this->assertSame(['Risk review due 25 Dec: Far off'], $owner->fresh()->unreadNotifications()->whereDate('created_at', '2026-12-18')->get()->pluck('data.title')->all());
     }
 
+    public function test_maintenance_tasks_coming_due_are_reminded_to_their_assignee_or_to_planners(): void
+    {
+        $this->travelTo('2026-12-11 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $assignee = User::factory()->withPermissions('maintenance.view')->create();
+        $planner = User::factory()->withPermissions('maintenance.view', 'maintenance.edit')->create();
+        $cannotSee = User::factory()->create();
+
+        $boiler = MaintenanceTask::factory()->create(['name' => 'Service the boiler', 'asset' => 'Boiler room', 'every_days' => 30, 'assignee_id' => $assignee->id, 'next_due_on' => '2026-12-14']);
+        MaintenanceTask::factory()->create(['name' => 'Clear the gutters', 'every_days' => 91, 'assignee_id' => $assignee->id, 'next_due_on' => '2026-12-10']);
+        MaintenanceTask::factory()->create(['name' => 'Test the fire alarm', 'every_days' => 7, 'assignee_id' => $assignee->id, 'next_due_on' => '2026-12-11']);
+        MaintenanceTask::factory()->create(['name' => 'Walk the yard', 'every_days' => 1, 'assignee_id' => $assignee->id, 'next_due_on' => '2026-12-11']);
+        MaintenanceTask::factory()->create(['name' => 'Check the gate', 'every_days' => 1, 'assignee_id' => $assignee->id, 'next_due_on' => '2026-12-10']);
+        MaintenanceTask::factory()->create(['name' => 'Nobody assigned', 'next_due_on' => '2026-12-11']);
+        MaintenanceTask::factory()->create(['name' => 'Assignee cannot see it', 'assignee_id' => $cannotSee->id, 'next_due_on' => '2026-12-11']);
+        MaintenanceTask::factory()->create(['name' => 'Far off', 'assignee_id' => $assignee->id, 'next_due_on' => '2026-12-20']);
+        MaintenanceTask::factory()->create(['name' => 'Long overdue', 'assignee_id' => $assignee->id, 'next_due_on' => '2026-11-20']);
+
+        // The assignee's four (not the daily one due today), and two to the planner.
+        $this->artisan('reminders:send')->expectsOutput('Sent 6 reminders.')->assertSuccessful();
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+
+        $this->assertEqualsCanonicalizing(
+            ['Maintenance due 14 Dec: Service the boiler', 'Maintenance overdue since 10 Dec: Clear the gutters', 'Maintenance due today: Test the fire alarm', 'Maintenance overdue since 10 Dec: Check the gate'],
+            $assignee->notifications->pluck('data.title')->all(),
+        );
+        $this->assertEqualsCanonicalizing(['Maintenance due today: Nobody assigned', 'Maintenance due today: Assignee cannot see it'], $planner->notifications->pluck('data.title')->all());
+        $this->assertCount(0, $cannotSee->notifications);
+        $reminder = $assignee->notifications->firstWhere('data.title', 'Maintenance due 14 Dec: Service the boiler');
+        $this->assertSame('Boiler room · Monthly · mark it done to set the next date.', $reminder->data['detail']);
+        $this->assertSame('/maintenance/'.$boiler->id, $reminder->data['url']);
+
+        $this->travelTo('2026-12-14 07:00:00');
+        $this->artisan('reminders:send')->expectsOutput('Sent 1 reminder.');
+        $this->assertSame(['Maintenance due today: Service the boiler'], $assignee->fresh()->notifications()->whereDate('created_at', '2026-12-14')->get()->pluck('data.title')->all());
+    }
+
+    public function test_unpaid_supplier_invoices_coming_due_are_reminded_to_finance(): void
+    {
+        $this->travelTo('2026-12-11 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $approver = User::factory()->withPermissions('invoices.view', 'invoices.approve')->create();
+        $logger = User::factory()->withPermissions('invoices.view', 'invoices.create', 'invoices.approve')->create();
+        $payer = User::factory()->withPermissions('invoices.view', 'invoices.edit')->create();
+        $supplier = Supplier::factory()->create(['name' => 'Northline']);
+        $invoice = fn (string $number, string $status, string $dueOn): Invoice => Invoice::factory()->create(['supplier_id' => $supplier->id, 'number' => $number, 'status' => $status, 'due_on' => $dueOn, 'amount_cents' => 125000, 'logged_by_id' => $logger->id]);
+
+        $toApprove = $invoice('INV-1', 'received', '2026-12-14');
+        $invoice('INV-2', 'approved', '2026-12-11');
+        $invoice('INV-3', 'approved', '2026-12-10');
+        $invoice('INV-4', 'disputed', '2026-12-11');
+        $invoice('INV-5', 'paid', '2026-12-11');
+        $invoice('INV-6', 'received', '2026-12-20');
+        $invoice('INV-7', 'approved', '2026-11-20');
+
+        // INV-1 to the approver but not to who logged it; INV-2 and INV-3 to the payer.
+        $this->artisan('reminders:send')->expectsOutput('Sent 3 reminders.')->assertSuccessful();
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+
+        $this->assertSame(['Due 14 Dec: invoice INV-1 from Northline'], $approver->notifications->pluck('data.title')->all());
+        $this->assertCount(0, $logger->notifications);
+        $this->assertEqualsCanonicalizing(
+            ['Due today: invoice INV-2 from Northline', 'Overdue since 10 Dec: invoice INV-3 from Northline'],
+            $payer->notifications->pluck('data.title')->all(),
+        );
+        $reminder = $approver->notifications->sole();
+        $this->assertSame(PurchaseOrder::money(125000).' · approve it so it can be paid.', $reminder->data['detail']);
+        $this->assertSame('/invoices/'.$toApprove->id, $reminder->data['url']);
+    }
+
+    public function test_work_orders_still_open_after_their_due_date_are_chased_once(): void
+    {
+        $this->travelTo('2026-12-11 07:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $assignee = User::factory()->withPermissions('work_orders.view')->create();
+        $planner = User::factory()->withPermissions('work_orders.view', 'work_orders.edit')->create();
+        $cannotSee = User::factory()->create();
+
+        $gate = WorkOrder::factory()->create(['title' => 'Fix the gate', 'priority' => 'high', 'status' => 'in_progress', 'assignee_id' => $assignee->id, 'due_on' => '2026-12-10']);
+        WorkOrder::factory()->create(['title' => 'Nobody assigned', 'due_on' => '2026-12-10']);
+        WorkOrder::factory()->create(['title' => 'Assignee cannot see it', 'assignee_id' => $cannotSee->id, 'due_on' => '2026-12-10']);
+        WorkOrder::factory()->create(['title' => 'Already done', 'status' => 'done', 'assignee_id' => $assignee->id, 'due_on' => '2026-12-10']);
+        WorkOrder::factory()->create(['title' => 'Cancelled', 'status' => 'cancelled', 'assignee_id' => $assignee->id, 'due_on' => '2026-12-10']);
+        WorkOrder::factory()->create(['title' => 'Due today', 'assignee_id' => $assignee->id, 'due_on' => '2026-12-11']);
+        WorkOrder::factory()->create(['title' => 'Long overdue', 'assignee_id' => $assignee->id, 'due_on' => '2026-11-20']);
+        WorkOrder::factory()->create(['title' => 'No due date', 'assignee_id' => $assignee->id]);
+
+        $this->artisan('reminders:send')->expectsOutput('Sent 3 reminders.')->assertSuccessful();
+        $this->artisan('reminders:send')->expectsOutput('Sent 0 reminders.');
+
+        $reminder = $assignee->notifications->sole();
+        $this->assertSame('Work order overdue since 10 Dec: Fix the gate', $reminder->data['title']);
+        $this->assertSame('High priority, in progress · finish it or set a new due date.', $reminder->data['detail']);
+        $this->assertSame('/work-orders/'.$gate->id, $reminder->data['url']);
+        $this->assertEqualsCanonicalizing(
+            ['Work order overdue since 10 Dec: Nobody assigned', 'Work order overdue since 10 Dec: Assignee cannot see it'],
+            $planner->notifications->pluck('data.title')->all(),
+        );
+        $this->assertCount(0, $cannotSee->notifications);
+
+        // Next day, only the one due on the 11th is chased; the others are not chased again.
+        $this->travelTo('2026-12-12 07:00:00');
+        $this->artisan('reminders:send')->expectsOutput('Sent 1 reminder.');
+        $this->assertSame(['Work order overdue since 11 Dec: Due today'], $assignee->fresh()->notifications()->whereDate('created_at', '2026-12-12')->get()->pluck('data.title')->all());
+    }
+
     public function test_return_to_work_asbestos_lifting_fridges_and_out_of_hours_are_reminded(): void
     {
         $this->travelTo('2026-12-09 07:00:00');
@@ -578,6 +688,30 @@ class DueDateReminderTest extends TestCase
         $this->travelTo('2026-12-13 07:00:00');
         $this->artisan('reminders:send');
         $this->assertSame('Tom Achebe’s last day is today', $hr->fresh()->notifications()->latest('id')->first()->data['title']);
+    }
+
+    public function test_reminders_are_sent_on_the_furthest_milestone_day(): void
+    {
+        $this->travelTo('2026-12-07 07:00:00');
+        $tom = User::factory()->create(['name' => 'Tom Achebe']);
+        $buyer = User::factory()->withPermissions('suppliers.view', 'suppliers.edit')->create();
+        $course = TrainingCourse::factory()->create(['name' => 'First aid']);
+        TrainingRecord::factory()->create(['user_id' => $tom->id, 'training_course_id' => $course->id, 'completed_on' => '2024-01-06', 'expires_on' => '2027-01-06']);
+        CorrectiveAction::factory()->create(['title' => 'Fit a guard', 'owner_id' => $tom->id, 'due_on' => '2026-12-10']);
+        SupplierCertificate::create(['supplier_id' => Supplier::factory()->create(['name' => 'Acme Filters'])->id, 'type' => 'iso_9001', 'expires_on' => '2027-01-06']);
+        PpeIssue::create(['user_id' => $tom->id, 'kind' => 'hi_vis', 'quantity' => 1, 'issued_on' => '2026-06-01', 'replace_by' => '2026-12-21']);
+        $meeting = Meeting::create(['title' => 'Site safety', 'held_on' => '2026-12-01', 'user_id' => $tom->id]);
+        $meeting->actions()->create(['description' => 'Order new signs', 'owner_id' => $tom->id, 'due_on' => '2026-12-10']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing([
+            'Your First aid certificate runs out 6 Jan 2027',
+            'Fit a guard is due 10 Dec 2026',
+            'Tom Achebe’s Hi-vis vest or jacket should be replaced 21 Dec 2026',
+            'Due 10 Dec: Order new signs',
+        ], $tom->notifications->pluck('data.title')->all());
+        $this->assertSame('Acme Filters’s ISO 9001 (quality) runs out 6 Jan 2027', $buyer->notifications->sole()->data['title']);
     }
 
     public function test_the_newer_safety_registers_remind_whoever_looks_after_them(): void

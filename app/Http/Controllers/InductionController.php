@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\SiteInduction;
 use App\Models\User;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -26,9 +27,9 @@ class InductionController extends Controller
             ->when($filter === 'expiring', fn ($query) => $query->expiring())
             ->when($filter === 'expired', fn ($query) => $query->expired())
             ->when($search !== '', function ($query) use ($search): void {
-                $like = '%'.addcslashes($search, '%_\\').'%';
-                $query->where(fn ($inner) => $inner->where('contractor_name', 'like', $like)->orWhere('company', 'like', $like)
-                    ->orWhereIn('user_id', User::where('name', 'like', $like)->pluck('id')));
+                $like = Like::contains($search);
+                $query->where(fn ($inner) => $inner->whereRaw('contractor_name like ? escape \'!\'', [$like])->orWhereRaw('company like ? escape \'!\'', [$like])
+                    ->orWhereIn('user_id', User::whereRaw('name like ? escape \'!\'', [$like])->pluck('id')));
             })
             ->orderBy('expires_on')->paginate(30)->withQueryString();
 

@@ -357,7 +357,7 @@ class DashboardWidgets
                 $items[] = $item('calendar', $signup->event->starts_at->format('H:i').' '.$signup->event->title, route('events.show', $signup->event), $signup->event->location);
             }
         }
-        if ($me->can('on_call.view') && OnCallWeek::whereBelongsTo($me)->whereBetween('week_starting', [$today->copy()->subDays(6)->toDateString(), $today->toDateString()])->exists()) {
+        if ($me->can('on_call.view') && OnCallWeek::whereBelongsTo($me)->whereDate('week_starting', '>=', $today->copy()->subDays(6))->whereDate('week_starting', '<=', $today)->exists()) {
             $items[] = $item('bell', 'You’re on call this week', route('on-call.index'));
         }
         if ($me->can('card_transactions.view')) {

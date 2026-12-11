@@ -48,6 +48,24 @@ class LoginTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_one_address_trying_many_accounts_is_limited(): void
+    {
+        $user = User::factory()->create(['email' => 'alex@fortvale.test']);
+
+        for ($attempt = 1; $attempt <= 30; $attempt++) {
+            $this->post('/login', ['email' => "person{$attempt}@fortvale.test", 'password' => 'Winter2026'])
+                ->assertSessionHasErrors(['email' => 'That email and password don’t match.']);
+        }
+
+        $this->post('/login', ['email' => 'alex@fortvale.test', 'password' => 'password'])->assertSessionHasErrors('email');
+        $this->assertStringStartsWith('Too many attempts.', session('errors')->first('email'));
+        $this->assertGuest();
+
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.8'])
+            ->post('/login', ['email' => 'alex@fortvale.test', 'password' => 'password'])->assertRedirect();
+        $this->assertAuthenticatedAs($user);
+    }
+
     public function test_signing_out(): void
     {
         $this->actingAs(User::factory()->create())->post('/logout')->assertRedirect('/login');

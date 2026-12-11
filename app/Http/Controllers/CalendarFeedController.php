@@ -19,7 +19,6 @@ use App\Support\IcsCalendar;
 use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
-use Illuminate\Support\Str;
 
 /**
  * A private calendar subscription link: a person's shifts, approved leave,
@@ -40,7 +39,7 @@ class CalendarFeedController extends Controller
      */
     public function show(string $token): Response
     {
-        $person = User::where('calendar_token', $token)->first();
+        $person = User::forCalendarToken($token);
         abort_if($person === null, 404);
 
         $from = today()->subDays(self::DAYS_BACK);
@@ -82,7 +81,7 @@ class CalendarFeedController extends Controller
     private function addBookings(IcsCalendar $calendar, User $person, CarbonInterface $from, CarbonInterface $to, string $host): void
     {
         if ($person->can('desks.book')) {
-            DeskBooking::whereBelongsTo($person)->whereBetween('booked_on', [$from->toDateString(), $to->toDateString()])->with('desk:id,code')->orderBy('booked_on')->get()
+            DeskBooking::whereBelongsTo($person)->whereDate('booked_on', '>=', $from)->whereDate('booked_on', '<=', $to)->with('desk:id,code')->orderBy('booked_on')->get()
                 ->each(fn (DeskBooking $booking) => $calendar->allDay("desk-booking-{$booking->id}@{$host}", 'Desk '.($booking->desk?->code ?? ''), $booking->booked_on, $booking->booked_on,
                     route('desks.index', ['date' => $booking->booked_on->toDateString()])));
         }
@@ -114,7 +113,7 @@ class CalendarFeedController extends Controller
     private function addDuties(IcsCalendar $calendar, User $person, CarbonInterface $from, CarbonInterface $to, string $host): void
     {
         if ($person->can('on_call.view')) {
-            OnCallWeek::whereBelongsTo($person)->whereBetween('week_starting', [$from->copy()->subDays(6)->toDateString(), $to->toDateString()])->orderBy('week_starting')->get()
+            OnCallWeek::whereBelongsTo($person)->whereDate('week_starting', '>=', $from->copy()->subDays(6))->whereDate('week_starting', '<=', $to)->orderBy('week_starting')->get()
                 ->each(fn (OnCallWeek $week) => $calendar->allDay("on-call-{$week->id}@{$host}", 'On call', $week->week_starting, $week->week_starting->copy()->addDays(6), route('on-call.index')));
         }
 
@@ -128,7 +127,7 @@ class CalendarFeedController extends Controller
                 });
         }
 
-        AccessReview::where('reviewer_id', $person->id)->where('status', 'open')->whereBetween('due_on', [$from->toDateString(), $to->toDateString()])->get()
+        AccessReview::where('reviewer_id', $person->id)->where('status', 'open')->whereDate('due_on', '>=', $from)->whereDate('due_on', '<=', $to)->get()
             ->each(fn (AccessReview $review) => $calendar->allDay("access-review-{$review->id}-{$review->due_on->format('Ymd')}@{$host}", "Access review due: {$review->system}", $review->due_on, $review->due_on, route('access-reviews.show', $review)));
 
         if ($person->can('changes.view')) {
@@ -139,15 +138,17 @@ class CalendarFeedController extends Controller
     }
 
     /**
-     * Makes a new link, which stops the old one working.
+     * Makes a new link, which stops the old one working. Only a hash of the
+     * token is kept, so the link is shown this once.
      */
     public function reset(): RedirectResponse
     {
         $me = CurrentUser::get();
         $hadOne = $me->calendar_token !== null;
-        $me->forceFill(['calendar_token' => Str::random(48)])->save();
+        $token = $me->newCalendarToken();
 
         return redirect()->to(route('calendar.index').'#subscribe')
+            ->with('calendar_feed_url', route('calendar.feed', $token))
             ->with('status', $hadOne ? 'New link made. The old one no longer works, so subscribe again with this one.' : 'Your subscription link is ready.');
     }
 

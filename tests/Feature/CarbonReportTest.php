@@ -105,4 +105,17 @@ class CarbonReportTest extends TestCase
         $this->assertStringContainsString("1,Gas,100,kWh,0.1829,0.018\n", $csv);
         $this->assertStringNotContainsString('1,Gas,110,', $csv);
     }
+
+    public function test_records_from_today_count_towards_the_last_12_months(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $reader = User::factory()->withPermissions('reports.carbon')->create();
+        WasteCollection::create(['collected_on' => '2026-12-10', 'stream' => 'general', 'weight_kg' => 1000, 'contractor' => 'Bins Ltd']);
+        FuelFillUp::create(['vehicle_id' => Vehicle::factory()->create(['kind' => 'van'])->id, 'filled_on' => '2026-12-10', 'litres' => 100, 'cost_cents' => 15000, 'full_tank' => true]);
+
+        $csv = $this->actingAs($reader)->get(route('reports.carbon.export'))->assertOk()->streamedContent();
+        $this->assertStringContainsString('Waste not recycled', $csv);
+        $this->assertStringContainsString('Fleet diesel', $csv);
+    }
 }

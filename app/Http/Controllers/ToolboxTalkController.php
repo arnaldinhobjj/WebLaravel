@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ToolboxTalk;
 use App\Models\User;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,7 @@ class ToolboxTalkController extends Controller
         return view('toolbox-talks.index', [
             'talks' => ToolboxTalk::with('givenBy')->withCount('attendees')
                 ->when($mine, fn (Builder $query) => $query->whereHas('attendees', fn (Builder $attendee) => $attendee->whereKey($me->id)))
-                ->when($search !== '', fn (Builder $query) => $query->whereRaw('lower(topic) like ?', ['%'.mb_strtolower($search).'%']))
+                ->when($search !== '', fn (Builder $query) => $query->whereRaw('lower(topic) like ? escape \'!\'', [Like::contains(mb_strtolower($search))]))
                 ->orderByDesc('given_on')->orderByDesc('id')->paginate(25)->withQueryString(),
             'mine' => $mine,
             'search' => $search,

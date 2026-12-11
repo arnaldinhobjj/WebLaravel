@@ -7,6 +7,7 @@ use App\Models\Building;
 use App\Models\User;
 use App\Models\Visitor;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,9 +35,9 @@ class AccessController extends Controller
         $filtered = fn (): Builder => AccessCredential::query()
             ->when($filters['kind'] !== '', fn (Builder $query) => $query->where('kind', $filters['kind']))
             ->when($filters['q'] !== '', function (Builder $query) use ($filters): void {
-                $like = '%'.mb_strtolower($filters['q']).'%';
-                $query->where(fn (Builder $match) => $match->whereRaw('lower(number) like ?', [$like])
-                    ->orWhereIn('user_id', User::whereRaw('lower(name) like ?', [$like])->select('id')));
+                $like = Like::contains(mb_strtolower($filters['q']));
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(number) like ? escape \'!\'', [$like])
+                    ->orWhereIn('user_id', User::whereRaw('lower(name) like ? escape \'!\'', [$like])->select('id')));
             });
 
         return view('access.index', [

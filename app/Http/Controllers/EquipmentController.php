@@ -9,6 +9,7 @@ use App\Models\StoredFile;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,9 +37,9 @@ class EquipmentController extends Controller
 
         $filtered = fn (): Builder => Equipment::query()
             ->when($filters['q'] !== '', function (Builder $query) use ($filters): void {
-                $like = '%'.mb_strtolower($filters['q']).'%';
-                $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ?', [$like])
-                    ->orWhereRaw('lower(asset_tag) like ?', [$like])->orWhereRaw('lower(serial) like ?', [$like]));
+                $like = Like::contains(mb_strtolower($filters['q']));
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ? escape \'!\'', [$like])
+                    ->orWhereRaw('lower(asset_tag) like ? escape \'!\'', [$like])->orWhereRaw('lower(serial) like ? escape \'!\'', [$like]));
             })
             ->when($filters['category'] !== '', fn (Builder $query) => $query->where('category', $filters['category']))
             ->when($filters['building'] !== '', fn (Builder $query) => $query->where('building_id', (int) $filters['building']));

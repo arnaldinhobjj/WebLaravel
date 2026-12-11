@@ -8,6 +8,7 @@ use App\Models\Supplier;
 use App\Models\Warehouse;
 use App\Support\Csv;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -168,8 +169,8 @@ class StockController extends Controller
     {
         return StockItem::query()
             ->when($filters['q'] !== '', function (Builder $query) use ($filters): void {
-                $like = '%'.mb_strtolower($filters['q']).'%';
-                $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ?', [$like])->orWhereRaw('lower(sku) like ?', [$like]));
+                $like = Like::contains(mb_strtolower($filters['q']));
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ? escape \'!\'', [$like])->orWhereRaw('lower(sku) like ? escape \'!\'', [$like]));
             })
             ->when($filters['warehouse'] !== '', fn (Builder $query) => $query->whereHas('levels', fn (Builder $levels) => $levels->where('warehouse_id', (int) $filters['warehouse'])));
     }

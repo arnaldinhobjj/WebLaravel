@@ -49,6 +49,7 @@ use App\Models\InsuranceClaim;
 use App\Models\InsurancePolicy;
 use App\Models\InterestConfirmation;
 use App\Models\InterestDeclaration;
+use App\Models\Invoice;
 use App\Models\ItRenewal;
 use App\Models\Ladder;
 use App\Models\LeaverChecklist;
@@ -58,6 +59,7 @@ use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
 use App\Models\LockupCheck;
 use App\Models\LoneWorkSession;
+use App\Models\MaintenanceTask;
 use App\Models\MeetingAction;
 use App\Models\OnCallWeek;
 use App\Models\OneToOne;
@@ -92,6 +94,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\WaterOutlet;
 use App\Models\WhistleblowingReport;
+use App\Models\WorkOrder;
 use App\Models\YardTrailer;
 use App\Notifications\DueDateReminder;
 use App\Services\SafetyCover;
@@ -111,7 +114,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 #[Signature('reminders:send {--lone-working : Only check for lone workers who have missed a check-in} {--fridges : Only check for fridges with no reading yet today}')]
-#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out, equipment calibration, missed lone-worker check-ins, on-call weeks, supplies requests waiting, pest control visits, meeting actions, PAT retests, DSE assessments, dock bookings, return-to-work interviews, asbestos re-inspections, lifting equipment examinations, unread fridges, out-of-hours requests waiting, emergency lights, fire doors, ladders, defibrillators, eyewash stations and spill kits needing attention, and leavers’ last days')]
+#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out, equipment calibration, missed lone-worker check-ins, on-call weeks, supplies requests waiting, pest control visits, meeting actions, risk reviews, maintenance tasks, supplier invoices, overdue work orders, PAT retests, DSE assessments, dock bookings, return-to-work interviews, asbestos re-inspections, lifting equipment examinations, unread fridges, out-of-hours requests waiting, emergency lights, fire doors, ladders, defibrillators, eyewash stations and spill kits needing attention, and leavers’ last days')]
 class SendDueDateReminders extends Command
 {
     /** Days before a contract's notice-by date to remind its owner. */
@@ -165,6 +168,24 @@ class SendDueDateReminders extends Command
     /** Days after a risk's review date that whoever reviews it is chased, once. */
     public const RISK_REVIEW_OVERDUE_DAYS = 1;
 
+    /** Days before a maintenance task is due that its assignee is reminded. */
+    public const MAINTENANCE_MILESTONES = [3, 0];
+
+    /** Tasks done more often than this many days are only chased once overdue, not reminded ahead. */
+    public const MAINTENANCE_REMIND_AHEAD_MIN_DAYS = 7;
+
+    /** Days after a maintenance task was due that its assignee is chased, once. */
+    public const MAINTENANCE_OVERDUE_DAYS = 1;
+
+    /** Days before an unpaid supplier invoice is due that finance is reminded. */
+    public const INVOICE_MILESTONES = [3, 0];
+
+    /** Days after an unpaid supplier invoice was due that finance is chased, once. */
+    public const INVOICE_OVERDUE_DAYS = 1;
+
+    /** Days after a work order was due that its assignee is chased, once. */
+    public const WORK_ORDER_OVERDUE_DAYS = 1;
+
     /** Days before a PAT retest is due that it joins the list for the testers. */
     public const PAT_RETEST_DAYS = 14;
 
@@ -209,7 +230,8 @@ class SendDueDateReminders extends Command
         'remindAboutWaitingPost', 'remindAboutExtinguishers', 'remindAboutCleaning',
         'remindAboutWaterChecks', 'remindAboutInductions', 'remindAboutCalibration',
         'remindAboutOnCall', 'remindAboutWaitingSupplies', 'remindAboutPestVisit',
-        'remindAboutMeetingActions', 'remindAboutRiskReviews', 'remindAboutPatRetests',
+        'remindAboutMeetingActions', 'remindAboutRiskReviews', 'remindAboutMaintenanceTasks',
+        'remindAboutSupplierInvoices', 'remindAboutOverdueWorkOrders', 'remindAboutPatRetests',
         'remindAboutDse', 'remindAboutDocksTomorrow', 'remindAboutReturnToWork',
         'remindAboutAsbestos', 'remindAboutLiftingEquipment', 'remindAboutOutOfHours',
         'remindAboutSafetyChecks', 'remindAboutSafetyRegisters', 'remindAboutLeavers',
@@ -313,7 +335,7 @@ class SendDueDateReminders extends Command
     {
         $sent = 0;
         $ending = TrainingRecord::with(['user', 'course'])
-            ->whereBetween('expires_on', [today()->toDateString(), today()->addDays(max(self::TRAINING_MILESTONES))->toDateString()])
+            ->whereDate('expires_on', '>=', today())->whereDate('expires_on', '<=', today()->addDays(max(self::TRAINING_MILESTONES)))
             ->whereNotExists(fn ($newer) => $newer->from('training_records as newer')
                 ->whereColumn('newer.user_id', 'training_records.user_id')
                 ->whereColumn('newer.training_course_id', 'training_records.training_course_id')
@@ -344,7 +366,7 @@ class SendDueDateReminders extends Command
     {
         $sent = 0;
         $due = CorrectiveAction::with('owner')->whereNull('done_at')->whereNotNull('owner_id')
-            ->whereBetween('due_on', [today()->toDateString(), today()->addDays(max(self::ACTION_MILESTONES))->toDateString()])->get();
+            ->whereDate('due_on', '>=', today())->whereDate('due_on', '<=', today()->addDays(max(self::ACTION_MILESTONES)))->get();
 
         foreach ($due as $action) {
             $milestone = $this->milestone($action->due_on, self::ACTION_MILESTONES);
@@ -371,7 +393,7 @@ class SendDueDateReminders extends Command
         $managers = null;
         $sent = 0;
         $ending = SupplierCertificate::with('supplier')
-            ->whereBetween('expires_on', [today()->toDateString(), today()->addDays(max(self::SUPPLIER_CERTIFICATE_MILESTONES))->toDateString()])->get();
+            ->whereDate('expires_on', '>=', today())->whereDate('expires_on', '<=', today()->addDays(max(self::SUPPLIER_CERTIFICATE_MILESTONES)))->get();
 
         foreach ($ending as $certificate) {
             $milestone = $this->milestone($certificate->expires_on, self::SUPPLIER_CERTIFICATE_MILESTONES);
@@ -456,7 +478,7 @@ class SendDueDateReminders extends Command
         $managers = null;
         $sent = 0;
         $due = PpeIssue::with('person')->whereNull('returned_on')
-            ->whereBetween('replace_by', [today()->toDateString(), today()->addDays(max(self::PPE_MILESTONES))->toDateString()])->get();
+            ->whereDate('replace_by', '>=', today())->whereDate('replace_by', '<=', today()->addDays(max(self::PPE_MILESTONES)))->get();
 
         foreach ($due as $issue) {
             $milestone = $this->milestone($issue->replace_by, self::PPE_MILESTONES);
@@ -771,7 +793,7 @@ class SendDueDateReminders extends Command
     {
         $sent = 0;
         $actions = MeetingAction::open()->with(['owner', 'meeting'])->whereNotNull('owner_id')
-            ->whereBetween('due_on', [today()->subDays(self::MEETING_ACTION_OVERDUE_DAYS)->toDateString(), today()->addDays(max(self::MEETING_ACTION_MILESTONES))->toDateString()])->get();
+            ->whereDate('due_on', '>=', today()->subDays(self::MEETING_ACTION_OVERDUE_DAYS))->whereDate('due_on', '<=', today()->addDays(max(self::MEETING_ACTION_MILESTONES)))->get();
 
         foreach ($actions as $action) {
             $overdue = $action->due_on->lt(today());
@@ -826,6 +848,119 @@ class SendDueDateReminders extends Command
                 "risk-review:{$risk->id}:{$risk->review_on->toDateString()}:{$milestone}",
                 $recipients,
                 new DueDateReminder($title, ucfirst($risk->level()).' risk, scored '.$risk->score().' · review it to score it again and set the next date.', route('risks.show', $risk, false)),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Maintenance tasks coming due: three days before and on the day, and the
+     * day after if still not done. Tasks done more often than weekly are only
+     * chased once overdue. The assignee is reminded when they can see
+     * maintenance; otherwise, or when nobody is assigned, the planners.
+     */
+    private function remindAboutMaintenanceTasks(): int
+    {
+        $sent = 0;
+        $planners = null;
+        $tasks = MaintenanceTask::with('assignee.tags', 'assignee.department.tags')
+            ->whereDate('next_due_on', '>=', today()->subDays(self::MAINTENANCE_OVERDUE_DAYS))->whereDate('next_due_on', '<=', today()->addDays(max(self::MAINTENANCE_MILESTONES)))->get();
+
+        foreach ($tasks as $task) {
+            $overdue = $task->next_due_on->lt(today());
+            $milestone = match (true) {
+                $overdue => 'overdue',
+                $task->every_days < self::MAINTENANCE_REMIND_AHEAD_MIN_DAYS => null,
+                default => $this->milestone($task->next_due_on, self::MAINTENANCE_MILESTONES),
+            };
+            if ($milestone === null) {
+                continue;
+            }
+
+            $recipients = $task->assignee?->hasPermission('maintenance.view')
+                ? collect([$task->assignee])
+                : ($planners ??= $this->peopleWhoCan('maintenance.edit'));
+            $title = match (true) {
+                $overdue => "Maintenance overdue since {$task->next_due_on->format('j M')}: {$task->name}",
+                $milestone === 0 => "Maintenance due today: {$task->name}",
+                default => "Maintenance due {$task->next_due_on->format('j M')}: {$task->name}",
+            };
+            $sent += $this->sendOnce(
+                "maintenance:{$task->id}:{$task->next_due_on->toDateString()}:{$milestone}",
+                $recipients,
+                new DueDateReminder($title, collect([$task->asset, $task->intervalLabel()])->filter()->implode(' · ').' · mark it done to set the next date.', route('maintenance.show', $task, false)),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Unpaid supplier invoices coming due: three days before, on the day,
+     * and the day after if still unpaid. One waiting for approval goes to the
+     * approvers other than whoever logged it; one approved goes to whoever
+     * pays invoices. Disputed invoices wait on the supplier, so are left out.
+     */
+    private function remindAboutSupplierInvoices(): int
+    {
+        $sent = 0;
+        $approvers = null;
+        $payers = null;
+        $invoices = Invoice::with('supplier')->whereIn('status', ['received', 'approved'])
+            ->whereDate('due_on', '>=', today()->subDays(self::INVOICE_OVERDUE_DAYS))->whereDate('due_on', '<=', today()->addDays(max(self::INVOICE_MILESTONES)))->get();
+
+        foreach ($invoices as $invoice) {
+            $overdue = $invoice->due_on->lt(today());
+            $milestone = $overdue ? 'overdue' : $this->milestone($invoice->due_on, self::INVOICE_MILESTONES);
+            if ($milestone === null) {
+                continue;
+            }
+
+            $toApprove = $invoice->status === 'received';
+            $recipients = $toApprove
+                ? ($approvers ??= $this->peopleWhoCan('invoices.approve'))->reject(fn (User $approver): bool => $approver->id === $invoice->logged_by_id)->values()
+                : ($payers ??= $this->peopleWhoCan('invoices.edit'));
+            $what = "invoice {$invoice->number}".($invoice->supplier !== null ? " from {$invoice->supplier->name}" : '');
+            $title = match (true) {
+                $overdue => 'Overdue since '.$invoice->due_on->format('j M').": {$what}",
+                $milestone === 0 => "Due today: {$what}",
+                default => 'Due '.$invoice->due_on->format('j M').": {$what}",
+            };
+            $sent += $this->sendOnce(
+                "invoice:{$invoice->id}:{$invoice->due_on->toDateString()}:{$milestone}",
+                $recipients,
+                new DueDateReminder(ucfirst($title), PurchaseOrder::money($invoice->amount_cents).' · '.($toApprove ? 'approve it so it can be paid.' : 'approved, waiting to be paid.'), route('invoices.show', $invoice, false)),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Work orders still open the day after they were due, once. The assignee
+     * is chased when they can see work orders; otherwise, or when nobody is
+     * assigned, the planners.
+     */
+    private function remindAboutOverdueWorkOrders(): int
+    {
+        $sent = 0;
+        $planners = null;
+        $orders = WorkOrder::with('assignee.tags', 'assignee.department.tags')->active()
+            ->whereDate('due_on', '>=', today()->subDays(self::WORK_ORDER_OVERDUE_DAYS))->whereDate('due_on', '<', today())->get();
+
+        foreach ($orders as $order) {
+            $recipients = $order->assignee?->hasPermission('work_orders.view')
+                ? collect([$order->assignee])
+                : ($planners ??= $this->peopleWhoCan('work_orders.edit'));
+            $sent += $this->sendOnce(
+                "work-order-overdue:{$order->id}:{$order->due_on->toDateString()}",
+                $recipients,
+                new DueDateReminder(
+                    "Work order overdue since {$order->due_on->format('j M')}: {$order->title}",
+                    (WorkOrder::PRIORITIES[$order->priority] ?? ucfirst($order->priority)).' priority, '.Str::lower(WorkOrder::STATUSES[$order->status] ?? $order->status).' · finish it or set a new due date.',
+                    route('work-orders.show', $order, false),
+                ),
             );
         }
 

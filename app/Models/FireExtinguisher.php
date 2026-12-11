@@ -60,7 +60,7 @@ class FireExtinguisher extends Model
     public function scopeServiceDueBy(Builder $query, Carbon|CarbonImmutable $day): void
     {
         $query->where(fn (Builder $query) => $query->whereNull('last_serviced_on')
-            ->orWhere('last_serviced_on', '<=', $day->copy()->subMonths(self::SERVICE_EVERY_MONTHS)->toDateString()));
+            ->orWhereDate('last_serviced_on', '<=', $day->copy()->subMonths(self::SERVICE_EVERY_MONTHS)));
     }
 
     public function serviceDueOn(): ?Carbon

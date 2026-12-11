@@ -7,6 +7,7 @@ use App\Models\KeyIssue;
 use App\Models\SiteKey;
 use App\Models\User;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -28,9 +29,9 @@ class SiteKeyController extends Controller
         $term = trim((string) $request->string('q'));
 
         $filtered = fn (): Builder => SiteKey::query()->when($term !== '', function (Builder $query) use ($term): void {
-            $like = '%'.mb_strtolower($term).'%';
-            $query->where(fn (Builder $match) => $match->whereRaw('lower(code) like ?', [$like])->orWhereRaw('lower(opens) like ?', [$like])
-                ->orWhereHas('out.holder', fn (Builder $holder) => $holder->whereRaw('lower(name) like ?', [$like])));
+            $like = Like::contains(mb_strtolower($term));
+            $query->where(fn (Builder $match) => $match->whereRaw('lower(code) like ? escape \'!\'', [$like])->orWhereRaw('lower(opens) like ? escape \'!\'', [$like])
+                ->orWhereHas('out.holder', fn (Builder $holder) => $holder->whereRaw('lower(name) like ? escape \'!\'', [$like])));
         });
 
         return view('keys.index', [

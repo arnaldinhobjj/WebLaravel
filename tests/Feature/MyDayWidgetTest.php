@@ -110,4 +110,15 @@ class MyDayWidgetTest extends TestCase
         $this->assertSame('Today', $widget->fresh()->title);
         $this->get(route('dashboards.edit', $dashboard))->assertOk()->assertSee('Everyone who opens the dashboard sees their own day here.');
     }
+
+    public function test_my_day_says_youre_on_call_on_the_first_day_of_the_week(): void
+    {
+        $this->travelTo('2026-12-07 08:00:00');
+        $me = User::factory()->withPermissions('dashboards.view', 'on_call.view')->create();
+        OnCallWeek::create(['week_starting' => '2026-12-07', 'user_id' => $me->id]);
+        $dashboard = Dashboard::factory()->create(['user_id' => $me->id]);
+        $dashboard->addWidget(DashboardWidgetType::MyDay);
+
+        $this->actingAs($me)->get(route('dashboards.show', $dashboard))->assertOk()->assertSee('You’re on call this week');
+    }
 }

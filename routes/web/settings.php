@@ -1,0 +1,75 @@
+<?php
+
+use App\Http\Controllers\ActionController;
+use App\Http\Controllers\ActionRunController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DashboardCopyController;
+use App\Http\Controllers\DashboardWidgetController;
+use App\Http\Controllers\DefaultDashboardController;
+use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\PersonController;
+use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\TagController;
+use App\Http\Middleware\EnsureCurrentUser;
+use Illuminate\Support\Facades\Route;
+
+// Tags page: tags, departments and people, for those allowed to manage them.
+Route::prefix('tags')->group(function () {
+    Route::get('/departments/create', [DepartmentController::class, 'create'])->middleware('can:departments.create')->name('departments.create');
+    Route::post('/departments', [DepartmentController::class, 'store'])->middleware('can:departments.create')->name('departments.store');
+    Route::get('/departments/{department}/edit', [DepartmentController::class, 'edit'])->middleware('can:departments.edit')->name('departments.edit');
+    Route::put('/departments/{department}', [DepartmentController::class, 'update'])->middleware('can:departments.edit')->name('departments.update');
+    Route::delete('/departments/{department}', [DepartmentController::class, 'destroy'])->middleware('can:departments.delete')->name('departments.destroy');
+
+    Route::get('/people/create', [PersonController::class, 'create'])->middleware('can:people.create')->name('people.create');
+    Route::post('/people', [PersonController::class, 'store'])->middleware('can:people.create')->name('people.store');
+    Route::get('/people/{person}/edit', [PersonController::class, 'edit'])->middleware('can:people.edit')->name('people.edit');
+    Route::put('/people/{person}', [PersonController::class, 'update'])->middleware('can:people.edit')->name('people.update');
+
+    Route::get('/', [TagController::class, 'index'])->middleware('can:tags-page')->name('tags.index');
+    Route::get('/create', [TagController::class, 'create'])->middleware('can:tags.create')->name('tags.create');
+    Route::post('/', [TagController::class, 'store'])->middleware('can:tags.create')->name('tags.store');
+    Route::get('/{tag}/edit', [TagController::class, 'edit'])->whereNumber('tag')->middleware('can:tags.edit')->name('tags.edit');
+    Route::put('/{tag}', [TagController::class, 'update'])->whereNumber('tag')->middleware('can:tags.edit')->name('tags.update');
+    Route::delete('/{tag}', [TagController::class, 'destroy'])->whereNumber('tag')->middleware('can:tags.delete')->name('tags.destroy');
+});
+
+// Dashboards: shared ones for everyone, plus each person's own.
+Route::prefix('dashboard')->name('dashboards.')->middleware('can:dashboards.view')->group(function () {
+    Route::get('/', [DashboardController::class, 'index'])->name('index');
+    Route::get('/create', [DashboardController::class, 'create'])->middleware('can:dashboards.create')->name('create');
+    Route::post('/', [DashboardController::class, 'store'])->middleware('can:dashboards.create')->name('store');
+
+    Route::prefix('{dashboard}')->whereNumber('dashboard')->scopeBindings()->group(function () {
+        Route::get('/', [DashboardController::class, 'show'])->name('show');
+        Route::get('/edit', [DashboardController::class, 'edit'])->name('edit');
+        Route::put('/', [DashboardController::class, 'update'])->name('update');
+        Route::delete('/', [DashboardController::class, 'destroy'])->name('destroy');
+        Route::post('/copy', [DashboardCopyController::class, 'store'])->middleware('can:dashboards.create')->name('copy');
+        Route::post('/default', [DefaultDashboardController::class, 'store'])->name('default');
+
+        Route::post('/widgets', [DashboardWidgetController::class, 'store'])->name('widgets.store');
+        Route::put('/widgets/order', [DashboardWidgetController::class, 'reorder'])->name('widgets.reorder');
+        Route::patch('/widgets/{widget}', [DashboardWidgetController::class, 'update'])->whereNumber('widget')->name('widgets.update');
+        Route::delete('/widgets/{widget}', [DashboardWidgetController::class, 'destroy'])->whereNumber('widget')->name('widgets.destroy');
+    });
+});
+
+// Personal pages: /{username}/settings and /{username}/actions.
+Route::prefix('{user:username}')
+    ->middleware(EnsureCurrentUser::class)
+    ->scopeBindings()
+    ->group(function () {
+        Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
+        Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
+        Route::put('/settings/password', [SettingsController::class, 'updatePassword'])->name('settings.password');
+
+        Route::get('/actions', [ActionController::class, 'index'])->middleware('can:actions-page')->name('actions.index');
+        Route::get('/actions/create', [ActionController::class, 'create'])->middleware('can:actions.create')->name('actions.create');
+        Route::post('/actions', [ActionController::class, 'store'])->middleware('can:actions.create')->name('actions.store');
+        Route::get('/actions/{action}/edit', [ActionController::class, 'edit'])->middleware('can:actions.edit')->name('actions.edit');
+        Route::put('/actions/{action}', [ActionController::class, 'update'])->middleware('can:actions.edit')->name('actions.update');
+        Route::delete('/actions/{action}', [ActionController::class, 'destroy'])->middleware('can:actions.delete')->name('actions.destroy');
+        Route::get('/actions/{action}/run', [ActionRunController::class, 'create'])->middleware('can:actions.run')->name('actions.custom.run.form');
+        Route::post('/actions/{action}/run', [ActionRunController::class, 'store'])->middleware('can:actions.run')->name('actions.custom.run');
+    });

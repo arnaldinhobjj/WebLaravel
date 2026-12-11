@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\RightToWorkCheck;
 use App\Models\User;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -25,7 +26,7 @@ class RightToWorkController extends Controller
         $search = trim((string) $request->query('q', ''));
 
         $people = User::with('lastRightToWorkCheck')
-            ->when($search !== '', fn ($query) => $query->whereRaw('lower(name) like ?', ['%'.mb_strtolower($search).'%']))
+            ->when($search !== '', fn ($query) => $query->whereRaw('lower(name) like ? escape \'!\'', [Like::contains(mb_strtolower($search))]))
             ->orderBy('name')->get(['id', 'name', 'job_title', 'started_on']);
         $counts = $people->countBy(fn (User $person): string => self::statusOf($person));
         if ($tab === 'attention') {

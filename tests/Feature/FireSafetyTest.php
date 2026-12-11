@@ -92,4 +92,13 @@ class FireSafetyTest extends TestCase
         $this->delete(route('fire-safety.extinguishers.destroy', $overdue))->assertSessionHas('status', 'Removed extinguisher FE-02.');
         $this->assertSame(['FE-01'], FireExtinguisher::pluck('code')->all());
     }
+
+    public function test_an_extinguisher_serviced_exactly_a_year_ago_is_due_today(): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+        FireExtinguisher::create(['code' => 'FE-01', 'type' => 'co2', 'location' => 'Server room', 'last_serviced_on' => '2025-12-07']);
+        FireExtinguisher::create(['code' => 'FE-02', 'type' => 'foam', 'location' => 'Bay 1', 'last_serviced_on' => '2025-12-08']);
+
+        $this->assertSame(['FE-01'], FireExtinguisher::serviceDueBy(today())->pluck('code')->all());
+    }
 }

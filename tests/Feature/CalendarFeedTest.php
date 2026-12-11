@@ -41,9 +41,12 @@ class CalendarFeedTest extends TestCase
 
         $this->actingAs($tom)->get(route('calendar.index'))->assertSee('Get my link');
         $this->post(route('calendar.feed.reset'))->assertSessionHas('status', 'Your subscription link is ready.');
-        $token = $tom->fresh()->calendar_token;
+        $feedUrl = session('calendar_feed_url');
+        $token = basename($feedUrl, '.ics');
         $this->assertSame(48, strlen($token));
-        $this->get(route('calendar.index'))->assertSee(route('calendar.feed', $token));
+        $this->assertSame(hash('sha256', $token), $tom->fresh()->calendar_token);
+        $this->get(route('calendar.index'))->assertSee($feedUrl);
+        $this->get(route('calendar.index'))->assertDontSee($feedUrl)->assertSee('Your subscription link is on.');
 
         auth()->logout();
         $feed = $this->get(route('calendar.feed', $token))->assertOk()->assertHeader('Content-Type', 'text/calendar; charset=utf-8')->getContent();
@@ -67,7 +70,7 @@ class CalendarFeedTest extends TestCase
         Tag::everyone()->update(['permissions' => []]);
         $boss = User::factory()->create(['name' => 'Helena Brandt']);
         $tom = User::factory()->withPermissions('desks.book', 'fleet.book', 'ev_charging.view', 'events.view', 'on_call.view', 'appraisals.view')
-            ->create(['name' => 'Tom Achebe', 'manager_id' => $boss->id, 'calendar_token' => str_repeat('t', 48)]);
+            ->create(['name' => 'Tom Achebe', 'manager_id' => $boss->id, 'calendar_token' => hash('sha256', $token = str_repeat('t', 48))]);
         $report = User::factory()->create(['name' => 'Sam Okafor', 'manager_id' => $tom->id]);
 
         DeskBooking::create(['desk_id' => Desk::create(['code' => 'D-12', 'building_id' => Building::factory()->create()->id])->id, 'user_id' => $tom->id, 'booked_on' => '2026-12-09']);
@@ -86,7 +89,7 @@ class CalendarFeedTest extends TestCase
         $change('Firewall swap', 'approved');
         $change('Turned down change', 'rejected');
 
-        $feed = $this->get(route('calendar.feed', $tom->calendar_token))->assertOk()->getContent();
+        $feed = $this->get(route('calendar.feed', $token))->assertOk()->getContent();
         $this->assertStringContainsString("DTSTART;VALUE=DATE:20261209\r\nDTEND;VALUE=DATE:20261210\r\nSUMMARY:Desk D-12", $feed);
         $this->assertStringContainsString("DTSTART:20261210T080000Z\r\nDTEND:20261210T120000Z\r\nSUMMARY:Pool car: FV21 POO · Ford Focus", $feed);
         $this->assertStringContainsString("SUMMARY:Charging: Bay 3\r\nLOCATION:North yard", $feed);
@@ -100,7 +103,7 @@ class CalendarFeedTest extends TestCase
         $this->assertStringNotContainsString('Firewall swap', $feed);
 
         $tom->tags()->first()->update(['permissions' => [...$tom->tags()->first()->permissions, 'changes.view']]);
-        $feed = $this->get(route('calendar.feed', $tom->calendar_token))->getContent();
+        $feed = $this->get(route('calendar.feed', $token))->getContent();
         $this->assertStringContainsString("DTSTART:20261212T220000Z\r\nDTEND:20261212T230000Z\r\nSUMMARY:Change: Firewall swap\r\nLOCATION:Firewall", $feed);
         $this->assertStringNotContainsString('Turned down change', $feed);
     }
@@ -115,5 +118,18 @@ class CalendarFeedTest extends TestCase
             $this->assertLessThanOrEqual(75, strlen($part));
             $this->assertTrue(mb_check_encoding(ltrim($part), 'UTF-8'));
         }
+    }
+
+    public function test_bookings_and_reviews_on_the_last_day_of_the_feed_are_included(): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+        Tag::everyone()->update(['permissions' => []]);
+        $tom = User::factory()->withPermissions('desks.book')->create(['calendar_token' => hash('sha256', $token = str_repeat('t', 48))]);
+        DeskBooking::create(['desk_id' => Desk::create(['code' => 'D-12', 'building_id' => Building::factory()->create()->id])->id, 'user_id' => $tom->id, 'booked_on' => '2027-12-07']);
+        AccessReview::create(['system' => 'Payroll', 'reviewer_id' => $tom->id, 'due_on' => '2027-12-07', 'repeat_every_months' => 3, 'status' => 'open']);
+
+        $feed = $this->get(route('calendar.feed', $token))->assertOk()->getContent();
+        $this->assertStringContainsString('SUMMARY:Desk D-12', $feed);
+        $this->assertStringContainsString('SUMMARY:Access review due: Payroll', $feed);
     }
 }

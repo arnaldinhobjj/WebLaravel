@@ -1,0 +1,66 @@
+<?php
+
+use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\AssetReportController;
+use App\Http\Controllers\BudgetReportController;
+use App\Http\Controllers\CarbonReportController;
+use App\Http\Controllers\ComplianceReportController;
+use App\Http\Controllers\ExpiringSoonReportController;
+use App\Http\Controllers\ExportController;
+use App\Http\Controllers\RegisterExportController;
+use App\Http\Controllers\SafetyWeekReportController;
+use App\Http\Controllers\SpaceReportController;
+use App\Http\Controllers\TrainingGapsController;
+use Illuminate\Support\Facades\Route;
+
+// Approvals: purchase orders and invoices waiting for my decision.
+Route::get('/approvals', [ApprovalController::class, 'index'])->middleware('can:approvals')->name('approvals.index');
+
+// Exports: every CSV export I may download.
+Route::get('/reports/exports', [ExportController::class, 'index'])->middleware('can:exports-page')->name('reports.exports');
+Route::get('/reports/exports/{register}', [RegisterExportController::class, 'show'])->name('reports.exports.register');
+
+// Reports: compliance figures across training, maintenance, incidents, patrols, meters and access.
+Route::prefix('reports')->name('reports.')->middleware('can:reports.compliance')->controller(ComplianceReportController::class)->group(function () {
+    Route::get('/compliance', 'index')->name('compliance');
+    Route::get('/compliance/export', 'export')->name('compliance.export');
+});
+
+// Reports: who is missing training their teams require.
+Route::prefix('reports')->name('reports.')->middleware('can:training.view')->controller(TrainingGapsController::class)->group(function () {
+    Route::get('/training-gaps', 'index')->name('training-gaps');
+    Route::get('/training-gaps/export', 'export')->name('training-gaps.export');
+});
+
+// Reports: equipment by category and building, at cost and at book value.
+Route::prefix('reports')->name('reports.')->middleware('can:reports.assets')->controller(AssetReportController::class)->group(function () {
+    Route::get('/assets', 'index')->name('assets');
+    Route::get('/assets/export', 'export')->name('assets.export');
+});
+
+// Reports: each department's budget against its approved orders, month by month.
+Route::prefix('reports')->name('reports.')->middleware('can:budgets.view')->controller(BudgetReportController::class)->group(function () {
+    Route::get('/budget', 'index')->name('budget');
+    Route::get('/budget/export', 'export')->name('budget.export');
+});
+
+// Reports: carbon emissions by scope from what the registers record.
+Route::prefix('reports')->name('reports.')->middleware('can:reports.carbon')->controller(CarbonReportController::class)->group(function () {
+    Route::get('/carbon', 'index')->name('carbon');
+    Route::get('/carbon/export', 'export')->name('carbon.export');
+});
+
+// Reports: what runs out soon across every register I can see.
+Route::prefix('reports')->name('reports.')->middleware('can:expiring-soon')->controller(ExpiringSoonReportController::class)->group(function () {
+    Route::get('/expiring', 'index')->name('expiring');
+    Route::get('/expiring/export', 'export')->name('expiring.export');
+});
+
+// Reports: a week of health and safety at a glance.
+Route::get('/reports/safety-week', [SafetyWeekReportController::class, 'index'])->middleware('can:safety-week')->name('reports.safety-week');
+
+// Reports: how much of the office is used, desks, rooms and days in.
+Route::prefix('reports')->name('reports.')->middleware('can:reports.space')->controller(SpaceReportController::class)->group(function () {
+    Route::get('/space', 'index')->name('space');
+    Route::get('/space/export', 'export')->name('space.export');
+});

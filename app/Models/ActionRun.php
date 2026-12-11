@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\ActionRunFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -14,11 +15,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ActionRun extends Model
 {
     /** @use HasFactory<ActionRunFactory> */
-    use HasFactory;
+    use HasFactory, MassPrunable;
 
     public const SUCCESS = 'success';
 
     public const FAILED = 'failed';
+
+    /** How long a run's history is kept, in days. */
+    public const KEEP_DAYS = 180;
 
     protected $fillable = [
         'action_key', 'action_name', 'source', 'action_id', 'owner_id', 'user_id',
@@ -59,6 +63,16 @@ class ActionRun extends Model
     public function scopeVisibleTo(Builder $query, User $person): void
     {
         $query->where(fn (Builder $query) => $query->where('user_id', $person->id)->orWhere('owner_id', $person->id));
+    }
+
+    /**
+     * Runs older than the history keeps.
+     *
+     * @return Builder<ActionRun>
+     */
+    public function prunable(): Builder
+    {
+        return static::where('started_at', '<', now()->subDays(self::KEEP_DAYS));
     }
 
     public function succeeded(): bool

@@ -6,6 +6,7 @@ use App\Models\Parcel;
 use App\Models\User;
 use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
+use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,11 +24,11 @@ class MailroomController extends Controller
         $tab = array_key_exists($chosen = (string) $request->string('tab'), Parcel::TABS) ? $chosen : 'waiting';
         $term = trim((string) $request->string('q'));
         $filtered = fn (): Builder => Parcel::query()->when($term !== '', function (Builder $query) use ($term) {
-            $like = '%'.mb_strtolower($term).'%';
+            $like = Like::contains(mb_strtolower($term));
             $query->where(fn (Builder $match) => $match
-                ->whereHas('recipient', fn (Builder $person) => $person->whereRaw('lower(name) like ?', [$like]))
-                ->orWhereRaw('lower(tracking) like ?', [$like])
-                ->orWhereRaw('lower(sender) like ?', [$like]));
+                ->whereHas('recipient', fn (Builder $person) => $person->whereRaw('lower(name) like ? escape \'!\'', [$like]))
+                ->orWhereRaw('lower(tracking) like ? escape \'!\'', [$like])
+                ->orWhereRaw('lower(sender) like ? escape \'!\'', [$like]));
         });
 
         return view('mailroom.index', [

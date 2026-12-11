@@ -1,5 +1,9 @@
 <?php
 
+use App\Models\ActionRun;
+use App\Models\AiTokenCall;
+use App\Models\BellNotification;
+use App\Models\SentReminder;
 use App\Services\Workflows\WorkflowScheduler;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -26,3 +30,7 @@ Schedule::command('reminders:send --fridges')->dailyAt('11:00')->name('fortvale-
 
 // Lone workers who miss a check-in can't wait for the morning run.
 Schedule::command('reminders:send --lone-working')->everyFiveMinutes()->name('fortvale-lone-working-reminders')->withoutOverlapping();
+
+// Old bell notifications, reminder notes, AI call records and action run history.
+Schedule::command('model:prune', ['--model' => [BellNotification::class, SentReminder::class, AiTokenCall::class, ActionRun::class]])
+    ->dailyAt('03:00')->name('fortvale-prune-old-records')->withoutOverlapping();

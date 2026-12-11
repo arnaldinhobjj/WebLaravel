@@ -43,6 +43,10 @@ class DeskController extends Controller
         $me = CurrentUser::get();
         $day = Carbon::parse($data['date'])->startOfDay();
 
+        if ($day->isWeekend()) {
+            return back()->withErrors(['date' => 'Desks can’t be booked at weekends.']);
+        }
+
         if (DeskBooking::where('user_id', $me->id)->whereDate('booked_on', $day)->exists()) {
             return back()->withErrors(['date' => 'You already have a desk that day; cancel it first.']);
         }
