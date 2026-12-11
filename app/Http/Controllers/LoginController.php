@@ -17,6 +17,16 @@ class LoginController extends Controller
 {
     private const MAX_ATTEMPTS = 5;
 
+    /**
+     * Failed sign-ins allowed from one IP address across every account, so
+     * nobody can try a common password against many people. Generous, as a
+     * whole site may share one address.
+     */
+    private const MAX_ATTEMPTS_PER_IP = 30;
+
+    /** How long failed attempts from one IP address count, in seconds. */
+    private const IP_DECAY_SECONDS = 600;
+
     public function create(): View
     {
         return view('auth.login');
@@ -30,15 +40,19 @@ class LoginController extends Controller
         ]);
 
         $throttleKey = Str::lower($credentials['email']).'|'.$request->ip();
+        $ipThrottleKey = 'login-ip|'.$request->ip();
 
-        if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_ATTEMPTS)) {
-            throw ValidationException::withMessages([
-                'email' => 'Too many attempts. Try again in '.RateLimiter::availableIn($throttleKey).' seconds.',
-            ]);
+        foreach ([$throttleKey => self::MAX_ATTEMPTS, $ipThrottleKey => self::MAX_ATTEMPTS_PER_IP] as $key => $maxAttempts) {
+            if (RateLimiter::tooManyAttempts($key, $maxAttempts)) {
+                throw ValidationException::withMessages([
+                    'email' => 'Too many attempts. Try again in '.RateLimiter::availableIn($key).' seconds.',
+                ]);
+            }
         }
 
         if (! Auth::attempt($credentials, $request->boolean('remember'))) {
             RateLimiter::hit($throttleKey);
+            RateLimiter::hit($ipThrottleKey, self::IP_DECAY_SECONDS);
 
             throw ValidationException::withMessages(['email' => 'That email and password don’t match.']);
         }

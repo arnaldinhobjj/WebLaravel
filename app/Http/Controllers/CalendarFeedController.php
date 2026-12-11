@@ -19,7 +19,6 @@ use App\Support\IcsCalendar;
 use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
-use Illuminate\Support\Str;
 
 /**
  * A private calendar subscription link: a person's shifts, approved leave,
@@ -40,7 +39,7 @@ class CalendarFeedController extends Controller
      */
     public function show(string $token): Response
     {
-        $person = User::where('calendar_token', $token)->first();
+        $person = User::forCalendarToken($token);
         abort_if($person === null, 404);
 
         $from = today()->subDays(self::DAYS_BACK);
@@ -139,15 +138,17 @@ class CalendarFeedController extends Controller
     }
 
     /**
-     * Makes a new link, which stops the old one working.
+     * Makes a new link, which stops the old one working. Only a hash of the
+     * token is kept, so the link is shown this once.
      */
     public function reset(): RedirectResponse
     {
         $me = CurrentUser::get();
         $hadOne = $me->calendar_token !== null;
-        $me->forceFill(['calendar_token' => Str::random(48)])->save();
+        $token = $me->newCalendarToken();
 
         return redirect()->to(route('calendar.index').'#subscribe')
+            ->with('calendar_feed_url', route('calendar.feed', $token))
             ->with('status', $hadOne ? 'New link made. The old one no longer works, so subscribe again with this one.' : 'Your subscription link is ready.');
     }
 

@@ -104,6 +104,27 @@ class User extends Authenticatable
     }
 
     /**
+     * The person whose calendar subscription link carries this token. Only a
+     * hash of the token is stored, like AI tokens.
+     */
+    public static function forCalendarToken(string $plain): ?self
+    {
+        return static::where('calendar_token', hash('sha256', $plain))->first();
+    }
+
+    /**
+     * Gives this person a new calendar subscription token, which stops the old
+     * one working, and returns it in plain text (shown once).
+     */
+    public function newCalendarToken(): string
+    {
+        $plain = Str::random(48);
+        $this->forceFill(['calendar_token' => hash('sha256', $plain)])->save();
+
+        return $plain;
+    }
+
+    /**
      * Badges, keys and fobs issued to this person.
      *
      * @return HasMany<AccessCredential, $this>

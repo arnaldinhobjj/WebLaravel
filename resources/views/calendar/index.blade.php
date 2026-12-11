@@ -58,16 +58,20 @@
         @endforeach
     </div>
 
-    @php $calendarToken = auth()->user()->calendar_token; @endphp
+    @php $hasCalendarLink = auth()->user()->calendar_token !== null; $feedUrl = session('calendar_feed_url'); @endphp
     <section class="card calendar-subscribe" id="subscribe">
         <h3 class="sub-title"><x-icon name="calendar" :size="18" /> Subscribe in your own calendar</h3>
         <p class="muted">A private link to your shifts, approved leave, room, desk, pool car and charger bookings, on-call weeks, events you’re going to, your next one-to-ones (and your team’s), access reviews you have to do and the change windows you asked for, for Outlook, Google Calendar or your phone. Your calendar app checks it for changes every hour or so. Anyone with the link can see these, so keep it to yourself.</p>
-        @if ($calendarToken)
-            @php $feedUrl = route('calendar.feed', $calendarToken); @endphp
-            <div class="feed-link">
-                <input type="text" readonly value="{{ $feedUrl }}" aria-label="Your calendar link" onclick="this.select()">
-                <button type="button" class="btn" data-copy="{{ $feedUrl }}">Copy link</button>
-            </div>
+        @if ($hasCalendarLink)
+            @if ($feedUrl)
+                <div class="feed-link">
+                    <input type="text" readonly value="{{ $feedUrl }}" aria-label="Your calendar link" onclick="this.select()">
+                    <button type="button" class="btn" data-copy="{{ $feedUrl }}">Copy link</button>
+                </div>
+                <p class="muted">Copy it now: for your safety it is only shown this once.</p>
+            @else
+                <p>Your subscription link is on. It is only shown when it is made, so if you have lost it, make a new link.</p>
+            @endif
             <div class="feed-actions">
                 <form method="POST" action="{{ route('calendar.feed.reset') }}" data-confirm="Make a new link? The old one stops working, so you will need to subscribe again.">
                     @csrf
