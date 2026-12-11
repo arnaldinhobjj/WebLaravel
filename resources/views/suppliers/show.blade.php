@@ -268,7 +268,7 @@
                             </label>
                             <label class="check">
                                 <input type="checkbox" name="covers_subcontractors" value="1" @checked(old('covers_subcontractors'))>
-                                Public liability also covers their subcontractors <small class="muted">(extra cover they've paid for)</small>
+                                <span>Public liability also covers their subcontractors <small class="muted">(extra cover they've paid for)</small></span>
                             </label>
                             <button type="submit" class="btn btn-sm btn-primary">Save</button>
                         </form>

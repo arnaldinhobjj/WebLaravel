@@ -32,7 +32,7 @@
         @error('gwp', 'unit') <p class="field-error">{{ $message }}</p> @enderror
     </label>
 </div>
-<label class="check"><input type="hidden" name="has_leak_detection" value="0"><input type="checkbox" name="has_leak_detection" value="1" @checked(old('has_leak_detection', $unit?->has_leak_detection))> Automatic leak detection fitted <small class="muted">(halves how often it’s checked)</small></label>
+<label class="check"><input type="hidden" name="has_leak_detection" value="0"><input type="checkbox" name="has_leak_detection" value="1" @checked(old('has_leak_detection', $unit?->has_leak_detection))> <span>Automatic leak detection fitted <small class="muted">(halves how often it’s checked)</small></span></label>
 <div class="field-row field-row-2">
     <label class="field">
         <span>Building</span>

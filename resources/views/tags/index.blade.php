@@ -38,7 +38,7 @@
             @endcan
         </div>
         <div class="card table-scroll">
-            <table class="access-table">
+            <table class="access-table tags-table">
                 <thead><tr><th>Tag</th><th>Allows</th><th>Departments</th><th>People (directly)</th></tr></thead>
                 <tbody>
                     @foreach ($tags as $tag)

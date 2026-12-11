@@ -2582,6 +2582,58 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .roll-sheet-sign { display: flex; gap: 32px; margin-top: 24px; }
 .roll-sheet-sign span { flex: 1; padding-bottom: 28px; border-bottom: 1px solid var(--border-strong); color: var(--text-muted); font-size: 13px; }
 
+/* ---------- UI inspection follow-ups ---------- */
+
+/* Option groups written as <fieldset class="field"> showed the browser's grey box. */
+fieldset.field { border: 0; padding: 0; margin-inline: 0; min-width: 0; gap: 10px; }
+fieldset.field > legend { padding: 0; margin-bottom: 5px; color: var(--text-muted); }
+fieldset.field + .btn { margin-top: 12px; }
+
+/* A checkbox keeps its size while its text (and any hint) wraps beside it. */
+.check input { flex: none; }
+
+/* File pickers: the browser's default button touched the text next to it. */
+input[type="file"] { max-width: 100%; font: inherit; font-size: 13.5px; font-weight: 400; color: var(--text-muted); }
+input[type="file"]::file-selector-button { margin-right: 10px; padding: 6px 12px; font: inherit; font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; cursor: pointer; }
+input[type="file"]::file-selector-button:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Hints longer than their box end in "…" instead of being cut mid-letter. */
+input[type="text"], input[type="email"], input[type="url"], input[type="search"] { text-overflow: ellipsis; }
+
+/* Buttons in table rows and bay headers stay on one line; the table scrolls instead. */
+td .btn, td .link-btn, .dock-head .link-btn { white-space: nowrap; }
+
+/* A text box inside a table row keeps a usable width. */
+td .inline-add input { min-width: 160px; }
+
+/* Small gaps that were missing. */
+.table-scroll + .form-actions, .table-scroll + .field-error + .form-actions { margin-top: 12px; }
+.copy-week { margin: 10px 0; }
+.home-announcements { margin-top: 10px; }
+
+/* Files search box matches the other text boxes. */
+.files-search input { font: inherit; font-size: 14px; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; }
+.files-search input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* Tags: the list of what a tag allows keeps a readable width; the table scrolls on phones. */
+.tags-table td:nth-child(2) { min-width: 240px; }
+
+@media (max-width: 760px) {
+    /* Files on phones: the places menu sits in compact rows above the files
+       instead of stretching to half the window height. */
+    .finder-window { grid-template-rows: auto minmax(0, 1fr); }
+    .finder-sidebar { align-content: flex-start; align-items: center; }
+    .finder-sidebar .files-search { flex: 1 1 100%; margin-bottom: 4px; }
+}
+
+@media (max-width: 640px) {
+    /* The risk grid fits a phone screen without cutting the last column. */
+    .risk-grid { border-spacing: 3px; font-size: 12px; }
+    .risk-grid td { width: 44px; }
+    .risk-grid th { padding-right: 4px; }
+    .risk-grid tfoot th { font-size: 10.5px; }
+}
+
 @media print {
     :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
         --bg: #fff; --surface: #fff; --surface-2: #fff; --border: #999; --border-strong: #555;
