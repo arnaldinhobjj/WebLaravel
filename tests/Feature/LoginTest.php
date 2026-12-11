@@ -75,7 +75,7 @@ class LoginTest extends TestCase
         for ($attempt = 1; $attempt <= 30; $attempt++) {
             $viaProxy('203.0.113.5')->post('/login', ['email' => "person{$attempt}@fortvale.test", 'password' => 'Winter2026']);
         }
-        $viaProxy('203.0.113.5')->post('/login', ['email' => 'alex@fortvale.test', 'password' => 'password']);
+        $viaProxy('203.0.113.5')->post('/login', ['email' => 'alex@fortvale.test', 'password' => 'password'])->assertSessionHasErrors('email');
         $this->assertStringStartsWith('Too many attempts.', session('errors')->first('email'));
         $this->assertGuest();
 
@@ -91,7 +91,7 @@ class LoginTest extends TestCase
             $this->withHeader('X-Forwarded-For', "203.0.113.{$attempt}")->post('/login', ['email' => "person{$attempt}@fortvale.test", 'password' => 'Winter2026']);
         }
 
-        $this->withHeader('X-Forwarded-For', '203.0.113.99')->post('/login', ['email' => 'alex@fortvale.test', 'password' => 'password']);
+        $this->withHeader('X-Forwarded-For', '203.0.113.99')->post('/login', ['email' => 'alex@fortvale.test', 'password' => 'password'])->assertSessionHasErrors('email');
         $this->assertStringStartsWith('Too many attempts.', session('errors')->first('email'));
         $this->assertGuest();
     }
