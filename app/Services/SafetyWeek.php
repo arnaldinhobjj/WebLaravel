@@ -95,7 +95,7 @@ class SafetyWeek
         }
 
         if ($this->me->can('toolbox_talks.view')) {
-            $talks = ToolboxTalk::whereBetween('given_on', [$this->start->toDateString(), $this->end->toDateString()])->withCount('attendees')->orderBy('given_on')->get();
+            $talks = ToolboxTalk::whereDate('given_on', '>=', $this->start)->whereDate('given_on', '<=', $this->end)->withCount('attendees')->orderBy('given_on')->get();
             $sections[] = $this->section('Toolbox talks', route('toolbox-talks.index'), [
                 ['Given', $talks->count(), false],
                 ['People who attended', (int) $talks->sum('attendees_count'), false],
