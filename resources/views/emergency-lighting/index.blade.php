@@ -69,7 +69,7 @@
                             </label>
                             <label class="field">
                                 <span>Test</span>
-                                <select name="kind">
+                                <select name="kind" class="select-long">
                                     @foreach (\App\Models\EmergencyLightTest::KINDS as $value => $label)
                                         <option value="{{ $value }}" @selected(old('kind', 'monthly') === $value)>{{ $label }}</option>
                                     @endforeach

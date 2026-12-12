@@ -967,6 +967,12 @@ select:focus, input[type="text"]:focus, input[type="email"]:focus, input[type="u
 .facts dt { color: var(--text-muted); }
 .facts dd { margin: 0; text-align: right; }
 
+/* A side panel holding a dropdown with long choices (marked .select-long, e.g.
+   "Non-maintained (on only in a power cut)") grows a little on wide screens so
+   the choice is not cut off. Other pages keep 300px so their tables still fit. */
+@media (min-width: 1101px) {
+    .ticket-layout:has(> .ticket-sidebar .select-long) { grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 360px); }
+}
 @media (max-width: 1100px) {
     .ticket-layout { grid-template-columns: minmax(0, 1fr); }
     .ticket-sidebar { position: static; order: -1; }
@@ -1063,6 +1069,15 @@ select:focus, input[type="text"]:focus, input[type="email"]:focus, input[type="u
 .settings-row { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .settings-row p { margin: 0; max-width: 46ch; }
 .field-row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* The side panel is too narrow for two fields side by side: dates, times and
+   dropdown values were cut off. Pairs only share a row when each gets 200px. */
+.ticket-sidebar .field-row-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+/* Side-panel and other plain card forms had no space between fields, so each
+   label touched the box above it and the button touched the last field.
+   :where() keeps this at zero specificity so forms with their own spacing win. */
+:where(.ticket-layout form.card, .ticket-sidebar .card > form) > :where(.field, .field-row, .check, fieldset) + *,
+:where(.ticket-layout form.card, .ticket-sidebar .card > form) > * + :where(.field, .field-row, .check, fieldset, .btn) { margin-top: 12px; }
+.ticket-sidebar form.card > * + fieldset.field { margin-top: 12px; }
 .field small.muted { font-weight: 400; font-size: 12.5px; }
 
 .input-prefix {
@@ -1238,7 +1253,9 @@ a.action-label:hover { color: var(--accent); }
 .access-table th { color: var(--text-muted); font-weight: 500; }
 .access-table tr:last-child td { border-bottom: 0; }
 .access-table .pill { margin: 0 4px 4px 0; }
-.table-scroll { overflow-x: auto; padding: 0; }
+/* position: relative keeps .sr-only labels inside the scrolling table; otherwise
+   they sit past the right edge and let the whole page slide sideways on phones. */
+.table-scroll { position: relative; overflow-x: auto; padding: 0; }
 .access-section + .access-section { margin-top: 28px; }
 .access-section .page-head { margin-bottom: 10px; }
 .narrow-form { max-width: 720px; display: flex; flex-direction: column; gap: 16px; }
@@ -2523,8 +2540,8 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 
 /* Pulse survey */
 .pulse-layout { margin-top: 16px; display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 20px; align-items: start; }
-@media (max-width: 900px) { .pulse-layout { grid-template-columns: 1fr; } }
-.pulse-scores { border: 0; padding: 0; margin: 0 0 14px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+@media (max-width: 900px) { .pulse-layout { grid-template-columns: minmax(0, 1fr); } }
+.pulse-scores { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .pulse-scores legend { margin-bottom: 8px; font-weight: 600; }
 .pulse-score { position: relative; cursor: pointer; }
 .pulse-score input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
@@ -2570,6 +2587,61 @@ tr.is-next td { background: rgba(36, 86, 214, 0.05); }
 .roll-sheet { margin-bottom: 16px; }
 .roll-sheet-sign { display: flex; gap: 32px; margin-top: 24px; }
 .roll-sheet-sign span { flex: 1; padding-bottom: 28px; border-bottom: 1px solid var(--border-strong); color: var(--text-muted); font-size: 13px; }
+
+/* ---------- UI inspection follow-ups ---------- */
+
+/* Option groups written as <fieldset class="field"> showed the browser's grey box. */
+fieldset.field { border: 0; padding: 0; margin-inline: 0; min-width: 0; gap: 10px; }
+fieldset.field > legend { padding: 0; margin-bottom: 5px; color: var(--text-muted); }
+fieldset.field + .btn { margin-top: 12px; }
+
+/* A checkbox keeps its size while its text (and any hint) wraps beside it. */
+.check input { flex: none; }
+
+/* File pickers: the browser's default button touched the text next to it. */
+input[type="file"] { max-width: 100%; font: inherit; font-size: 13.5px; font-weight: 400; color: var(--text-muted); }
+input[type="file"]::file-selector-button { margin-right: 10px; padding: 6px 12px; font: inherit; font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; cursor: pointer; }
+input[type="file"]::file-selector-button:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Hints longer than their box end in "…" instead of being cut mid-letter. */
+input[type="text"], input[type="email"], input[type="url"], input[type="search"] { text-overflow: ellipsis; }
+
+/* Buttons in table rows and bay headers stay on one line; the table scrolls instead. */
+td .btn, td .link-btn, .dock-head .link-btn { white-space: nowrap; }
+
+/* A text box inside a table row keeps a usable width. */
+td .inline-add input { min-width: 160px; }
+
+/* Small gaps that were missing. */
+.table-scroll + .form-actions, .table-scroll + .field-error + .form-actions { margin-top: 12px; }
+.copy-week { margin: 10px 0; }
+.home-announcements { margin-top: 10px; }
+
+/* Files search box matches the other text boxes. */
+.files-search input { font: inherit; font-size: 14px; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; }
+.files-search input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* Tags: the list of what a tag allows keeps a readable width; the table scrolls on phones. */
+.tags-table td:nth-child(2) { min-width: 240px; }
+/* A tag that allows many pages lists them in two columns when there is room, not one very tall strip. */
+.tag-allows { columns: 2 230px; column-gap: 24px; }
+.tag-allows > div { break-inside: avoid; }
+
+@media (max-width: 760px) {
+    /* Files on phones: the places menu sits in compact rows above the files
+       instead of stretching to half the window height. */
+    .finder-window { grid-template-rows: auto minmax(0, 1fr); }
+    .finder-sidebar { align-content: flex-start; align-items: center; }
+    .finder-sidebar .files-search { flex: 1 1 100%; margin-bottom: 4px; }
+}
+
+@media (max-width: 640px) {
+    /* The risk grid fits a phone screen without cutting the last column. */
+    .risk-grid { border-spacing: 3px; font-size: 12px; }
+    .risk-grid td { width: 44px; }
+    .risk-grid th { padding-right: 4px; }
+    .risk-grid tfoot th { font-size: 10.5px; }
+}
 
 @media print {
     :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {

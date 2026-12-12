@@ -48,7 +48,7 @@
                     <h3 class="sub-title">Ask for training</h3>
                     <label class="field">
                         <span>Course</span>
-                        <select name="training_course_id">
+                        <select name="training_course_id" class="select-long">
                             <option value="">Something else (describe it below)</option>
                             @foreach ($courses as $course)
                                 <option value="{{ $course->id }}" @selected((int) old('training_course_id') === $course->id)>{{ $course->name }}</option>

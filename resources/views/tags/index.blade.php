@@ -38,7 +38,7 @@
             @endcan
         </div>
         <div class="card table-scroll">
-            <table class="access-table">
+            <table class="access-table tags-table">
                 <thead><tr><th>Tag</th><th>Allows</th><th>Departments</th><th>People (directly)</th></tr></thead>
                 <tbody>
                     @foreach ($tags as $tag)
@@ -53,11 +53,13 @@
                                 @if ($tag->description)<br><span class="muted small">{{ $tag->description }}</span>@endif
                             </td>
                             <td>
-                                @forelse (PagePermissions::summary($tag->permissions ?? []) as $page => $abilities)
-                                    <div><strong>{{ $page }}:</strong> {{ implode(', ', $abilities) }}</div>
-                                @empty
-                                    <span class="muted">Nothing yet</span>
-                                @endforelse
+                                <div class="tag-allows">
+                                    @forelse (PagePermissions::summary($tag->permissions ?? []) as $page => $abilities)
+                                        <div><strong>{{ $page }}:</strong> {{ implode(', ', $abilities) }}</div>
+                                    @empty
+                                        <span class="muted">Nothing yet</span>
+                                    @endforelse
+                                </div>
                             </td>
                             <td>{{ $tag->is_everyone ? 'All' : ($tag->departments->pluck('name')->join(', ') ?: '—') }}</td>
                             <td>{{ $tag->is_everyone ? 'Everyone' : $tag->users_count }}</td>
