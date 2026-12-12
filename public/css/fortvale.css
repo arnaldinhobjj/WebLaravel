@@ -967,6 +967,12 @@ select:focus, input[type="text"]:focus, input[type="email"]:focus, input[type="u
 .facts dt { color: var(--text-muted); }
 .facts dd { margin: 0; text-align: right; }
 
+/* A side panel holding a dropdown with long choices (marked .select-long, e.g.
+   "Non-maintained (on only in a power cut)") grows a little on wide screens so
+   the choice is not cut off. Other pages keep 300px so their tables still fit. */
+@media (min-width: 1101px) {
+    .ticket-layout:has(> .ticket-sidebar .select-long) { grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 360px); }
+}
 @media (max-width: 1100px) {
     .ticket-layout { grid-template-columns: minmax(0, 1fr); }
     .ticket-sidebar { position: static; order: -1; }
@@ -2617,6 +2623,9 @@ td .inline-add input { min-width: 160px; }
 
 /* Tags: the list of what a tag allows keeps a readable width; the table scrolls on phones. */
 .tags-table td:nth-child(2) { min-width: 240px; }
+/* A tag that allows many pages lists them in two columns when there is room, not one very tall strip. */
+.tag-allows { columns: 2 230px; column-gap: 24px; }
+.tag-allows > div { break-inside: avoid; }
 
 @media (max-width: 760px) {
     /* Files on phones: the places menu sits in compact rows above the files

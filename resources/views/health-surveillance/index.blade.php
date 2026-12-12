@@ -60,7 +60,7 @@
                     </label>
                     <label class="field">
                         <span>Check</span>
-                        <select name="kind" @error('kind', 'enrol') aria-invalid="true" @enderror>
+                        <select name="kind" class="select-long" @error('kind', 'enrol') aria-invalid="true" @enderror>
                             @foreach (\App\Models\HealthSurveillanceCheck::KINDS as $value => $kind)
                                 <option value="{{ $value }}" @selected(old('kind') === $value)>{{ $kind['label'] }} (every {{ $kind['months'] }} months)</option>
                             @endforeach
