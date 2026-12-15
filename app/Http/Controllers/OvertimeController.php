@@ -63,7 +63,8 @@ class OvertimeController extends Controller
     public function cancel(OvertimeClaim $claim): RedirectResponse
     {
         abort_unless($claim->canBeCancelledBy(CurrentUser::get()), 403);
-        $claim->update(['status' => 'cancelled']);
+        $updated = OvertimeClaim::whereKey($claim->id)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]);
+        abort_unless($updated === 1, 409, 'This claim has just been decided; reload the page.');
 
         return back()->with('status', "Cancelled your claim for {$claim->worked_on->format('j M')}.");
     }
@@ -77,10 +78,15 @@ class OvertimeController extends Controller
             'decision_note' => ['nullable', 'required_if:decision,reject', 'string', 'max:200'],
         ], ['decision_note.required_if' => 'Say why it was rejected.']);
 
-        $claim->update([
+        // Only while it still waits: the person may have just cancelled it,
+        // or another approver decided it.
+        $changes = [
             'status' => $data['decision'] === 'approve' ? 'approved' : 'rejected',
             'decided_by_id' => $me->id, 'decided_at' => now(), 'decision_note' => $data['decision_note'] ?? null,
-        ]);
+        ];
+        $updated = OvertimeClaim::whereKey($claim->id)->where('status', 'pending')->update([...$changes, 'updated_at' => now()]);
+        abort_unless($updated === 1, 409, 'This claim has just been cancelled or decided; reload the page.');
+        $claim->forceFill($changes)->syncOriginal();
         $hours = OvertimeClaim::formatHours($claim->hours);
         $claim->user->notify(new DueDateReminder(
             ($claim->status === 'approved' ? 'Overtime approved: ' : 'Overtime rejected: ')."{$hours} hours on {$claim->worked_on->format('j M')}",

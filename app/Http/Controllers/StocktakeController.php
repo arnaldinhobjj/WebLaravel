@@ -83,7 +83,10 @@ class StocktakeController extends Controller
     public function cancel(Stocktake $stocktake): RedirectResponse
     {
         abort_unless($stocktake->isOpen(), 403);
-        $stocktake->update(['status' => 'cancelled', 'finished_by_id' => CurrentUser::get()->id, 'finished_at' => now()]);
+        // Not once someone has applied it meanwhile: the stock has changed then.
+        $cancelled = Stocktake::whereKey($stocktake->id)->where('status', 'open')
+            ->update(['status' => 'cancelled', 'finished_by_id' => CurrentUser::get()->id, 'finished_at' => now(), 'updated_at' => now()]);
+        abort_unless($cancelled === 1, 409, 'This stocktake has just been applied; reload the page.');
 
         return redirect()->route('stock.stocktakes.index')->with('status', "Cancelled the count of {$stocktake->warehouse->name}. Nothing changed.");
     }

@@ -74,6 +74,18 @@ class MaintenanceTest extends TestCase
         $this->assertSame(2, $task->logs()->count());
     }
 
+    public function test_an_older_completion_does_not_undo_one_logged_meanwhile(): void
+    {
+        $task = MaintenanceTask::factory()->create(['every_days' => 7, 'next_due_on' => '2026-12-01', 'last_done_on' => '2026-11-24', 'assignee_id' => $this->tom->id]);
+
+        // The planner logs it done today while Tom's form for 2 Dec is on its way.
+        $this->meanwhileOnceLoaded(MaintenanceTask::class, fn (MaintenanceTask $loaded) => MaintenanceTask::whereKey($loaded->id)->update(['last_done_on' => '2026-12-04', 'next_due_on' => '2026-12-11']));
+        $this->actingAs($this->tom)->post(route('maintenance.done', $task), ['done_on' => '2026-12-02'])->assertSessionHasNoErrors();
+
+        $task->refresh();
+        $this->assertSame(['2026-12-04', '2026-12-11'], [$task->last_done_on->toDateString(), $task->next_due_on->toDateString()]);
+    }
+
     public function test_others_can_look_but_not_mark_someone_elses_task_done(): void
     {
         $task = MaintenanceTask::factory()->create(['assignee_id' => $this->planner->id]);

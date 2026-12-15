@@ -125,7 +125,8 @@ class AfterHoursController extends Controller
     {
         abort_unless($afterHours->user_id === CurrentUser::get()->id, 403);
         abort_unless(in_array($afterHours->status, ['pending', 'approved'], true) && $afterHours->ends_at->isFuture(), 422, 'That request can no longer be cancelled.');
-        $afterHours->update(['status' => 'cancelled']);
+        $updated = AfterHoursRequest::whereKey($afterHours->id)->whereIn('status', ['pending', 'approved'])->update(['status' => 'cancelled', 'updated_at' => now()]);
+        abort_unless($updated === 1, 409, 'That request has just been decided; reload the page.');
 
         return back()->with('status', 'Request cancelled.');
     }

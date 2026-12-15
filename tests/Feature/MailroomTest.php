@@ -62,4 +62,15 @@ class MailroomTest extends TestCase
         $this->actingAs($tom)->get(route('mailroom.mine'))->assertOk()
             ->assertSee('Small parcel from Screwfix')->assertDontSee('Nothing waiting for you');
     }
+
+    public function test_a_second_click_on_collected_keeps_who_collected_it(): void
+    {
+        $reception = User::factory()->withPermissions('mailroom.view', 'mailroom.edit')->create();
+        $parcel = Parcel::create(['user_id' => User::factory()->create()->id, 'size' => 'small', 'received_at' => now()]);
+
+        $this->meanwhileOnceLoaded(Parcel::class, fn (Parcel $loaded) => Parcel::whereKey($loaded->id)->update(['collected_at' => now(), 'collected_by' => 'Sam for Tom']));
+        $this->actingAs($reception)->post(route('mailroom.collect', $parcel), ['collected_by' => 'Someone else'])->assertStatus(422);
+
+        $this->assertSame('Sam for Tom', $parcel->fresh()->collected_by);
+    }
 }

@@ -83,4 +83,24 @@ class LeaveTest extends TestCase
         $rows = collect(explode("\n", trim($csv)))->map(fn (string $line): array => str_getcsv($line, escape: ''));
         $this->assertSame(['Tom Achebe', $tom->email, '25', '0', '3', '22', '0'], $rows->firstWhere(0, 'Tom Achebe'));
     }
+
+    public function test_a_decision_and_a_cancellation_at_the_same_moment_do_not_overwrite_each_other(): void
+    {
+        $this->travelTo('2026-12-04 10:00:00');
+        $manager = User::factory()->withPermissions('leave.view', 'leave.approve')->create();
+        $tom = User::factory()->withPermissions('leave.view')->create();
+        $leave = LeaveRequest::factory()->create(['user_id' => $tom->id, 'starts_on' => '2026-12-14', 'ends_on' => '2026-12-15', 'days' => 2]);
+
+        // Tom cancels while his manager's approval is on its way.
+        $this->meanwhileOnceLoaded(LeaveRequest::class, fn (LeaveRequest $loaded) => LeaveRequest::whereKey($loaded->id)->update(['status' => 'cancelled']));
+        $this->actingAs($manager)->post(route('leave.decide', $leave), ['decision' => 'approve'])->assertStatus(409);
+        $this->assertSame('cancelled', $leave->fresh()->status);
+        $this->assertCount(0, $tom->notifications);
+
+        // The manager declines while Tom's cancellation is on its way.
+        LeaveRequest::whereKey($leave->id)->update(['status' => 'pending']);
+        $this->meanwhileOnceLoaded(LeaveRequest::class, fn (LeaveRequest $loaded) => LeaveRequest::whereKey($loaded->id)->update(['status' => 'declined']));
+        $this->actingAs($tom)->post(route('leave.cancel', $leave))->assertStatus(409);
+        $this->assertSame('declined', $leave->fresh()->status);
+    }
 }

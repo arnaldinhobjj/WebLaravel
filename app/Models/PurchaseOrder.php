@@ -235,26 +235,37 @@ class PurchaseOrder extends Model
 
     /**
      * Makes the move, stamps when it happened and logs it on the timeline,
-     * with the note (such as why it was rejected) when there is one.
+     * with the note (such as why it was rejected) when there is one. The move
+     * only happens if the order is still in a status it can be made from, so
+     * a double click or two approvers at once make it once; false when
+     * someone else has already moved it.
      */
-    public function move(string $move, User $actor, ?string $note = null): void
+    public function move(string $move, User $actor, ?string $note = null): bool
     {
-        $this->status = self::MOVES[$move]['to'];
-
-        match ($move) {
-            'submit' => $this->submitted_at = now(),
-            'approve', 'reject' => [$this->decided_at, $this->decided_by_id] = [now(), $actor->id],
-            'receive' => $this->received_at = now(),
-            'reopen' => [$this->submitted_at, $this->decided_at, $this->decided_by_id] = [null, null, null],
-            default => null,
+        $changes = ['status' => self::MOVES[$move]['to']] + match ($move) {
+            'submit' => ['submitted_at' => now()],
+            'approve', 'reject' => ['decided_at' => now(), 'decided_by_id' => $actor->id],
+            'receive' => ['received_at' => now()],
+            'reopen' => ['submitted_at' => null, 'decided_at' => null, 'decided_by_id' => null],
+            default => [],
         };
-        $this->save();
 
-        if ($move === 'receive') {
-            $this->lines()->whereColumn('received_quantity', '<', 'quantity')->update(['received_quantity' => DB::raw('quantity')]);
-        }
+        return DB::connection($this->getConnectionName())->transaction(function () use ($move, $actor, $note, $changes): bool {
+            $attributes = $this->newInstance()->forceFill($changes)->getAttributes();
+            $moved = self::whereKey($this->id)->whereIn('status', self::MOVES[$move]['from'])->update([...$attributes, 'updated_at' => now()]);
+            if ($moved === 0) {
+                return false;
+            }
+            $this->forceFill($changes)->syncOriginal();
 
-        $this->notes()->create(['user_id' => $actor->id, 'change' => self::MOVES[$move]['said'], 'body' => $note]);
+            if ($move === 'receive') {
+                $this->lines()->whereColumn('received_quantity', '<', 'quantity')->update(['received_quantity' => DB::raw('quantity')]);
+            }
+
+            $this->notes()->create(['user_id' => $actor->id, 'change' => self::MOVES[$move]['said'], 'body' => $note]);
+
+            return true;
+        });
     }
 
     /**

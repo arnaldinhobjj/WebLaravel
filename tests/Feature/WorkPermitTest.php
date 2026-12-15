@@ -60,4 +60,22 @@ class WorkPermitTest extends TestCase
         $this->post(route('permits.cancel', $permit))->assertSessionHas('status', "Cancelled {$permit->reference()}.");
         $this->assertSame('cancelled', $permit->fresh()->status);
     }
+
+    public function test_a_permit_cancelled_or_closed_meanwhile_is_not_changed_again(): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+        $approver = User::factory()->withPermissions('work_permits.view', 'work_permits.approve', 'work_permits.edit')->create();
+        $permit = WorkPermit::factory()->create();
+
+        // Cancelled by the requester just as it is approved: it stays cancelled.
+        $this->meanwhileOnceLoaded(WorkPermit::class, fn (WorkPermit $loaded) => WorkPermit::whereKey($loaded->id)->update(['status' => 'cancelled']));
+        $this->actingAs($approver)->post(route('permits.decide', $permit), ['decision' => 'approve'])->assertStatus(409);
+        $this->assertSame(['cancelled', null], [$permit->fresh()->status, $permit->fresh()->decided_by_id]);
+
+        // Closed just as someone cancels it: it stays closed.
+        $permit->update(['status' => 'approved']);
+        $this->meanwhileOnceLoaded(WorkPermit::class, fn (WorkPermit $loaded) => WorkPermit::whereKey($loaded->id)->update(['status' => 'closed']));
+        $this->post(route('permits.cancel', $permit))->assertStatus(409);
+        $this->assertSame('closed', $permit->fresh()->status);
+    }
 }
