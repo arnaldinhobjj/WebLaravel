@@ -43,6 +43,8 @@ class SicknessTest extends TestCase
 
     public function test_people_see_only_their_own_record_and_their_reports(): void
     {
+        // A Thursday, so the sick day three days earlier is a working day.
+        $this->travelTo('2026-12-10 09:00:00');
         $tom = User::factory()->create(['name' => 'Tom Achebe']);
         LeaveRequest::create(['user_id' => $tom->id, 'type' => 'sick', 'starts_on' => today()->subDays(3), 'ends_on' => today()->subDays(3), 'days' => 1, 'status' => 'approved']);
 
