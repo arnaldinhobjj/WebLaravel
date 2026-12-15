@@ -117,7 +117,10 @@ class SiteKeyController extends Controller
         if ($issue->returned_at !== null) {
             return back()->with('status', 'That copy is already back.');
         }
-        $issue->update(['returned_at' => now(), 'received_by_id' => CurrentUser::get()->id]);
+        // A second click doesn't change who took it back, or when.
+        if (KeyIssue::whereKey($issue->id)->whereNull('returned_at')->update(['returned_at' => now(), 'received_by_id' => CurrentUser::get()->id, 'updated_at' => now()]) === 0) {
+            return back()->with('status', 'That copy is already back.');
+        }
 
         return redirect()->route('keys.show', $key)->with('status', "{$key->code} is back from {$issue->holder->name}.");
     }

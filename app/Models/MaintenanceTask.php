@@ -112,7 +112,10 @@ class MaintenanceTask extends Model
     public function markDone(Carbon $doneOn, User $by, ?string $note = null): MaintenanceLog
     {
         return $this->getConnection()->transaction(function () use ($doneOn, $by, $note): MaintenanceLog {
-            self::whereKey($this->id)->lockForUpdate()->first();
+            // Re-read under the lock: someone may have logged it since this
+            // copy was loaded, and the next due date must build on theirs.
+            $locked = self::whereKey($this->id)->lockForUpdate()->firstOrFail();
+            $this->setRawAttributes($locked->getAttributes(), true);
 
             $justLogged = $this->logs()->where('user_id', $by->id)->whereDate('done_on', $doneOn)
                 ->where('created_at', '>=', now()->subMinute())->latest('id')->first();

@@ -119,4 +119,16 @@ class VisitorLogTest extends TestCase
         $this->assertSame('Jo Lindqvist', $visitor->fresh()->name);
         $this->assertNull($visitor->fresh()->host_id);
     }
+
+    public function test_a_double_click_on_sign_in_emails_the_host_once(): void
+    {
+        $visitor = Visitor::factory()->create(['name' => 'Jo Lindqvist', 'host_id' => $this->host->id]);
+
+        // The first click signs them in while the second is on its way.
+        $this->meanwhileOnceLoaded(Visitor::class, fn (Visitor $loaded) => Visitor::whereKey($loaded->id)->update(['arrived_at' => now(), 'badge' => 'V-104']));
+        $this->post(route('visitors.sign-in', $visitor), ['badge' => 'V-200'])->assertSessionHas('status', 'Jo Lindqvist is already signed in.');
+
+        $this->assertSame('V-104', $visitor->fresh()->badge);
+        Mail::assertNothingSent();
+    }
 }

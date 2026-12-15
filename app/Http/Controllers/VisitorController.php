@@ -126,7 +126,12 @@ class VisitorController extends Controller
         }
 
         $data = $request->validate(['badge' => ['nullable', 'string', 'max:50']]);
-        $visitor->update(['arrived_at' => now(), 'badge' => $data['badge'] ?? $visitor->badge]);
+        // Only the click that signs them in tells the host, not a double click.
+        $changes = ['arrived_at' => now(), 'badge' => $data['badge'] ?? $visitor->badge];
+        if (Visitor::whereKey($visitor->id)->whereNull('arrived_at')->update([...$changes, 'updated_at' => now()]) === 0) {
+            return back()->with('status', "{$visitor->name} is already signed in.");
+        }
+        $visitor->forceFill($changes)->syncOriginal();
         $this->tellHost($visitor, CurrentUser::get(), $mailer);
 
         return back()->with('status', "{$visitor->name} is signed in.".($visitor->host ? " We’ve let {$visitor->host->name} know." : ''));
@@ -138,7 +143,7 @@ class VisitorController extends Controller
             return back()->with('status', "{$visitor->name} isn’t signed in.");
         }
 
-        $visitor->update(['left_at' => now()]);
+        Visitor::whereKey($visitor->id)->whereNull('left_at')->update(['left_at' => now(), 'updated_at' => now()]);
 
         return back()->with('status', "{$visitor->name} is signed out.");
     }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\KeyIssue;
 use App\Models\SiteKey;
 use App\Models\Tag;
 use App\Models\User;
@@ -48,5 +49,19 @@ class KeyRegisterTest extends TestCase
         $viewer = User::factory()->withPermissions('keys.view')->create();
         $this->actingAs($viewer)->get(route('keys.index', ['tab' => 'mine']))->assertOk()->assertDontSee('K-014');
         $this->post(route('keys.issue', $plant), ['user_id' => $viewer->id])->assertForbidden();
+    }
+
+    public function test_a_second_click_on_returned_keeps_who_took_it_back(): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+        $guard = User::factory()->withPermissions('keys.view', 'keys.edit')->create();
+        $colleague = User::factory()->create();
+        $key = SiteKey::factory()->create();
+        $issue = $key->issues()->create(['user_id' => User::factory()->create()->id, 'issued_by_id' => $guard->id]);
+
+        $this->meanwhileOnceLoaded(KeyIssue::class, fn (KeyIssue $loaded) => KeyIssue::whereKey($loaded->id)->update(['returned_at' => now()->subMinute(), 'received_by_id' => $colleague->id]));
+        $this->actingAs($guard)->post(route('keys.return', [$key, $issue]))->assertSessionHas('status', 'That copy is already back.');
+
+        $this->assertSame([$colleague->id, '2026-12-07 09:59:00'], [$issue->fresh()->received_by_id, $issue->fresh()->returned_at->format('Y-m-d H:i:s')]);
     }
 }

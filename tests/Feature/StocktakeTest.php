@@ -52,4 +52,16 @@ class StocktakeTest extends TestCase
         $this->actingAs($viewer)->get(route('stock.stocktakes.show', $stocktake))->assertOk()->assertDontSee('Save counts');
         $this->post(route('stock.stocktakes.store'), ['warehouse_id' => $van->id])->assertForbidden();
     }
+
+    public function test_a_stocktake_applied_meanwhile_is_not_marked_cancelled(): void
+    {
+        $storekeeper = User::factory()->withPermissions('stock.view', 'stock.adjust')->create();
+        $this->actingAs($storekeeper)->post(route('stock.stocktakes.store'), ['warehouse_id' => Warehouse::factory()->create()->id]);
+        $stocktake = Stocktake::sole();
+
+        $this->meanwhileOnceLoaded(Stocktake::class, fn (Stocktake $loaded) => Stocktake::whereKey($loaded->id)->update(['status' => 'applied']));
+        $this->post(route('stock.stocktakes.cancel', $stocktake))->assertStatus(409);
+
+        $this->assertSame('applied', $stocktake->fresh()->status);
+    }
 }

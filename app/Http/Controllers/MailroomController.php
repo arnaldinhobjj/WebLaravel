@@ -82,11 +82,14 @@ class MailroomController extends Controller
         abort_if($parcel->collected_at !== null, 422, 'That has already been collected.');
         $data = $request->validate(['collected_by' => ['nullable', 'string', 'max:120']]);
 
-        $parcel->update([
+        // A second click doesn't change who collected it, or when.
+        $changes = [
             'collected_at' => now(),
             'collected_by' => trim((string) ($data['collected_by'] ?? '')) ?: $parcel->recipient->name,
             'handed_over_by_id' => CurrentUser::get()->id,
-        ]);
+        ];
+        abort_if(Parcel::whereKey($parcel->id)->whereNull('collected_at')->update([...$changes, 'updated_at' => now()]) === 0, 422, 'That has already been collected.');
+        $parcel->forceFill($changes)->syncOriginal();
 
         return back()->with('status', "Handed {$parcel->recipient->name}’s {$parcel->sizeLabel()} to {$parcel->collected_by}.");
     }
