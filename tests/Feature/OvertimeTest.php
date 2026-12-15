@@ -59,4 +59,21 @@ class OvertimeTest extends TestCase
         Tag::everyone()->update(['permissions' => []]);
         $this->actingAs(User::factory()->create())->get(route('overtime.index'))->assertForbidden();
     }
+
+    public function test_a_decision_and_a_cancellation_at_the_same_moment_do_not_overwrite_each_other(): void
+    {
+        $tom = User::factory()->withPermissions('overtime.view', 'overtime.create')->create();
+        $manager = User::factory()->withPermissions('overtime.view', 'overtime.approve')->create();
+        $claim = OvertimeClaim::create(['user_id' => $tom->id, 'worked_on' => today(), 'hours' => 2, 'rate' => 1.5, 'reason' => 'Stock count', 'status' => 'pending']);
+
+        $this->meanwhileOnceLoaded(OvertimeClaim::class, fn (OvertimeClaim $loaded) => OvertimeClaim::whereKey($loaded->id)->update(['status' => 'cancelled']));
+        $this->actingAs($manager)->post(route('overtime.decide', $claim), ['decision' => 'approve'])->assertStatus(409);
+        $this->assertSame('cancelled', $claim->fresh()->status);
+        $this->assertCount(0, $tom->notifications);
+
+        OvertimeClaim::whereKey($claim->id)->update(['status' => 'pending']);
+        $this->meanwhileOnceLoaded(OvertimeClaim::class, fn (OvertimeClaim $loaded) => OvertimeClaim::whereKey($loaded->id)->update(['status' => 'approved']));
+        $this->actingAs($tom)->post(route('overtime.cancel', $claim))->assertStatus(409);
+        $this->assertSame('approved', $claim->fresh()->status);
+    }
 }

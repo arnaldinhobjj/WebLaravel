@@ -2,6 +2,8 @@
 
 namespace Tests;
 
+use Closure;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
@@ -25,5 +27,23 @@ abstract class TestCase extends BaseTestCase
         $this->connectionsToTransact = $tickets === $default ? [$default] : [$default, $tickets];
 
         parent::setUp();
+    }
+
+    /**
+     * Acts as another request that changes the record just after the next
+     * request has loaded it: the first time a $model is read, $meanwhile
+     * runs, so the code under test works on a copy that is out of date.
+     *
+     * @param  class-string<Model>  $model
+     */
+    protected function meanwhileOnceLoaded(string $model, Closure $meanwhile): void
+    {
+        $done = false;
+        $model::retrieved(function (Model $loaded) use (&$done, $meanwhile): void {
+            if (! $done) {
+                $done = true;
+                $meanwhile($loaded);
+            }
+        });
     }
 }

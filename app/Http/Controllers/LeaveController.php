@@ -155,12 +155,17 @@ class LeaveController extends Controller
             'decision_note' => ['nullable', 'required_if:decision,decline', 'string', 'max:200'],
         ], ['decision_note.required_if' => 'Say why, so they can ask for other days.']);
 
-        $leave->update([
+        // Only while it still waits: the person may have just cancelled it,
+        // or another approver decided it.
+        $changes = [
             'status' => $data['decision'] === 'approve' ? 'approved' : 'declined',
             'decided_by_id' => $me->id,
             'decided_at' => now(),
             'decision_note' => $data['decision_note'] ?? null,
-        ]);
+        ];
+        $updated = LeaveRequest::whereKey($leave->id)->where('status', 'pending')->update([...$changes, 'updated_at' => now()]);
+        abort_unless($updated === 1, 409, 'This request has just been cancelled or decided; reload the page.');
+        $leave->forceFill($changes)->syncOriginal();
         $leave->user->notify(new DueDateReminder(
             ($leave->status === 'approved' ? 'Your leave was approved: ' : 'Your leave was declined: ').$leave->period(),
             collect([$me->name, $leave->decision_note])->filter()->implode(' · '),
@@ -173,7 +178,11 @@ class LeaveController extends Controller
     public function cancel(LeaveRequest $leave): RedirectResponse
     {
         abort_unless($leave->canBeCancelledBy(CurrentUser::get()), 403);
-        $leave->update(['status' => 'cancelled']);
+        $updated = LeaveRequest::whereKey($leave->id)
+            ->where(fn (Builder $query) => $query->where('status', 'pending')->orWhere(fn (Builder $approved) => $approved->where('status', 'approved')->whereDate('starts_on', '>', today())))
+            ->update(['status' => 'cancelled', 'updated_at' => now()]);
+        abort_unless($updated === 1, 409, 'This request has just been decided; reload the page.');
+        $leave->forceFill(['status' => 'cancelled'])->syncOriginal();
 
         return back()->with('status', "Cancelled your leave for {$leave->period()}.");
     }

@@ -190,4 +190,16 @@ class PurchaseOrderTest extends TestCase
         $this->post(route('purchase-orders.receive', $order), ['received' => [$order->lines()->value('id') => 20], 'warehouse_id' => $main->id]);
         $this->assertSame([20, 'received'], [$ties->onHand(), $order->fresh()->status]);
     }
+
+    public function test_an_order_someone_else_has_just_decided_is_not_decided_again(): void
+    {
+        $order = PurchaseOrder::factory()->submitted()->create(['requested_by_id' => $this->requester->id, 'supplier_id' => $this->supplier->id]);
+        $this->meanwhileOnceLoaded(PurchaseOrder::class, fn (PurchaseOrder $loaded) => PurchaseOrder::whereKey($loaded->id)->update(['status' => 'rejected']));
+
+        $this->actingAs($this->approver)->post(route('purchase-orders.move', [$order, 'approve']))->assertStatus(409);
+
+        $this->assertSame(['rejected', null], [$order->fresh()->status, $order->fresh()->decided_by_id]);
+        $this->assertSame(0, $order->notes()->where('change', 'approved it')->count());
+        Mail::assertNothingSent();
+    }
 }

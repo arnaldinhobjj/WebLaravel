@@ -150,7 +150,7 @@ class PurchaseOrderController extends Controller
             throw ValidationException::withMessages(['note' => 'Add at least one line before submitting.']);
         }
 
-        $order->move($move, $me, $data['note'] ?? null);
+        abort_unless($order->move($move, $me, $data['note'] ?? null), 409, 'Someone else has just changed this order; reload the page.');
 
         if (in_array($move, ['approve', 'reject'], true)) {
             $this->tellRequester($order, $me, $data['note'] ?? null, $mailer);

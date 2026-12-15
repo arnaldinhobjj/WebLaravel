@@ -93,7 +93,7 @@ class WorkPermitController extends Controller
             throw ValidationException::withMessages(['decision' => 'Its time has passed. Reject it and ask for a new one.']);
         }
 
-        $permit->update([
+        $this->transition($permit, ['requested'], [
             'status' => $data['decision'] === 'approve' ? 'approved' : 'rejected', 'decided_by_id' => $me->id, 'decided_at' => now(),
             'decision_note' => $data['decision_note'] ?? null,
         ]);
@@ -113,7 +113,7 @@ class WorkPermitController extends Controller
             'close_note' => ['nullable', 'string', 'max:300'],
         ], ['area_safe.accepted' => 'Confirm the area is safe and tidy before closing it.']);
 
-        $permit->update(['status' => 'closed', 'closed_by_id' => $me->id, 'closed_at' => now(), 'close_note' => $data['close_note'] ?? null]);
+        $this->transition($permit, ['approved'], ['status' => 'closed', 'closed_by_id' => $me->id, 'closed_at' => now(), 'close_note' => $data['close_note'] ?? null]);
 
         return redirect()->route('permits.show', $permit)->with('status', "Closed {$permit->reference()}.");
     }
@@ -122,8 +122,23 @@ class WorkPermitController extends Controller
     {
         $me = CurrentUser::get();
         abort_unless($permit->canBeCancelledBy($me), 403);
-        $permit->update(['status' => 'cancelled', 'closed_by_id' => $me->id, 'closed_at' => now()]);
+        $this->transition($permit, ['requested', 'approved'], ['status' => 'cancelled', 'closed_by_id' => $me->id, 'closed_at' => now()]);
 
         return redirect()->route('permits.show', $permit)->with('status', "Cancelled {$permit->reference()}.");
+    }
+
+    /**
+     * Saves only while the permit is still in one of the given statuses, so
+     * a permit someone has just cancelled or closed can't be approved again.
+     *
+     * @param  list<string>  $from
+     * @param  array<string, mixed>  $changes
+     */
+    private function transition(WorkPermit $permit, array $from, array $changes): void
+    {
+        $attributes = $permit->newInstance()->forceFill($changes)->getAttributes();
+        $saved = WorkPermit::whereKey($permit->id)->whereIn('status', $from)->update([...$attributes, 'updated_at' => now()]);
+        abort_unless($saved === 1, 409, 'Someone else has just changed this permit; reload the page.');
+        $permit->forceFill($changes)->syncOriginal();
     }
 }

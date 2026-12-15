@@ -67,6 +67,17 @@ class AfterHoursTest extends TestCase
         $this->assertSame('pending', $own->refresh()->status);
     }
 
+    public function test_a_request_declined_meanwhile_is_not_cancelled_over_it(): void
+    {
+        $this->travelTo('2026-12-09 14:00:00');
+        $engineer = User::factory()->create();
+        $request = AfterHoursRequest::create(['user_id' => $engineer->id, 'building_id' => Building::factory()->create()->id, 'starts_at' => '2026-12-09 20:00', 'ends_at' => '2026-12-09 23:00', 'reason' => 'Server move']);
+
+        $this->meanwhileOnceLoaded(AfterHoursRequest::class, fn (AfterHoursRequest $loaded) => AfterHoursRequest::whereKey($loaded->id)->update(['status' => 'declined']));
+        $this->actingAs($engineer)->post(route('after-hours.cancel', $request))->assertStatus(409);
+        $this->assertSame('declined', $request->refresh()->status);
+    }
+
     public function test_tonight_runs_to_the_next_working_morning(): void
     {
         $this->travelTo('2026-12-11 20:00:00'); // Friday night.
