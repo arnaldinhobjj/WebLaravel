@@ -7,7 +7,6 @@ use App\Enums\TicketStatus;
 use App\Mail\FortValeEmail;
 use App\Models\Tag;
 use App\Models\Ticket;
-use App\Models\TicketActivity;
 use App\Models\TicketLink;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -313,13 +312,13 @@ class TicketHelpdeskTest extends TestCase
     public function test_internal_notes_stay_out_of_the_ai_ticket_activity(): void
     {
         $ticket = Ticket::factory()->create();
-        $ticket->addNote('Secret vendor price', $this->agent);
+        $note = $ticket->addNote('Secret vendor price', $this->agent);
         $ticket->addComment('Public answer', $this->agent);
 
         $events = collect(app(TicketsActivity::class)->run($this->agent, ['ticket' => $ticket->id])->data['events']);
 
         $this->assertTrue($events->contains(fn (array $event): bool => str_contains($event['what'], 'Public answer')));
         $this->assertFalse($events->contains(fn (array $event): bool => str_contains($event['what'], 'Secret vendor price')));
-        $this->assertSame('note', TicketActivity::where('body', 'Secret vendor price')->value('type'));
+        $this->assertSame('note', $note->fresh()->type);
     }
 }
