@@ -5,6 +5,8 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -81,7 +83,52 @@ class User extends Authenticatable
             'default_dashboard_id' => 'integer',
             'started_on' => 'date',
             'manager_id' => 'integer',
+            'deactivated_at' => 'datetime',
+            'last_login_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Emails are kept trimmed and in lowercase, so signing in and the "already
+     * used" check don't depend on capitals.
+     *
+     * @return Attribute<string, string>
+     */
+    protected function email(): Attribute
+    {
+        return Attribute::make(set: fn (?string $value): ?string => $value === null ? null : mb_strtolower(trim($value)));
+    }
+
+    /**
+     * Whether this person may sign in (their account hasn't been deactivated).
+     */
+    public function isActive(): bool
+    {
+        return $this->deactivated_at === null;
+    }
+
+    /**
+     * People whose accounts haven't been deactivated.
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeActive(Builder $query): void
+    {
+        $query->whereNull('deactivated_at');
+    }
+
+    /**
+     * Turns the account off: they can't sign in, and remember-me cookies stop
+     * working. Pages they have open sign them out on their next click.
+     */
+    public function deactivate(): void
+    {
+        $this->forceFill(['deactivated_at' => now(), 'remember_token' => Str::random(60)])->save();
+    }
+
+    public function reactivate(): void
+    {
+        $this->forceFill(['deactivated_at' => null])->save();
     }
 
     /** Automatic emails a person can turn off in Settings. */
@@ -109,7 +156,7 @@ class User extends Authenticatable
      */
     public static function forCalendarToken(string $plain): ?self
     {
-        return static::where('calendar_token', hash('sha256', $plain))->first();
+        return static::active()->where('calendar_token', hash('sha256', $plain))->first();
     }
 
     /**
@@ -358,14 +405,14 @@ class User extends Authenticatable
     }
 
     /**
-     * Everyone who has the permission, through their own tags, their
-     * department's or the Everyone tag.
+     * Everyone with an active account who has the permission, through their
+     * own tags, their department's or the Everyone tag.
      *
      * @return Collection<int, User>
      */
     public static function whoCan(string $permission): Collection
     {
-        return static::withPermissionsLoaded(static::with(['tags', 'department.tags'])->get())->filter(fn (User $user): bool => $user->hasPermission($permission))->values();
+        return static::withPermissionsLoaded(static::active()->with(['tags', 'department.tags'])->get())->filter(fn (User $user): bool => $user->hasPermission($permission))->values();
     }
 
     public function assignedTickets(): HasMany

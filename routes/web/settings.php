@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountStatusController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\ActionRunController;
 use App\Http\Controllers\DashboardController;
@@ -25,10 +26,14 @@ Route::prefix('tags')->group(function () {
     Route::post('/people', [PersonController::class, 'store'])->middleware('can:people.create')->name('people.store');
     Route::get('/people/{person}/edit', [PersonController::class, 'edit'])->middleware('can:people.edit')->name('people.edit');
     Route::put('/people/{person}', [PersonController::class, 'update'])->middleware('can:people.edit')->name('people.update');
+    Route::post('/people/{person}/deactivate', [AccountStatusController::class, 'deactivate'])->middleware('can:people.edit')->name('people.deactivate');
+    Route::post('/people/{person}/reactivate', [AccountStatusController::class, 'reactivate'])->middleware('can:people.edit')->name('people.reactivate');
+    Route::get('/people.csv', [PersonController::class, 'export'])->middleware('can:people.view')->name('people.export');
 
     Route::get('/', [TagController::class, 'index'])->middleware('can:tags-page')->name('tags.index');
     Route::get('/create', [TagController::class, 'create'])->middleware('can:tags.create')->name('tags.create');
     Route::post('/', [TagController::class, 'store'])->middleware('can:tags.create')->name('tags.store');
+    Route::post('/{tag}/copy', [TagController::class, 'copy'])->whereNumber('tag')->middleware('can:tags.create')->name('tags.copy');
     Route::get('/{tag}/edit', [TagController::class, 'edit'])->whereNumber('tag')->middleware('can:tags.edit')->name('tags.edit');
     Route::put('/{tag}', [TagController::class, 'update'])->whereNumber('tag')->middleware('can:tags.edit')->name('tags.update');
     Route::delete('/{tag}', [TagController::class, 'destroy'])->whereNumber('tag')->middleware('can:tags.delete')->name('tags.destroy');

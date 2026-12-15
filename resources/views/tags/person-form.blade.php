@@ -89,4 +89,27 @@
             <button type="submit" class="btn btn-primary">{{ $person->exists ? 'Save' : 'Add person' }}</button>
         </div>
     </form>
+
+    @if ($person->exists)
+        <section class="card narrow-form" aria-labelledby="account-title">
+            <h3 id="account-title" class="sub-title">Account</h3>
+            @if ($person->isActive())
+                <p>Active. Last signed in: {{ $person->last_login_at?->format('j M Y, H:i') ?? 'never' }}.</p>
+                @unless ($person->is(auth()->user()))
+                    <form method="POST" action="{{ route('people.deactivate', $person) }}" data-confirm="Deactivate {{ $person->name }}’s account? They won’t be able to sign in, and their AI tokens and calendar link stop working. You can turn it back on later.">
+                        @csrf
+                        <button type="submit" class="btn btn-ghost-danger">Deactivate account</button>
+                    </form>
+                    <p class="muted small">For leavers. Everything they did stays under their name.</p>
+                @endunless
+            @else
+                <p><span class="pill">Deactivated</span> since {{ $person->deactivated_at->format('j M Y') }}. They can’t sign in.</p>
+                <form method="POST" action="{{ route('people.reactivate', $person) }}">
+                    @csrf
+                    <button type="submit" class="btn">Reactivate account</button>
+                </form>
+            @endif
+            @error('account') <p class="field-error">{{ $message }}</p> @enderror
+        </section>
+    @endif
 @endsection

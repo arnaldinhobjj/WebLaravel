@@ -123,4 +123,17 @@ class SettingsTest extends TestCase
 
         $this->assertTrue(Hash::check('new-password-1', $this->user->fresh()->password));
     }
+
+    public function test_the_new_password_must_differ_from_the_current_one(): void
+    {
+        $this->put(route('settings.password', $this->user), ['current_password' => 'password', 'password' => 'password', 'password_confirmation' => 'password'])
+            ->assertSessionHasErrorsIn('password', ['password' => 'Choose a new password that’s different from your current one.']);
+    }
+
+    public function test_an_email_change_is_saved_in_lowercase(): void
+    {
+        $this->put('/alex.morgan/settings', $this->validPayload(['email' => 'Alex.New@FortVale.test']))->assertSessionHasNoErrors();
+
+        $this->assertSame('alex.new@fortvale.test', $this->user->fresh()->email);
+    }
 }

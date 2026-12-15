@@ -28,7 +28,7 @@ class DirectoryController extends Controller
         $term = trim((string) $request->string('q'));
         $department = (string) $request->string('department');
 
-        $people = User::with('department')
+        $people = User::active()->with('department')
             ->when($term !== '', function (Builder $query) use ($term): void {
                 $like = Like::contains(mb_strtolower($term));
                 $query->where(fn (Builder $match) => $match
@@ -45,9 +45,9 @@ class DirectoryController extends Controller
 
         return view('directory.index', [
             'people' => $people,
-            'departments' => Department::withCount('users')->orderBy('name')->get(),
-            'withoutDepartment' => User::whereNull('department_id')->count(),
-            'total' => User::count(),
+            'departments' => Department::withCount(['users' => fn (Builder $query) => $query->active()])->orderBy('name')->get(),
+            'withoutDepartment' => User::active()->whereNull('department_id')->count(),
+            'total' => User::active()->count(),
             'term' => $term,
             'department' => $department,
         ]);
@@ -92,7 +92,7 @@ class DirectoryController extends Controller
             'trainingHistory' => $me->can('training.view') ? $person->trainingRecords()->with('course')->orderByDesc('completed_on')->orderByDesc('id')->get() : collect(),
             'colleagues' => $person->department_id === null
                 ? collect()
-                : User::where('department_id', $person->department_id)->whereKeyNot($person->id)->orderBy('name')->limit(24)->get(),
+                : User::active()->where('department_id', $person->department_id)->whereKeyNot($person->id)->orderBy('name')->limit(24)->get(),
         ]);
     }
 }

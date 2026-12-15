@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Stops changes to tags, departments and people that would leave nobody able
- * to edit tags and people, which would lock everyone out of managing access.
+ * Stops changes to tags, departments and people that would leave nobody with
+ * an active account able to edit tags and people, which would lock everyone out of managing access.
  */
 class AccessGuard
 {
@@ -26,7 +26,7 @@ class AccessGuard
         return DB::connection(config('fortvale.connections.people'))->transaction(function () use ($change, $errorField) {
             $result = $change();
 
-            $someoneCanManage = User::with(['tags', 'department.tags'])->get()
+            $someoneCanManage = User::active()->with(['tags', 'department.tags'])->get()
                 ->contains(fn (User $user): bool => $user->hasPermission('tags.edit') && $user->hasPermission('people.edit'));
 
             if (! $someoneCanManage) {
