@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -34,6 +35,7 @@ class LoginController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $credentials = $request->validate([
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
@@ -50,7 +52,19 @@ class LoginController extends Controller
             }
         }
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        // Only checked once the password is right, so it doesn't tell strangers which accounts exist.
+        $deactivated = false;
+        $signedIn = Auth::attemptWhen($credentials, function (User $user) use (&$deactivated): bool {
+            $deactivated = ! $user->isActive();
+
+            return ! $deactivated;
+        }, $request->boolean('remember'));
+
+        if ($deactivated) {
+            throw ValidationException::withMessages(['email' => 'This account has been deactivated. Ask whoever looks after people in Fort Vale if you need it back.']);
+        }
+
+        if (! $signedIn) {
             RateLimiter::hit($throttleKey);
             RateLimiter::hit($ipThrottleKey, self::IP_DECAY_SECONDS);
 
@@ -59,6 +73,7 @@ class LoginController extends Controller
 
         RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
+        Auth::user()->forceFill(['last_login_at' => now()])->saveQuietly();
 
         return redirect()->intended(route('dashboard'));
     }

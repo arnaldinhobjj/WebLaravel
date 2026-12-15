@@ -7,6 +7,14 @@
 
     <div class="page-head">
         <h2 class="section-title">{{ $tag->exists ? 'Edit tag' : 'New tag' }}</h2>
+        @if ($tag->exists)
+            @can('tags.create')
+                <form method="POST" action="{{ route('tags.copy', $tag) }}">
+                    @csrf
+                    <button type="submit" class="btn">Copy tag</button>
+                </form>
+            @endcan
+        @endif
     </div>
 
     <form method="POST" action="{{ $tag->exists ? route('tags.update', $tag) : route('tags.store') }}" class="narrow-form">
@@ -81,8 +89,27 @@
         </div>
     </form>
 
+    @if ($tag->exists)
+        <section class="card narrow-form" aria-labelledby="reach-title">
+            <h3 id="reach-title" class="sub-title">Who has it ({{ $reach->count() }} {{ str('person')->plural($reach->count()) }})</h3>
+            @if ($tag->is_everyone)
+                <p class="muted">Everyone with an active account.</p>
+            @else
+                <p><strong>Directly:</strong> {{ $tag->users->pluck('name')->join(', ') ?: 'nobody' }}</p>
+                <p><strong>Through departments:</strong>
+                    @forelse ($tag->departments as $department)
+                        {{ $department->name }} ({{ $department->users_count }}){{ $loop->last ? '' : ',' }}
+                    @empty
+                        none
+                    @endforelse
+                </p>
+            @endif
+        </section>
+    @endif
+
     @if ($tag->exists && ! $tag->is_everyone && auth()->user()->can('tags.delete'))
-        <form method="POST" action="{{ route('tags.destroy', $tag) }}" data-confirm="Delete the tag “{{ $tag->name }}”? Everyone who has it loses its permissions." class="narrow-form">
+        @php $lose = $reach->count(); @endphp
+        <form method="POST" action="{{ route('tags.destroy', $tag) }}" data-confirm="Delete the tag “{{ $tag->name }}”? {{ $lose === 0 ? 'Nobody has it at the moment.' : $lose.' '.str('person')->plural($lose).' will lose what it allows, unless another tag gives it to them.' }}" class="narrow-form">
             @csrf
             @method('DELETE')
             <div><button type="submit" class="btn btn-ghost-danger">Delete tag</button></div>

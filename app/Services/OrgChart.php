@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
  * Who reports to whom, built from each person's manager. Loops (A manages
  * B who manages A) can't be saved any more, but any left in old data are
  * broken where they are found so every person appears exactly once.
+ * Deactivated accounts are left out.
  */
 class OrgChart
 {
@@ -26,7 +27,7 @@ class OrgChart
 
     public function __construct()
     {
-        $this->people = User::with('department:id,name')->orderBy('name')
+        $this->people = User::active()->with('department:id,name')->orderBy('name')
             ->get(['id', 'name', 'username', 'job_title', 'manager_id', 'department_id'])->keyBy('id');
         $this->reports = $this->people->groupBy(fn (User $person): int => (int) $person->manager_id);
     }

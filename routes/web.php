@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\CalendarFeedController;
 use App\Http\Controllers\LoginController;
+use App\Http\Middleware\EnsureAccountIsActive;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -14,8 +15,9 @@ Route::get('/calendar/feed/{token}.ics', [CalendarFeedController::class, 'show']
 
 // Signed-in pages, one file per area in routes/web/. They load in this order,
 // which route matching depends on: settings.php ends with the /{username}
-// catch-all, so it must stay last.
-Route::middleware('auth')->group(function () {
+// catch-all, so it must stay last. auth.session signs a person out everywhere
+// else when their password changes; deactivated accounts are signed out too.
+Route::middleware(['auth', 'auth.session', EnsureAccountIsActive::class])->group(function () {
     require __DIR__.'/web/home.php';
     require __DIR__.'/web/tickets.php';
     require __DIR__.'/web/email.php';

@@ -37,8 +37,8 @@ class SettingsController extends Controller
     {
         $data = $request->validateWithBag('password', [
             'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'confirmed', Password::defaults()],
-        ]);
+            'password' => ['required', 'confirmed', 'different:current_password', Password::defaults()],
+        ], ['password.different' => 'Choose a new password that’s different from your current one.']);
 
         $user->update(['password' => $data['password']]);
 

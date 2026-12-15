@@ -11,7 +11,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Lets an AI use Fort Vale with a person's token (`Authorization: Bearer fv_…`).
  * The AI then acts as that person, with their permissions. The person must
- * still be allowed to connect an AI; revoked or unknown tokens get 401.
+ * still be allowed to connect an AI and have an active account; revoked or
+ * unknown tokens get 401.
  */
 class AuthenticateAiToken
 {
@@ -23,7 +24,7 @@ class AuthenticateAiToken
         $plain = (string) $request->bearerToken();
         $token = $plain !== '' ? AiToken::with('user')->where('token_hash', hash('sha256', $plain))->first() : null;
 
-        if ($token === null || $token->user === null || ! $token->user->hasPermission('ai.connect')) {
+        if ($token === null || $token->user === null || ! $token->user->isActive() || ! $token->user->hasPermission('ai.connect')) {
             return response()->json([
                 'jsonrpc' => '2.0',
                 'error' => ['code' => -32001, 'message' => 'A valid Fort Vale AI token is needed. Create one on the AI page.'],

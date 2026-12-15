@@ -53,6 +53,9 @@ class UpdateSettingsRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge(['username' => strtolower(trim((string) $this->input('username')))]);
+        $this->merge([
+            'username' => strtolower(trim((string) $this->input('username'))),
+            'email' => mb_strtolower(trim((string) $this->input('email'))),
+        ]);
     }
 }

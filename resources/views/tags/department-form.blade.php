@@ -47,7 +47,7 @@
     </form>
 
     @if ($department->exists)
-        <form method="POST" action="{{ route('departments.destroy', $department) }}" data-confirm="Delete “{{ $department->name }}”? Its people keep their accounts but lose its tags." class="narrow-form">
+        <form method="POST" action="{{ route('departments.destroy', $department) }}" data-confirm="Delete “{{ $department->name }}”? {{ $department->users->isEmpty() ? 'Nobody is in it.' : $department->users->count().' '.str('person')->plural($department->users->count()).' will keep their accounts but lose its tags.' }}" class="narrow-form">
             @csrf
             @method('DELETE')
             <div><button type="submit" class="btn btn-ghost-danger">Delete department</button></div>
