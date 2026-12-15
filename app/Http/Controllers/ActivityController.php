@@ -91,15 +91,16 @@ class ActivityController extends Controller
     {
         return TicketActivity::with(['ticket', 'user'])
             ->whereHas('ticket', fn (Builder $ticket) => $ticket->visibleTo($me))
+            ->visibleTo($me)
             ->where('created_at', '>=', $since)
             ->latest('id')->limit(self::PER_KIND)->get()
             ->map(fn (TicketActivity $activity): array => [
                 'at' => $activity->created_at,
                 'kind' => 'tickets',
-                'actor' => $activity->user?->name ?? 'Someone',
-                'text' => $activity->type === 'comment' ? 'replied' : $activity->summary(),
+                'actor' => $activity->actorName(),
+                'text' => $activity->summary(),
                 'target' => "#{$activity->ticket->id} {$activity->ticket->subject}",
-                'url' => route('tickets.show', $activity->ticket).($activity->type === 'comment' ? "#reply-{$activity->id}" : ''),
+                'url' => route('tickets.show', $activity->ticket).($activity->isWritten() ? "#reply-{$activity->id}" : ''),
             ]);
     }
 

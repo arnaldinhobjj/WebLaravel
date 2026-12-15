@@ -23,7 +23,8 @@ class RunTicketActions
 
     public function handle(TicketChanged $event): void
     {
-        if (WorkflowRunner::isRunning()) {
+        // Internal notes are for the people working the ticket, never for actions.
+        if (WorkflowRunner::isRunning() || $event->type === 'noted') {
             return;
         }
 

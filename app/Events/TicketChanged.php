@@ -14,7 +14,7 @@ class TicketChanged
     use Dispatchable;
 
     /**
-     * @param  'created'|'status_changed'|'assigned'|'replied'  $type
+     * @param  'created'|'status_changed'|'assigned'|'replied'|'noted'  $type  ('noted' is an internal note: mention emails only, never ticket actions)
      */
     public function __construct(
         public Ticket $ticket,

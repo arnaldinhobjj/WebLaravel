@@ -6,6 +6,7 @@ use App\Console\Commands\Reminders\RemindsAboutPeople;
 use App\Console\Commands\Reminders\RemindsAboutPurchasingAndGovernance;
 use App\Console\Commands\Reminders\RemindsAboutSafety;
 use App\Console\Commands\Reminders\RemindsAboutSiteOperations;
+use App\Console\Commands\Reminders\RemindsAboutTickets;
 use App\Models\Building;
 use App\Models\Contract;
 use App\Models\Equipment;
@@ -28,10 +29,10 @@ use Illuminate\Support\Str;
 use Throwable;
 
 #[Signature('reminders:send {--lone-working : Only check for lone workers who have missed a check-in} {--fridges : Only check for fridges with no reading yet today}')]
-#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out, equipment calibration, missed lone-worker check-ins, on-call weeks, supplies requests waiting, pest control visits, meeting actions, risk reviews, maintenance tasks, supplier invoices, overdue work orders, PAT retests, DSE assessments, dock bookings, return-to-work interviews, asbestos re-inspections, lifting equipment examinations, unread fridges, out-of-hours requests waiting, emergency lights, fire doors, ladders, defibrillators, eyewash stations and spill kits needing attention, and leavers’ last days')]
+#[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out, equipment calibration, missed lone-worker check-ins, on-call weeks, supplies requests waiting, pest control visits, meeting actions, risk reviews, maintenance tasks, supplier invoices, overdue work orders, overdue tickets, PAT retests, DSE assessments, dock bookings, return-to-work interviews, asbestos re-inspections, lifting equipment examinations, unread fridges, out-of-hours requests waiting, emergency lights, fire doors, ladders, defibrillators, eyewash stations and spill kits needing attention, and leavers’ last days')]
 class SendDueDateReminders extends Command
 {
-    use RemindsAboutPeople, RemindsAboutPurchasingAndGovernance, RemindsAboutSafety, RemindsAboutSiteOperations;
+    use RemindsAboutPeople, RemindsAboutPurchasingAndGovernance, RemindsAboutSafety, RemindsAboutSiteOperations, RemindsAboutTickets;
 
     /** Days before a contract's notice-by date to remind its owner. */
     public const CONTRACT_MILESTONES = [30, 7, 0];
@@ -102,6 +103,9 @@ class SendDueDateReminders extends Command
     /** Days after a work order was due that its assignee is chased, once. */
     public const WORK_ORDER_OVERDUE_DAYS = 1;
 
+    /** Days after a ticket was due that its assignee is chased, once. */
+    public const TICKET_OVERDUE_DAYS = 1;
+
     /** Days before a PAT retest is due that it joins the list for the testers. */
     public const PAT_RETEST_DAYS = 14;
 
@@ -147,7 +151,7 @@ class SendDueDateReminders extends Command
         'remindAboutWaterChecks', 'remindAboutInductions', 'remindAboutCalibration',
         'remindAboutOnCall', 'remindAboutWaitingSupplies', 'remindAboutPestVisit',
         'remindAboutMeetingActions', 'remindAboutRiskReviews', 'remindAboutMaintenanceTasks',
-        'remindAboutSupplierInvoices', 'remindAboutOverdueWorkOrders', 'remindAboutPatRetests',
+        'remindAboutSupplierInvoices', 'remindAboutOverdueWorkOrders', 'remindAboutOverdueTickets', 'remindAboutPatRetests',
         'remindAboutDse', 'remindAboutDocksTomorrow', 'remindAboutReturnToWork',
         'remindAboutAsbestos', 'remindAboutLiftingEquipment', 'remindAboutOutOfHours',
         'remindAboutSafetyChecks', 'remindAboutSafetyRegisters', 'remindAboutLeavers',

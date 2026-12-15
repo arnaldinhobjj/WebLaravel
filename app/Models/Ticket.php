@@ -29,7 +29,16 @@ class Ticket extends Model
         'general' => 'General',
     ];
 
-    protected $fillable = ['subject', 'description', 'status', 'priority', 'category', 'requester_id', 'assignee_id', 'due_on'];
+    /** The requester's verdict on a resolved ticket. */
+    public const SATISFACTION = [
+        'good' => 'Good',
+        'poor' => 'Poor',
+    ];
+
+    /** How long after posting a reply its author may still change it, in minutes. */
+    public const REPLY_EDIT_MINUTES = 15;
+
+    protected $fillable = ['subject', 'description', 'status', 'priority', 'category', 'requester_id', 'assignee_id', 'due_on', 'waiting_until'];
 
     protected $attributes = [
         'status' => 'open',
@@ -51,6 +60,9 @@ class Ticket extends Model
             'priority' => TicketPriority::class,
             'resolved_at' => 'datetime',
             'due_on' => 'date',
+            'waiting_until' => 'date',
+            'first_replied_at' => 'datetime',
+            'rated_at' => 'datetime',
             // Oracle's driver returns numbers as strings; keep ids comparable everywhere.
             'requester_id' => 'integer',
             'assignee_id' => 'integer',
@@ -107,6 +119,54 @@ class Ticket extends Model
         return $this->hasMany(TicketActivity::class)->where('type', 'comment');
     }
 
+    /**
+     * Tickets linked to this one as related, either way round, that a person
+     * may see.
+     *
+     * @return Builder<Ticket>
+     */
+    public function relatedTicketsFor(User $person): Builder
+    {
+        $links = TicketLink::query();
+
+        return self::query()
+            ->visibleTo($person)
+            ->where(fn (Builder $query) => $query
+                ->whereIn('id', (clone $links)->where('ticket_id', $this->id)->select('related_id'))
+                ->orWhereIn('id', (clone $links)->where('related_id', $this->id)->select('ticket_id')))
+            ->orderBy('id');
+    }
+
+    public function isRelatedTo(self $other): bool
+    {
+        [$low, $high] = TicketLink::pair($this, $other);
+
+        return TicketLink::where('ticket_id', $low)->where('related_id', $high)->exists();
+    }
+
+    public function satisfactionLabel(): ?string
+    {
+        return self::SATISFACTION[$this->satisfaction] ?? null;
+    }
+
+    /** The requester may rate a ticket once it is resolved or closed (not a duplicate). */
+    public function canBeRatedBy(User $person): bool
+    {
+        return $this->requester_id === $person->id && ! $this->status->isActive() && $this->duplicate_of_id === null;
+    }
+
+    /**
+     * Records the requester's rating (replacing an earlier one) and notes it on
+     * the timeline.
+     */
+    public function rate(string $satisfaction, ?string $note, User $requester): void
+    {
+        $this->getConnection()->transaction(function () use ($satisfaction, $note, $requester) {
+            $this->forceFill(['satisfaction' => $satisfaction, 'satisfaction_note' => $note, 'rated_at' => now()])->save();
+            $this->activities()->create(['type' => 'rated', 'user_id' => $requester->id, 'to_label' => self::SATISFACTION[$satisfaction]]);
+        });
+    }
+
     public function categoryLabel(): string
     {
         return self::CATEGORIES[$this->category] ?? 'General';
@@ -145,7 +205,8 @@ class Ticket extends Model
     /**
      * The filters of the ticket list (and of ticket table widgets, which link
      * to that list): q, priority, category, assignee, requester, following
-     * (me), due (overdue, today, week, none) and resolved_within. Unknown or invalid
+     * (me), due (overdue, today, week, none), replied (none: nobody but the
+     * requester has replied yet) and resolved_within. Unknown or invalid
      * values are ignored.
      *
      * @param  Builder<Ticket>  $query
@@ -192,6 +253,10 @@ class Ticket extends Model
 
         if (($filters['following'] ?? null) === 'me') {
             $query->whereIn('id', TicketFollower::where('user_id', $me->id)->select('ticket_id'));
+        }
+
+        if (($filters['replied'] ?? null) === 'none') {
+            $query->whereNull('first_replied_at');
         }
 
         match ((string) ($filters['due'] ?? '')) {
@@ -273,7 +338,7 @@ class Ticket extends Model
         $changed = $this->getConnection()->transaction(function () use ($changes, $actor, &$events) {
             $changed = 0;
 
-            foreach (['status', 'priority', 'assignee_id', 'category', 'due_on'] as $field) {
+            foreach (['status', 'priority', 'assignee_id', 'category', 'due_on', 'waiting_until'] as $field) {
                 if (! array_key_exists($field, $changes)) {
                     continue;
                 }
@@ -291,6 +356,7 @@ class Ticket extends Model
                     'assignee_id' => ['assignee', User::find($old)?->name, User::find($this->assignee_id)?->name],
                     'category' => ['category', self::CATEGORIES[$old] ?? null, $this->categoryLabel()],
                     'due_on' => ['due', $old?->format('j M Y'), $this->due_on?->format('j M Y')],
+                    'waiting_until' => ['waiting_until', $old?->format('j M Y'), $this->waiting_until?->format('j M Y')],
                 };
 
                 $this->activities()->create(['type' => $type, 'user_id' => $actor->id, 'from_label' => $from, 'to_label' => $to]);
@@ -305,6 +371,11 @@ class Ticket extends Model
 
             if ($this->isDirty('status')) {
                 $this->resolved_at = $this->status->isActive() ? null : ($this->resolved_at ?? now());
+            }
+
+            // Only a waiting ticket waits until a date.
+            if ($this->status !== TicketStatus::Waiting && $this->waiting_until !== null) {
+                $this->waiting_until = null;
             }
 
             // Reopening a duplicate means it wasn't one after all.
@@ -359,10 +430,27 @@ class Ticket extends Model
         $this->applyChanges(['status' => TicketStatus::Open->value], $actor);
     }
 
-    public function addComment(string $body, User $author): TicketActivity
+    /**
+     * Posts a reply. The first reply by someone other than the requester is
+     * remembered as the first response; a reply by the requester on a
+     * resolved or waiting ticket opens it again unless $reopen is false (for
+     * a reply that sets the status itself).
+     */
+    public function addComment(string $body, User $author, bool $reopen = true): TicketActivity
     {
         $comment = $this->activities()->create(['type' => 'comment', 'user_id' => $author->id, 'body' => $body]);
         $this->touch();
+
+        if ($this->first_replied_at === null && $author->id !== $this->requester_id) {
+            // Guarded, so two replies at once can't both claim to be the first.
+            self::whereKey($this->id)->whereNull('first_replied_at')->update(['first_replied_at' => $comment->created_at]);
+            $this->first_replied_at = $comment->created_at;
+            $this->syncOriginalAttribute('first_replied_at');
+        }
+
+        if ($reopen && $author->id === $this->requester_id && in_array($this->status, [TicketStatus::Resolved, TicketStatus::Waiting], true)) {
+            $this->applyChanges(['status' => TicketStatus::Open->value], $author);
+        }
 
         // People @mentioned follow the ticket from now on.
         foreach (TicketActivity::mentionedPeople($body, $this, $author) as $person) {
@@ -372,5 +460,49 @@ class Ticket extends Model
         TicketChanged::dispatch($this, 'replied', $author);
 
         return $comment;
+    }
+
+    /**
+     * Posts an internal note: only people who edit tickets see it, it is not
+     * a reply (no reply emails, no ticket actions, no first response), and
+     * only @mentioned people who edit tickets are brought in.
+     */
+    public function addNote(string $body, User $author): TicketActivity
+    {
+        $note = $this->activities()->create(['type' => 'note', 'user_id' => $author->id, 'body' => $body]);
+        $this->touch();
+
+        foreach (TicketActivity::mentionedPeople($body, $this, $author) as $person) {
+            if ($person->can('tickets.edit')) {
+                TicketFollower::firstOrCreate(['ticket_id' => $this->id, 'user_id' => $person->id]);
+            }
+        }
+
+        TicketChanged::dispatch($this, 'noted', $author);
+
+        return $note;
+    }
+
+    /**
+     * Changes the status without a person behind it (the daily housekeeping
+     * run), if it is still what was expected. Logged on the timeline as
+     * $type; no emails or ticket actions follow. Returns whether it changed.
+     */
+    public function changeStatusAutomatically(TicketStatus $from, TicketStatus $to, string $type): bool
+    {
+        return $this->getConnection()->transaction(function () use ($from, $to, $type) {
+            $changes = ['status' => $to->value, 'updated_at' => now()];
+            if ($to === TicketStatus::Open) {
+                $changes += ['resolved_at' => null, 'waiting_until' => null];
+            }
+
+            if (self::whereKey($this->id)->where('status', $from->value)->update($changes) === 0) {
+                return false;
+            }
+
+            $this->activities()->create(['type' => $type, 'user_id' => null, 'from_label' => $from->label(), 'to_label' => $to->label()]);
+
+            return true;
+        });
     }
 }

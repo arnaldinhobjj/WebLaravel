@@ -1961,6 +1961,26 @@ a.ai-task-main:hover .ai-task-title { text-decoration: underline; }
 .time-entries .time-note { grid-column: 1 / -1; color: var(--text-muted); overflow-wrap: anywhere; }
 .time-entries form { grid-column: 3; grid-row: 1; }
 
+/* ---------- Internal notes, edits, related tickets and ratings ---------- */
+
+.comment.is-note { border-style: dashed; border-color: var(--warning); background: color-mix(in srgb, var(--warning) 7%, var(--surface)); }
+.note-badge { padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); font-size: 12px; font-weight: 600; }
+.internal-toggle { gap: 6px; }
+.edit-reply { margin-top: 8px; }
+.edit-reply summary { cursor: pointer; list-style: none; font-size: 13px; }
+.edit-reply summary::-webkit-details-marker { display: none; }
+.edit-reply form { display: grid; gap: 8px; margin-top: 8px; }
+.related-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; font-size: 13.5px; }
+.related-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.related-list a { color: var(--accent); overflow-wrap: anywhere; }
+.rating-form { display: grid; gap: 8px; }
+.rating-form fieldset { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; border: 0; }
+.rating-form legend { padding: 0; margin-bottom: 4px; }
+.rating-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.rating-pill.is-good { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
+.rating-pill.is-poor { background: color-mix(in srgb, var(--danger) 15%, transparent); color: var(--danger); }
+.similar-ticket { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 13.5px; }
+
 /* ---------- People directory ---------- */
 
 .directory-search { position: relative; flex: 1 1 280px; max-width: 420px; }

@@ -5,7 +5,7 @@
         @foreach ($data['activities'] as $activity)
             <li class="dashboard-list-item">
                 <span class="dashboard-list-text">
-                    <strong>{{ $activity->user?->name ?? 'Someone' }}</strong>
+                    <strong>{{ $activity->actorName() }}</strong>
                     {{ $activity->type === 'comment' ? 'replied on' : $activity->summary().' —' }}
                     <a href="{{ route('tickets.show', $activity->ticket_id) }}">#{{ $activity->ticket_id }} {{ $activity->ticket?->subject }}</a>
                 </span>

@@ -66,7 +66,7 @@
                 <select name="assignee_id">
                     <option value="">Unassigned</option>
                     @foreach ($users as $user)
-                        <option value="{{ $user->id }}" @selected((string) old('assignee_id') === (string) $user->id)>{{ $user->name }}</option>
+                        <option value="{{ $user->id }}" @selected((string) old('assignee_id') === (string) $user->id)>{{ $user->name }}@if ($workload[$user->id] ?? 0) ({{ $workload[$user->id] }} active)@endif</option>
                     @endforeach
                 </select>
                 @error('assignee_id') <p class="field-error">{{ $message }}</p> @enderror
