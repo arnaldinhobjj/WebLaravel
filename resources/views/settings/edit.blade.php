@@ -157,7 +157,7 @@
                     <li>In your authenticator app, add an account and scan the QR code, or enter this key by hand: <code class="two-factor-key">{{ trim(chunk_split($setupSecret, 4, ' ')) }}</code></li>
                     <li>Enter the 6-digit code the app shows.</li>
                 </ol>
-                <div class="two-factor-qr" data-qr="{{ \App\Support\Totp::provisioningUri($setupSecret, $user->email, config('app.name')) }}"></div>
+                <div class="two-factor-qr" role="img" aria-label="QR code for your authenticator app" data-uri="{{ $setupUri = \App\Support\Totp::provisioningUri($setupSecret, $user->email, config('app.name')) }}">{!! \App\Support\QrCode::svg($setupUri) !!}</div>
                 <form method="POST" action="{{ route('two-factor.confirm', $user) }}" class="field-row field-row-2">
                     @csrf
                     <label class="field">
@@ -178,6 +178,36 @@
                     <div><button type="submit" class="btn">Set up two-step sign-in</button></div>
                 </form>
             @endif
+        </div>
+    </section>
+
+    <section class="card settings-section" aria-labelledby="devices-title">
+        <div class="settings-intro">
+            <h3 id="devices-title" class="sub-title">Where you’re signed in</h3>
+            <p class="muted">If you see a device you don’t know, sign out everywhere else and change your password.</p>
+        </div>
+        <div class="settings-fields">
+            @if ($devices->isNotEmpty())
+                <ul class="device-list">
+                    @foreach ($devices as $device)
+                        <li>
+                            <strong>{{ $device['device'] }}</strong>
+                            @if ($device['is_current']) <span class="pill">This device</span> @endif
+                            <span class="muted small">{{ $device['ip'] }} · active {{ $device['last_active']->diffForHumans() }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+            <form method="POST" action="{{ route('devices.destroy-others', $user) }}" class="field-row field-row-2">
+                @csrf
+                @method('DELETE')
+                <label class="field">
+                    <span>Current password</span>
+                    <input type="password" name="current_password" required autocomplete="current-password" @error('current_password', 'devices') aria-invalid="true" @enderror>
+                    @error('current_password', 'devices') <p class="field-error">{{ $message }}</p> @enderror
+                </label>
+                <div><button type="submit" class="btn">Sign out everywhere else</button></div>
+            </form>
         </div>
     </section>
 

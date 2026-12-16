@@ -47,7 +47,7 @@ class TwoFactorTest extends TestCase
         $this->post(route('two-factor.start', $this->user), ['current_password' => 'wrong'])->assertSessionHasErrors('current_password', null, 'twoFactor');
         $this->post(route('two-factor.start', $this->user), ['current_password' => 'password'])->assertSessionHas(TwoFactorController::SETUP_KEY);
         $this->withSession([TwoFactorController::SETUP_KEY => self::SECRET]);
-        $this->get(route('settings.edit', $this->user))->assertSee('JBSW Y3DP')->assertSee('otpauth://totp/', false);
+        $this->get(route('settings.edit', $this->user))->assertSee('JBSW Y3DP')->assertSee('otpauth://totp/', false)->assertSee('<svg', false);
 
         $this->post(route('two-factor.confirm', $this->user), ['code' => '000000'])->assertSessionHasErrors('code', null, 'twoFactor');
         $this->assertFalse($this->user->fresh()->hasTwoFactor());

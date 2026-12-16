@@ -11,9 +11,9 @@ use Illuminate\View\View;
 
 class SettingsController extends Controller
 {
-    public function edit(User $user): View
+    public function edit(Request $request, User $user): View
     {
-        return view('settings.edit', ['user' => $user]);
+        return view('settings.edit', ['user' => $user, 'devices' => SignedInDeviceController::devicesFor($user, $request)]);
     }
 
     public function update(UpdateSettingsRequest $request, User $user): RedirectResponse

@@ -11,6 +11,7 @@ use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\SignedInDeviceController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Middleware\EnsureCurrentUser;
@@ -72,6 +73,7 @@ Route::prefix('{user:username}')
         Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::put('/settings/password', [SettingsController::class, 'updatePassword'])->name('settings.password');
+        Route::delete('/settings/devices', [SignedInDeviceController::class, 'destroyOthers'])->name('devices.destroy-others');
         Route::post('/settings/two-factor', [TwoFactorController::class, 'start'])->name('two-factor.start');
         Route::post('/settings/two-factor/confirm', [TwoFactorController::class, 'confirm'])->middleware('throttle:10,1')->name('two-factor.confirm');
         Route::post('/settings/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])->name('two-factor.recovery-codes');
