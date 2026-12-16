@@ -699,3 +699,12 @@ document.querySelectorAll('[data-show-for]').forEach((element) => {
     field.addEventListener('change', sync);
     sync();
 });
+
+// Keyboard users scroll wide tables and code blocks with the arrow keys, so a
+// scrolling box with nothing focusable inside can take focus itself.
+const focusableInside = 'a[href], button, input, select, textarea, summary, [tabindex]';
+document.querySelectorAll('.table-scroll, pre').forEach((box) => {
+    if (box.scrollWidth > box.clientWidth && !box.hasAttribute('tabindex') && !box.querySelector(focusableInside)) {
+        box.tabIndex = 0;
+    }
+});

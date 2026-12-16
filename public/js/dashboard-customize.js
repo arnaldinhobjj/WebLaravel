@@ -190,6 +190,20 @@
         });
     });
 
+    // Moves a widget to another place in the list, keeping focus on the control used.
+    const moveWidget = (widget, to, control) => {
+        const list = widgets();
+        const index = list.indexOf(widget);
+        if (to < 0 || to >= list.length || to === index) return;
+
+        if (to < index) list[to].before(widget);
+        else list[to].after(widget);
+        control.focus();
+        widget.scrollIntoView({ block: 'nearest' });
+        announce(`“${widget.dataset.widgetTitle}” moved to position ${to + 1} of ${list.length}.`);
+        saveOrder();
+    };
+
     canvas.addEventListener('keydown', (event) => {
         const handle = event.target.closest('[data-drag-handle]');
         const widget = handle?.closest('[data-widget-id]');
@@ -204,14 +218,15 @@
         }[event.key];
         if (to === undefined) return;
         event.preventDefault();
-        if (to < 0 || to >= list.length || to === index) return;
+        moveWidget(widget, to, handle);
+    });
 
-        if (to < index) list[to].before(widget);
-        else list[to].after(widget);
-        handle.focus();
-        widget.scrollIntoView({ block: 'nearest' });
-        announce(`“${widget.dataset.widgetTitle}” moved to position ${to + 1} of ${list.length}.`);
-        saveOrder();
+    // Earlier/later buttons: the same move for people who can't drag.
+    canvas.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-move-widget]');
+        const widget = button?.closest('[data-widget-id]');
+        if (!widget) return;
+        moveWidget(widget, widgets().indexOf(widget) + Number(button.dataset.moveWidget), button);
     });
 
     // Adding from the library, dropped at a spot on the dashboard.

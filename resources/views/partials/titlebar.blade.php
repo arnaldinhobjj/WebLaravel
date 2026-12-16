@@ -74,7 +74,7 @@
             <label class="search">
                 <x-icon name="search" :size="16" />
                 <span class="sr-only">{{ __('Search') }}</span>
-                <input type="search" name="q" value="{{ request()->routeIs('find') ? request('q') : '' }}" placeholder="{{ __('Search') }}" autocomplete="off" data-search-input data-find-url="{{ route('find') }}" aria-controls="find-results" aria-expanded="false">
+                <input type="search" name="q" value="{{ request()->routeIs('find') ? request('q') : '' }}" placeholder="{{ __('Search') }}" autocomplete="off" data-search-input data-find-url="{{ route('find') }}" role="combobox" aria-controls="find-results" aria-expanded="false" aria-autocomplete="list">
                 <kbd>Ctrl K</kbd>
             </label>
             <div class="find-results" id="find-results" role="listbox" hidden></div>

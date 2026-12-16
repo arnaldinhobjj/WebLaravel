@@ -20,13 +20,14 @@
     @stack('head')
 </head>
 <body @can('tickets.create') data-new-ticket-url="{{ route('tickets.create') }}" @endcan>
+<a href="#content" class="skip-link">{{ __('Skip to main content') }}</a>
 <div class="window">
     @include('partials.sidebar')
 
     <div class="main">
         @include('partials.titlebar')
 
-        <main class="content" id="content">
+        <main class="content" id="content" tabindex="-1">
             @yield('content')
         </main>
     </div>
