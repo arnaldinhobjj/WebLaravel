@@ -34,7 +34,8 @@ class RequestCatalogueTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $type = TicketRequestType::sole();
-        $this->assertSame(['label' => 'Type', 'type' => 'choice', 'options' => ['Fob', 'Metal key'], 'required' => true], $type->fields[2]);
+        // MySQL's JSON columns keep keys in their own order, so the order isn't compared.
+        $this->assertEquals(['label' => 'Type', 'type' => 'choice', 'options' => ['Fob', 'Metal key'], 'required' => true], $type->fields[2]);
         $this->assertSame("Which door | text | required\nWhy | long\nType | choice | Fob, Metal key | required\nNeeded by | date", $type->fieldsAsText());
 
         $this->put(route('tickets.catalogue.update', $type), ['name' => 'Key request', 'category' => 'general', 'priority' => 'low', 'fields' => 'Door | colour'])

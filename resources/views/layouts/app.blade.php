@@ -45,7 +45,7 @@
 <dialog class="quick-switcher" data-quick-switcher data-find-url="{{ route('find') }}" aria-label="{{ __('Go to a page or record') }}">
     <form method="GET" action="{{ route('find') }}" class="quick-switcher-form">
         <x-icon name="search" :size="18" />
-        <input type="search" name="q" placeholder="{{ __('Go to a page, person, ticket…') }}" autocomplete="off" aria-controls="quick-switcher-results" aria-autocomplete="list" data-quick-switcher-input>
+        <input type="search" name="q" placeholder="{{ __('Go to a page, person, ticket…') }}" autocomplete="off" aria-controls="quick-switcher-results" aria-autocomplete="list" role="combobox" aria-expanded="true" data-quick-switcher-input>
         <kbd>Esc</kbd>
     </form>
     <div class="quick-switcher-results" id="quick-switcher-results" role="listbox" aria-label="{{ __('Matches') }}">

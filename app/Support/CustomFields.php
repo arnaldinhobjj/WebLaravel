@@ -57,7 +57,7 @@ class CustomFields
             $presence = $field->is_required && $field->type !== 'yes_no' ? 'required' : 'nullable';
             $rules["custom.{$field->id}"] = [$presence, ...match ($field->type) {
                 'number' => ['numeric', 'between:-999999999,999999999'],
-                'date' => ['date'],
+                'date' => ['date_format:Y-m-d'],
                 'choice' => [Rule::in($field->choices())],
                 'yes_no' => [Rule::in(['0', '1'])],
                 default => ['string', 'max:500'],

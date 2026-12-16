@@ -86,7 +86,7 @@ class Workspace
         $pages = [];
         foreach ([...self::NAVIGATION, self::FOOTER_NAVIGATION] as $section) {
             foreach ($section['items'] as $item) {
-                if (! is_array($item) || ! isset($item['route']) || (isset($item['can']) && ! $me->can($item['can']))) {
+                if (! is_array($item) || ! isset($item['route'])) {
                     continue;
                 }
                 // Match the name in the person's language and in English.
@@ -99,7 +99,8 @@ class Workspace
                     str_contains($sections, $term) => 2,
                     default => null,
                 };
-                if ($rank !== null) {
+                // Permission is checked only for matches, as some checks query the database.
+                if ($rank !== null && (! isset($item['can']) || $me->can($item['can']))) {
                     $pages[] = ['rank' => $rank, 'title' => $title, 'detail' => __($section['label']), 'url' => route($item['route'], $item['params'] ?? [])];
                 }
             }

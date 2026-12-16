@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CustomFields;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -48,6 +49,25 @@ class DeletedRecord extends Model
     public function typeLabel(): string
     {
         return Str::ucfirst(Str::lower(Str::headline(class_basename($this->model))));
+    }
+
+    /**
+     * Before it's gone for good, what was filled in for the record's
+     * custom fields goes too, as nothing can bring the record back now.
+     */
+    protected function pruning(): void
+    {
+        $area = collect(CustomFields::AREAS)->search(fn (array $details): bool => $details['model'] === $this->model);
+        if ($area !== false) {
+            CustomFieldValue::whereIn('custom_field_id', CustomField::where('area', $area)->select('id'))->where('record_id', $this->record_key)->delete();
+        }
+    }
+
+    /** Deletes it for good, from the bin page. */
+    public function forget(): void
+    {
+        $this->pruning();
+        $this->delete();
     }
 
     /**

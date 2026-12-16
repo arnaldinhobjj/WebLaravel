@@ -2,13 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Models\AiConversation;
 use App\Models\ApiToken;
+use App\Models\CustomField;
+use App\Models\CustomFieldValue;
 use App\Models\DeletedRecord;
+use App\Models\Inspection;
+use App\Models\InspectionItem;
 use App\Models\Shipment;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
 use App\Models\Tag;
 use App\Models\User;
+use App\Support\CustomFields;
+use App\Support\RecycleBin;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -56,5 +63,41 @@ class RecycleBinTest extends TestCase
 
         $this->delete(route('recycle-bin.destroy', DeletedRecord::sole()))->assertSessionHas('status', 'Deleted for good.');
         $this->assertSame(0, DeletedRecord::count());
+    }
+
+    public function test_a_row_reached_two_ways_is_copied_once_so_it_can_come_back(): void
+    {
+        $inspector = User::factory()->create();
+        $inspection = Inspection::create(['title' => 'Weekly walk', 'user_id' => $inspector->id]);
+        $question = InspectionItem::create(['inspection_id' => $inspection->id, 'position' => 1, 'question' => 'Exits clear?']);
+        $followUp = InspectionItem::create(['inspection_id' => $inspection->id, 'position' => 2, 'question' => 'Which exit?', 'parent_id' => $question->id]);
+
+        $inspection->delete();
+        $this->assertNull(RecycleBin::restore(DeletedRecord::sole()));
+
+        $this->assertSame($question->id, InspectionItem::findOrFail($followUp->id)->parent_id);
+        $this->assertSame(2, InspectionItem::where('inspection_id', $inspection->id)->count());
+    }
+
+    public function test_private_chats_are_not_kept(): void
+    {
+        $person = User::factory()->create();
+        AiConversation::create(['user_id' => $person->id, 'title' => 'Private question'])->delete();
+
+        $this->assertSame(0, DeletedRecord::count());
+    }
+
+    public function test_deleting_for_good_also_drops_custom_field_values(): void
+    {
+        $admin = User::factory()->withPermissions('recycle_bin.manage')->create();
+        $supplier = Supplier::factory()->create();
+        $field = CustomField::create(['area' => 'suppliers', 'label' => 'VAT number', 'type' => 'text']);
+        CustomFields::save('suppliers', $supplier, [$field->id => 'GB123']);
+
+        $supplier->delete();
+        $this->assertSame(1, CustomFieldValue::count());
+
+        $this->actingAs($admin)->delete(route('recycle-bin.destroy', DeletedRecord::sole()));
+        $this->assertSame(0, CustomFieldValue::count());
     }
 }

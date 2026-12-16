@@ -20,6 +20,7 @@ class RecycleBinController extends Controller
         $term = trim((string) $request->string('q'));
 
         $records = DeletedRecord::query()
+            ->select(['id', 'model', 'record_key', 'label', 'is_complete', 'deleted_by_id', 'created_at'])
             ->with('deletedBy:id,name')
             ->when($type !== '', fn ($query) => $query->where('model', $type))
             ->when($term !== '', fn ($query) => $query->whereRaw('lower(label) like ? escape \'!\'', [Like::contains(mb_strtolower($term))]))
@@ -48,7 +49,7 @@ class RecycleBinController extends Controller
 
     public function destroy(DeletedRecord $record): RedirectResponse
     {
-        $record->delete();
+        $record->forget();
 
         return back()->with('status', 'Deleted for good.');
     }
