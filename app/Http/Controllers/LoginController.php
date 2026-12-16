@@ -30,7 +30,7 @@ class LoginController extends Controller
 
     public function create(): View
     {
-        return view('auth.login');
+        return view('auth.login', ['providers' => SocialLoginController::configuredProviders()]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -73,14 +73,8 @@ class LoginController extends Controller
         // Right password, but the code from their authenticator app comes next.
         if ($needsCode !== null) {
             RateLimiter::clear($throttleKey);
-            $request->session()->regenerate();
-            $request->session()->put(TwoFactorChallengeController::SESSION_KEY, [
-                'id' => $needsCode->getKey(),
-                'remember' => $request->boolean('remember'),
-                'expires' => now()->addMinutes(10)->getTimestamp(),
-            ]);
 
-            return redirect()->route('two-factor.challenge');
+            return TwoFactorChallengeController::startFor($request, $needsCode, $request->boolean('remember'));
         }
 
         if (! $signedIn) {

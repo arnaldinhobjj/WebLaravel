@@ -2693,3 +2693,4 @@ td .inline-add input { min-width: 160px; }
 .two-factor-qr svg { width: 180px; height: 180px; background: #fff; padding: 8px; border-radius: 8px; }
 .device-list { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
 .device-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.login-providers { display: grid; gap: 8px; margin-top: 16px; text-align: center; }

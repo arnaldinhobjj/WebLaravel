@@ -35,4 +35,21 @@ return [
         ],
     ],
 
+    // "Sign in with Microsoft" / "Sign in with Google" on the sign-in page.
+    // Each button shows once its client id is set. Microsoft needs your own
+    // tenant id (not "common"). Google can be limited to one Workspace domain.
+    'microsoft' => [
+        'client_id' => env('MICROSOFT_CLIENT_ID'),
+        'client_secret' => env('MICROSOFT_CLIENT_SECRET'),
+        'tenant' => env('MICROSOFT_TENANT_ID'),
+        'redirect' => '/login/microsoft/callback',
+    ],
+
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'domain' => env('GOOGLE_WORKSPACE_DOMAIN'),
+        'redirect' => '/login/google/callback',
+    ],
+
 ];

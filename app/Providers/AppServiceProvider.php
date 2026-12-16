@@ -8,6 +8,7 @@ use App\Models\PolicyDocument;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Approvals;
+use App\Services\Auth\MicrosoftProvider;
 use App\Services\ExpiringSoon;
 use App\Services\SafetyWeek;
 use App\Services\Workspace;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Socialite\Facades\Socialite;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -32,6 +34,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::defaultView('partials.pagination');
+
+        Socialite::extend('microsoft', fn () => Socialite::buildProvider(MicrosoftProvider::class, config('services.microsoft')));
 
         // People's AI apps using Fort Vale (MCP): 60 calls a minute per token.
         RateLimiter::for('ai-chat-skills', fn (Request $request) => Limit::perMinute(120)->by('ai-chat:'.($request->user()?->id ?? $request->ip())));

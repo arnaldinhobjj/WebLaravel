@@ -30,6 +30,15 @@
         <button type="submit" class="btn btn-primary">Sign in</button>
         <p class="muted small"><a href="{{ route('password.request') }}">Forgot your password?</a></p>
     </form>
+
+    @if ($providers !== [])
+        <div class="login-providers">
+            <p class="muted small">Or</p>
+            @foreach ($providers as $provider => $label)
+                <a href="{{ route('login.social', $provider) }}" class="btn">Sign in with {{ $label }}</a>
+            @endforeach
+        </div>
+    @endif
 </main>
 </body>
 </html>

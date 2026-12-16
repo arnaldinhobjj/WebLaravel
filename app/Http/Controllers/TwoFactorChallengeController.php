@@ -22,6 +22,22 @@ class TwoFactorChallengeController extends Controller
 
     private const MAX_ATTEMPTS = 5;
 
+    /**
+     * After the password (or Microsoft or Google) checked out: asks for the
+     * code, which the person has ten minutes to enter.
+     */
+    public static function startFor(Request $request, User $user, bool $remember): RedirectResponse
+    {
+        $request->session()->regenerate();
+        $request->session()->put(self::SESSION_KEY, [
+            'id' => $user->getKey(),
+            'remember' => $remember,
+            'expires' => now()->addMinutes(10)->getTimestamp(),
+        ]);
+
+        return redirect()->route('two-factor.challenge');
+    }
+
     public function create(Request $request): View|RedirectResponse
     {
         if ($this->pendingUser($request) === null) {
