@@ -432,11 +432,18 @@ class Ticket extends Model
             TicketChanged::dispatch($this, $event, $actor);
         }
 
+        // People whose tickets were merged into this one hear when it is resolved.
+        if (in_array('status_changed', $events, true) && $this->status === TicketStatus::Resolved) {
+            foreach ($this->duplicates()->get() as $duplicate) {
+                $duplicate->addComment("#{$this->id}, the ticket this one was merged into, is now resolved. If you still need help, open a new ticket and mention #{$this->id}.", $actor, reopen: false);
+            }
+        }
+
         return $changed;
     }
 
     /**
-     * Closes this ticket as a duplicate of another, noting it on both
+     * Merges this ticket into another: closes it as a duplicate, noting it on both
      * timelines. The caller checks that both exist, differ and may be seen.
      */
     public function markAsDuplicateOf(self $original, User $actor): void
@@ -446,6 +453,12 @@ class Ticket extends Model
             $this->save();
             $this->activities()->create(['type' => 'duplicate', 'user_id' => $actor->id, 'to_label' => '#'.$original->id]);
             $original->activities()->create(['type' => 'duplicate_added', 'user_id' => $actor->id, 'to_label' => '#'.$this->id]);
+            // What the duplicate said goes to the original as a note, so nothing is lost in the merge.
+            $original->activities()->create([
+                'type' => 'note',
+                'user_id' => $actor->id,
+                'body' => mb_substr("Merged from #{$this->id} ({$this->requester?->name}): {$this->subject}\n\n{$this->description}", 0, 10000),
+            ]);
             $original->touch();
         });
 

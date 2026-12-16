@@ -99,6 +99,24 @@ class SavedRepliesAndDuplicatesTest extends TestCase
         $this->get(route('tickets.show', $copy))->assertSee("marked this as not a duplicate of #{$original->id}");
     }
 
+    public function test_merging_keeps_what_the_duplicate_said_and_tells_its_requester_when_resolved(): void
+    {
+        $requester = User::factory()->create(['name' => 'Rita Requester']);
+        $original = Ticket::factory()->create(['subject' => 'Printer 2 offline']);
+        $copy = Ticket::factory()->create(['requester_id' => $requester->id, 'subject' => 'Cannot print', 'description' => 'Tray 3 jammed too.']);
+
+        $copy->markAsDuplicateOf($original, $this->me);
+
+        $note = $original->activities()->where('type', 'note')->sole();
+        $this->assertSame("Merged from #{$copy->id} (Rita Requester): Cannot print\n\nTray 3 jammed too.", $note->body);
+        $this->assertFalse($note->isVisibleTo($requester));
+
+        $original->fresh()->applyChanges(['status' => TicketStatus::Resolved->value], $this->me);
+
+        $this->assertStringStartsWith("#{$original->id}, the ticket this one was merged into, is now resolved.", $copy->comments()->sole()->body);
+        $this->assertSame(TicketStatus::Closed, $copy->fresh()->status);
+    }
+
     public function test_reopening_a_duplicate_removes_the_link(): void
     {
         $original = Ticket::factory()->create();
