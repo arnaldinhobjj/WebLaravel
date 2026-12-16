@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\PasskeyAuthenticatable;
 
-#[Fillable(['name', 'username', 'email', 'job_title', 'started_on', 'department_id', 'manager_id', 'theme', 'email_preferences', 'password'])]
+#[Fillable(['name', 'username', 'email', 'job_title', 'started_on', 'department_id', 'manager_id', 'theme', 'email_preferences', 'digest_frequency', 'password'])]
 #[Hidden(['password', 'remember_token', 'calendar_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -82,6 +82,7 @@ class User extends Authenticatable implements PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'email_preferences' => 'array',
+            'digest_sent_at' => 'datetime',
             'default_dashboard_id' => 'integer',
             'started_on' => 'date',
             'manager_id' => 'integer',
@@ -220,6 +221,9 @@ class User extends Authenticatable implements PasskeyUser
     {
         $this->forceFill(['deactivated_at' => null])->save();
     }
+
+    /** How often someone gets an email summary of their bell (notifications:digest, 07:30). */
+    public const DIGEST_FREQUENCIES = ['off' => 'Don’t send one', 'daily' => 'Every morning', 'weekly' => 'Monday mornings'];
 
     /** Automatic emails a person can turn off in Settings. */
     public const EMAIL_PREFERENCES = [

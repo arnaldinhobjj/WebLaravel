@@ -28,6 +28,9 @@ Schedule::command('people:deactivate-leavers')->dailyAt('00:30')->name('fortvale
 // Contract notice dates and warranties that are coming up go in the bell.
 Schedule::command('reminders:send')->dailyAt('07:00')->name('fortvale-due-date-reminders')->withoutOverlapping();
 
+// Bell summaries by email, after the morning reminders.
+Schedule::command('notifications:digest')->dailyAt('07:30')->name('fortvale-notification-digests')->withoutOverlapping();
+
 // Fridges should be read by late morning; chase the ones that weren't.
 Schedule::command('reminders:send --fridges')->dailyAt('11:00')->name('fortvale-fridge-reminders')->withoutOverlapping();
 

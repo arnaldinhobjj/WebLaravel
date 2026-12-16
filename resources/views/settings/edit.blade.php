@@ -88,6 +88,17 @@
                     </label>
                 @endforeach
             </fieldset>
+            <fieldset class="settings-fields check-list">
+                <legend>Email me a summary of my bell</legend>
+                <p class="muted small">Reminders and alerts in the bell, gathered into one email instead of checking the bell. Sent at 7:30.</p>
+                @foreach (\App\Models\User::DIGEST_FREQUENCIES as $value => $label)
+                    <label class="check">
+                        <input type="radio" name="digest_frequency" value="{{ $value }}" @checked(old('digest_frequency', $user->digest_frequency ?? 'off') === $value)>
+                        {{ $label }}
+                    </label>
+                @endforeach
+                @error('digest_frequency') <p class="field-error">{{ $message }}</p> @enderror
+            </fieldset>
         </section>
 
         <div class="form-actions">
