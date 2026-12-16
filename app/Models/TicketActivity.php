@@ -13,6 +13,9 @@ class TicketActivity extends Model
     /** Timeline entries made by the daily housekeeping run rather than a person. */
     public const AUTOMATIC = ['auto_closed', 'wait_over'];
 
+    /** Timeline entries only people who edit tickets see: internal notes and the requester's rating. */
+    public const EDITORS_ONLY = ['note', 'rated'];
+
     /**
      * Stored next to its ticket, see config/fortvale.php.
      */
@@ -43,13 +46,13 @@ class TicketActivity extends Model
     public function scopeVisibleTo(Builder $query, User $person): void
     {
         if (! $person->can('tickets.edit')) {
-            $query->where('type', '!=', 'note');
+            $query->whereNotIn('type', self::EDITORS_ONLY);
         }
     }
 
     public function isVisibleTo(User $person): bool
     {
-        return $this->type !== 'note' || $person->can('tickets.edit');
+        return ! in_array($this->type, self::EDITORS_ONLY, true) || $person->can('tickets.edit');
     }
 
     /** A reply or an internal note: written text, shown as a card. */

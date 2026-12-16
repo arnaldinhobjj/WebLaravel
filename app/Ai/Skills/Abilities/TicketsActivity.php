@@ -42,12 +42,14 @@ class TicketsActivity extends Skill
     {
         $ticket = TicketsGet::visible($me, (int) $input['ticket'])->load('activities.user');
 
-        // Internal notes stay on the ticket page, for the people who edit tickets.
-        $events = $ticket->activities->where('type', '!=', 'note')->values()->map(fn ($activity): array => [
-            'at' => $activity->created_at->toIso8601String(),
-            'by' => $activity->actorName(),
-            'what' => $activity->type === 'comment' ? 'replied: '.$activity->body : $activity->summary(),
-        ])->all();
+        // Internal notes stay on the ticket page, for the people who edit tickets; so do ratings, for others.
+        $events = $ticket->activities
+            ->filter(fn ($activity): bool => $activity->type !== 'note' && $activity->isVisibleTo($me))
+            ->values()->map(fn ($activity): array => [
+                'at' => $activity->created_at->toIso8601String(),
+                'by' => $activity->actorName(),
+                'what' => $activity->type === 'comment' ? 'replied: '.$activity->body : $activity->summary(),
+            ])->all();
 
         return SkillResult::ok(count($events)." events on ticket #{$ticket->id}.", ['ticket' => $ticket->id, 'events' => $events]);
     }

@@ -32,7 +32,8 @@ class TicketLinkController extends Controller
             $other === null || ! $other->isVisibleTo($me) => "There's no ticket #{$number} you can see.",
             $other->is($ticket) => 'A ticket can’t be related to itself.',
             $ticket->isRelatedTo($other) => "This ticket is already linked to #{$other->id}.",
-            $ticket->relatedTicketsFor($me)->count() >= self::MAX_LINKS => 'A ticket can be linked to at most '.self::MAX_LINKS.' others.',
+            self::linkCount($ticket) >= self::MAX_LINKS => 'This ticket already has '.self::MAX_LINKS.' related tickets, the most it can have.',
+            self::linkCount($other) >= self::MAX_LINKS => "#{$other->id} already has ".self::MAX_LINKS.' related tickets, the most it can have.',
             default => null,
         };
         if ($problem !== null) {
@@ -56,7 +57,7 @@ class TicketLinkController extends Controller
     public function destroy(Ticket $ticket, Ticket $related): RedirectResponse
     {
         $me = CurrentUser::get();
-        abort_unless($ticket->isVisibleTo($me), 404);
+        abort_unless($ticket->isVisibleTo($me) && $related->isVisibleTo($me), 404);
 
         [$low, $high] = TicketLink::pair($ticket, $related);
         $removed = $ticket->getConnection()->transaction(function () use ($ticket, $related, $low, $high, $me): bool {
@@ -70,5 +71,11 @@ class TicketLinkController extends Controller
         });
 
         return back()->with('status', $removed ? "Removed the link to #{$related->id}." : 'Those tickets weren’t linked.');
+    }
+
+    /** Every link a ticket has, whoever can see the other ticket. */
+    private static function linkCount(Ticket $ticket): int
+    {
+        return TicketLink::where('ticket_id', $ticket->id)->orWhere('related_id', $ticket->id)->count();
     }
 }

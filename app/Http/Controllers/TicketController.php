@@ -173,6 +173,11 @@ class TicketController extends Controller
     public function update(Request $request, Ticket $ticket): RedirectResponse
     {
         $this->ensureVisible($ticket);
+        // The details form sends the waiting date back as it was: an unchanged one isn't a change
+        // (leaving Waiting clears it, and one already past waits for the housekeeping run).
+        if ($request->has('waiting_until') && (string) $request->input('waiting_until') === (string) $ticket->waiting_until?->toDateString()) {
+            $request->request->remove('waiting_until');
+        }
         $data = $request->validate([
             'status' => ['sometimes', Rule::enum(TicketStatus::class)],
             'priority' => ['sometimes', Rule::enum(TicketPriority::class)],

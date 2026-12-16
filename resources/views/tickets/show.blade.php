@@ -341,7 +341,7 @@
                     @if ($ticket->satisfaction)
                         <p>
                             <span @class(['rating-pill', 'is-good' => $ticket->satisfaction === 'good', 'is-poor' => $ticket->satisfaction === 'poor'])>{{ $ticket->satisfactionLabel() }}</span>
-                            <span class="muted small">{{ $ticket->requester_id === $me->id ? 'You rated it' : $ticket->requester->name.' rated it' }} {{ $ticket->rated_at?->diffForHumans() }}</span>
+                            <span class="muted small">{{ $ticket->requester_id === $me->id ? 'You rated it' : ($ticket->requester?->name ?? 'The requester').' rated it' }} {{ $ticket->rated_at?->diffForHumans() }}</span>
                         </p>
                         @if ($ticket->satisfaction_note)
                             <p class="small">“{{ $ticket->satisfaction_note }}”</p>

@@ -448,8 +448,16 @@ class Ticket extends Model
             $this->syncOriginalAttribute('first_replied_at');
         }
 
-        if ($reopen && $author->id === $this->requester_id && in_array($this->status, [TicketStatus::Resolved, TicketStatus::Waiting], true)) {
-            $this->applyChanges(['status' => TicketStatus::Open->value], $author);
+        if ($reopen && $author->id === $this->requester_id) {
+            $this->getConnection()->transaction(function () use ($author) {
+                // Read the status again under a lock, so a ticket closed meanwhile stays closed.
+                $current = self::whereKey($this->id)->lockForUpdate()->first(['id', 'status'])?->status;
+                if (in_array($current, [TicketStatus::Resolved, TicketStatus::Waiting], true)) {
+                    $this->status = $current;
+                    $this->syncOriginalAttribute('status');
+                    $this->applyChanges(['status' => TicketStatus::Open->value], $author);
+                }
+            });
         }
 
         // People @mentioned follow the ticket from now on.

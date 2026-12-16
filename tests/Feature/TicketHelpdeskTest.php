@@ -146,6 +146,31 @@ class TicketHelpdeskTest extends TestCase
         $this->assertNull($ticket->fresh()->waiting_until);
     }
 
+    public function test_the_details_form_still_saves_when_it_sends_the_waiting_date_back_unchanged(): void
+    {
+        $ticket = Ticket::factory()->create(['status' => TicketStatus::Waiting, 'waiting_until' => '2026-12-14', 'priority' => 'normal']);
+        $this->actingAs($this->agent);
+
+        $this->patch(route('tickets.update', $ticket), ['status' => 'resolved', 'priority' => 'normal', 'waiting_until' => '2026-12-14'])->assertSessionHasNoErrors();
+        $this->assertSame(TicketStatus::Resolved, $ticket->fresh()->status);
+        $this->assertNull($ticket->fresh()->waiting_until);
+
+        // A date that has come but not been picked up by housekeeping yet doesn't block other changes.
+        $due = Ticket::factory()->create(['status' => TicketStatus::Waiting, 'waiting_until' => '2026-12-10', 'priority' => 'normal']);
+        $this->patch(route('tickets.update', $due), ['status' => 'waiting', 'priority' => 'high', 'waiting_until' => '2026-12-10'])->assertSessionHasNoErrors();
+        $this->assertSame('high', $due->fresh()->priority->value);
+    }
+
+    public function test_a_requester_reply_does_not_reopen_a_ticket_closed_meanwhile(): void
+    {
+        $ticket = Ticket::factory()->create(['requester_id' => $this->requester->id, 'status' => TicketStatus::Resolved, 'resolved_at' => now()->subDay()]);
+        $this->meanwhileOnceLoaded(Ticket::class, fn () => Ticket::whereKey($ticket->id)->update(['status' => TicketStatus::Closed->value]));
+
+        $this->actingAs($this->requester)->post(route('tickets.comment', $ticket), ['body' => 'One more thing.'])->assertRedirect();
+
+        $this->assertSame(TicketStatus::Closed, $ticket->fresh()->status);
+    }
+
     public function test_housekeeping_reopens_waiting_tickets_whose_day_has_come_and_tells_the_assignee(): void
     {
         $due = Ticket::factory()->create(['subject' => 'Printer part', 'status' => TicketStatus::Waiting, 'waiting_until' => '2026-12-10', 'assignee_id' => $this->agent->id]);
@@ -237,6 +262,27 @@ class TicketHelpdeskTest extends TestCase
         $this->actingAs($this->agent)->delete(route('tickets.links.destroy', [$other, $ticket]))->assertSessionHas('status', "Removed the link to #{$ticket->id}.");
         $this->assertFalse($ticket->isRelatedTo($other));
         $this->assertSame(1, $ticket->activities()->where('type', 'unlinked')->count());
+    }
+
+    public function test_links_are_capped_on_both_tickets_and_hidden_tickets_cannot_be_unlinked(): void
+    {
+        $full = Ticket::factory()->create();
+        foreach (Ticket::factory()->count(20)->create() as $other) {
+            TicketLink::create(['ticket_id' => min($full->id, $other->id), 'related_id' => max($full->id, $other->id)]);
+        }
+        $fresh = Ticket::factory()->create();
+
+        $this->actingAs($this->agent)->post(route('tickets.links.store', $fresh), ['related' => (string) $full->id])->assertSessionHasErrors('related');
+        $this->assertSame(20, TicketLink::count());
+
+        $limitedEditor = User::factory()->withPermissions('tickets.edit')->create();
+        $mine = Ticket::factory()->create(['requester_id' => $limitedEditor->id]);
+        $hidden = Ticket::factory()->create();
+        TicketLink::create(['ticket_id' => min($mine->id, $hidden->id), 'related_id' => max($mine->id, $hidden->id)]);
+
+        $this->actingAs($limitedEditor)->delete(route('tickets.links.destroy', [$mine, $hidden]))->assertNotFound();
+        $this->assertTrue($mine->isRelatedTo($hidden));
+        $this->assertSame(0, $hidden->activities()->count());
     }
 
     // Editing replies

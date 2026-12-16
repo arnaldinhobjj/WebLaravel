@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -33,6 +34,11 @@ return new class extends Migration
         Schema::connection($this->getConnection())->table('ticket_activities', function (Blueprint $table) {
             $table->timestamp('edited_at')->nullable();
         });
+
+        // Tickets answered before this: their first reply is their earliest reply not by the requester.
+        DB::connection($this->getConnection())->table('tickets')->update([
+            'first_replied_at' => DB::raw("(select min(a.created_at) from ticket_activities a where a.ticket_id = tickets.id and a.type = 'comment' and (a.user_id is null or a.user_id <> tickets.requester_id))"),
+        ]);
 
         // One row per pair, the lower ticket number first.
         Schema::connection($this->getConnection())->create('ticket_links', function (Blueprint $table) use ($usersAreHere) {
