@@ -83,6 +83,7 @@ class Ticket extends Model
             'requester_id' => 'integer',
             'assignee_id' => 'integer',
             'duplicate_of_id' => 'integer',
+            'request_type_id' => 'integer',
         ];
     }
 
