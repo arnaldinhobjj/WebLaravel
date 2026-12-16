@@ -7,8 +7,10 @@ use App\Models\ApiToken;
 use App\Models\CustomField;
 use App\Models\CustomFieldValue;
 use App\Models\DeletedRecord;
+use App\Models\ExitInterview;
 use App\Models\Inspection;
 use App\Models\InspectionItem;
+use App\Models\LeaverChecklist;
 use App\Models\Shipment;
 use App\Models\Supplier;
 use App\Models\SupplierCertificate;
@@ -99,5 +101,20 @@ class RecycleBinTest extends TestCase
 
         $this->actingAs($admin)->delete(route('recycle-bin.destroy', DeletedRecord::sole()));
         $this->assertSame(0, CustomFieldValue::count());
+    }
+
+    public function test_access_and_confidential_rows_never_go_in_the_bin(): void
+    {
+        Tag::factory()->create(['name' => 'Webhook admins'])->delete();
+        $this->assertSame(0, DeletedRecord::count());
+
+        $leaver = User::factory()->create();
+        $checklist = LeaverChecklist::create(['user_id' => $leaver->id, 'leaves_on' => '2027-01-31']);
+        ExitInterview::create(['leaver_checklist_id' => $checklist->id, 'held_on' => '2027-01-20', 'reasons' => ['pay'], 'would_return' => 'maybe', 'comments' => 'Private feedback']);
+        $checklist->delete();
+
+        $kept = DeletedRecord::sole();
+        $this->assertFalse($kept->is_complete);
+        $this->assertStringNotContainsString('Private feedback', json_encode($kept->snapshot));
     }
 }

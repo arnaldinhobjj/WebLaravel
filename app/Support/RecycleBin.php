@@ -31,6 +31,8 @@ class RecycleBin
      */
     public const NOT_KEPT = [
         DeletedRecord::class, Models\User::class,
+        // Access: putting these back would hand back permissions or a revoked link.
+        Models\Tag::class, Models\Department::class, Models\IncidentReportPoint::class,
         // Secrets and sign-in.
         Models\ApiToken::class, Models\AiToken::class, Models\AiTokenCall::class, Models\AiConnection::class, Models\AccessCredential::class, Models\Webhook::class,
         // Private to one person, or confidential.
@@ -40,12 +42,22 @@ class RecycleBin
         Models\ExitInterview::class, Models\ReturnToWorkInterview::class, Models\OneToOne::class, Models\Probation::class, Models\ProbationReview::class,
         Models\InterestDeclaration::class, Models\InterestConfirmation::class, Models\DataBreach::class, Models\DataRequest::class,
         Models\RightToWorkCheck::class, Models\DrivingLicenceCheck::class, Models\EmergencyContact::class, Models\PulseSubmission::class, Models\PulseAnswer::class,
+        Models\EvacuationPlan::class, Models\DseAssessment::class,
         // Files have their own trash.
         Models\StoredFile::class, Models\FileVersion::class, Models\Folder::class, Models\FolderAccess::class,
         // Housekeeping.
         Models\AppSetting::class, Models\AiSetting::class, Models\ActionRun::class, Models\BellNotification::class, Models\SentEmail::class, Models\SentReminder::class,
         Models\AnnouncementRead::class, Models\KbArticleVote::class, Models\PolicyAcknowledgement::class, Models\TicketFollower::class,
     ];
+
+    /**
+     * Tables that are never copied, even as rows deleted along with a kept
+     * record: those of NOT_KEPT and the tables linking people to access.
+     */
+    private const NOT_KEPT_TABLES = ['tag_user', 'department_tag', 'sessions', 'password_reset_tokens'];
+
+    /** @var array<string, true>|null */
+    private static ?array $notKeptTables = null;
 
     /** Most rows copied along with one record; past it the copy is partial. */
     public const MAX_ROWS = 5000;
@@ -116,18 +128,23 @@ class RecycleBin
         }
         unset(self::$pending[$model]);
 
-        try {
-            DeletedRecord::create([
-                'model' => $model::class,
-                'record_key' => (string) $model->getKey(),
-                'label' => mb_substr(self::labelFor($model), 0, 200),
-                'snapshot' => $pending['snapshot'],
-                'is_complete' => $pending['complete'],
-                'deleted_by_id' => Auth::id(),
-            ]);
-        } catch (Throwable $exception) {
-            Log::warning('Recycle bin could not keep a deleted record', ['model' => $model::class, 'key' => $model->getKey(), 'error' => $exception->getMessage()]);
-        }
+        $entry = [
+            'model' => $model::class,
+            'record_key' => (string) $model->getKey(),
+            'label' => mb_substr(self::labelFor($model), 0, 200),
+            'snapshot' => $pending['snapshot'],
+            'is_complete' => $pending['complete'],
+            'deleted_by_id' => Auth::id(),
+        ];
+
+        // Only once the delete is committed on the record's own connection: a rolled-back delete leaves no entry.
+        $model->getConnection()->afterCommit(function () use ($entry, $model): void {
+            try {
+                DeletedRecord::create($entry);
+            } catch (Throwable $exception) {
+                Log::warning('Recycle bin could not keep a deleted record', ['model' => $model::class, 'key' => $model->getKey(), 'error' => $exception->getMessage()]);
+            }
+        });
     }
 
     /**
@@ -180,6 +197,7 @@ class RecycleBin
     private static function collectChildren(Connection $connection, string $table, array $parents, array &$tables, array &$relinks): bool
     {
         $schema = self::schemaOf($connection);
+        $complete = true;
         $seen = [];
         $count = 0;
         $level = [[$table, $parents]];
@@ -190,6 +208,12 @@ class RecycleBin
                 foreach ($schema['keys'][strtolower($parentTable)] ?? [] as $key) {
                     $values = array_values(array_unique(array_filter(array_column($rows, $key['references']), fn (mixed $value): bool => $value !== null)));
                     if ($values === [] || ! in_array($key['on_delete'], ['cascade', 'set null'], true)) {
+                        continue;
+                    }
+                    if ($key['on_delete'] === 'cascade' && self::isNotKeptTable($key['table'])) {
+                        // Confidential or access rows never go in the bin, so this copy can only be partial.
+                        $complete = false;
+
                         continue;
                     }
                     $hasId = isset($schema['with_id'][strtolower($key['table'])]);
@@ -206,7 +230,9 @@ class RecycleBin
                         }
 
                         $children = [];
-                        foreach ($connection->table($key['table'])->whereIn($key['column'], $chunk)->limit(self::MAX_ROWS - $count + 1)->get() as $child) {
+                        $query = $connection->table($key['table'])->whereIn($key['column'], $chunk)->limit(self::MAX_ROWS - $count + 1);
+                        // Oldest first, so a row comes back before rows that point at it.
+                        foreach (($hasId ? $query->orderBy('id') : $query)->get() as $child) {
                             $child = (array) $child;
                             $identity = $key['table'].':'.($hasId ? $child['id'] : json_encode($child));
                             if (! isset($seen[$identity])) {
@@ -228,7 +254,17 @@ class RecycleBin
             $level = $next;
         }
 
-        return true;
+        return $complete;
+    }
+
+    private static function isNotKeptTable(string $table): bool
+    {
+        self::$notKeptTables ??= array_fill_keys([
+            ...self::NOT_KEPT_TABLES,
+            ...array_map(fn (string $model): string => strtolower((new $model)->getTable()), self::NOT_KEPT),
+        ], true);
+
+        return isset(self::$notKeptTables[strtolower($table)]);
     }
 
     /**

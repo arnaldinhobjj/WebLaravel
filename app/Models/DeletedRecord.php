@@ -57,9 +57,20 @@ class DeletedRecord extends Model
      */
     protected function pruning(): void
     {
-        $area = collect(CustomFields::AREAS)->search(fn (array $details): bool => $details['model'] === $this->model);
-        if ($area !== false) {
-            CustomFieldValue::whereIn('custom_field_id', CustomField::where('area', $area)->select('id'))->where('record_id', $this->record_key)->delete();
+        // The snapshot is read here, one entry at a time, as pruning loads entries without it.
+        $snapshot = array_key_exists('snapshot', $this->getAttributes())
+            ? $this->snapshot
+            : json_decode((string) static::whereKey($this->id)->value('snapshot'), true);
+
+        foreach (CustomFields::AREAS as $area => $details) {
+            $table = (new $details['model'])->getTable();
+            $ids = collect($snapshot['tables'] ?? [])->where('table', $table)->flatMap(fn (array $group): array => array_column($group['rows'], 'id'));
+            if ($details['model'] === $this->model) {
+                $ids->push($this->record_key);
+            }
+            foreach ($ids->unique()->chunk(500) as $chunk) {
+                CustomFieldValue::whereIn('custom_field_id', CustomField::where('area', $area)->select('id'))->whereIn('record_id', $chunk->values()->all())->delete();
+            }
         }
     }
 
@@ -75,6 +86,6 @@ class DeletedRecord extends Model
      */
     public function prunable(): Builder
     {
-        return static::where('created_at', '<', now()->subDays(self::KEEP_DAYS));
+        return static::select(['id', 'model', 'record_key', 'created_at'])->where('created_at', '<', now()->subDays(self::KEEP_DAYS));
     }
 }
