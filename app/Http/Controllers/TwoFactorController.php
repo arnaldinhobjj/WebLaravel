@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Support\AccessLog;
+use App\Support\AccountAlerts;
+use App\Support\CurrentUser;
 use App\Support\Totp;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -77,11 +79,17 @@ class TwoFactorController extends Controller
      * For someone who lost their phone and their recovery codes: they sign in
      * with their password alone and can set it up again.
      */
-    public function reset(User $person): RedirectResponse
+    public function reset(User $person, AccountAlerts $alerts): RedirectResponse
     {
+        $me = CurrentUser::get();
+        if (! AccountAlerts::mayChangeSignIn($me, $person)) {
+            return redirect()->route('people.edit', $person)->withErrors(['account' => AccountAlerts::REFUSED]);
+        }
+
         if ($person->hasTwoFactor()) {
             $person->disableTwoFactor();
             AccessLog::record('reset 2FA for', $person);
+            $alerts->send($person, 'turned off two-step sign-in for your account', $me);
         }
 
         return redirect()->route('people.edit', $person)->with('status', "Two-step sign-in is off for {$person->name}. They can sign in with their password and turn it on again in Settings.");

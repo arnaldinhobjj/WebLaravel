@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\OrgChart;
 use App\Support\AccessGuard;
 use App\Support\AccessLog;
+use App\Support\AccountAlerts;
 use App\Support\Csv;
 use App\Support\CurrentUser;
 use App\Support\Invitations;
@@ -56,9 +57,15 @@ class PersonController extends Controller
         return view('tags.person-form', $this->formData($person));
     }
 
-    public function update(Request $request, User $person): RedirectResponse
+    public function update(Request $request, User $person, AccountAlerts $alerts): RedirectResponse
     {
         $data = $this->validated($request, $person);
+        $me = CurrentUser::get();
+        $changesSignIn = isset($data['attributes']['password']) || $data['attributes']['email'] !== $person->email;
+        if ($changesSignIn && ! AccountAlerts::mayChangeSignIn($me, $person)) {
+            throw ValidationException::withMessages([isset($data['attributes']['password']) ? 'password' : 'email' => AccountAlerts::REFUSED]);
+        }
+        $oldEmail = $person->email;
 
         AccessGuard::keepAManager(function () use ($person, $data) {
             $tagsBefore = $person->tags()->pluck('tags.id')->map(fn ($id): int => (int) $id)->all();
@@ -76,6 +83,15 @@ class PersonController extends Controller
                 AccessLog::record('updated', $person, $details);
             }
         }, 'tags');
+
+        if ($me->isNot($person)) {
+            if (isset($data['attributes']['password'])) {
+                $alerts->send($person, 'set a new password for your account', $me);
+            }
+            if ($person->email !== $oldEmail) {
+                $alerts->send($person->replicate()->forceFill(['email' => $oldEmail]), "changed your account’s email to {$person->email}", $me);
+            }
+        }
 
         return redirect()->route('tags.index')->with('status', "{$person->name} saved.");
     }

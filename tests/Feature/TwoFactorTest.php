@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\TwoFactorController;
+use App\Mail\FortValeEmail;
 use App\Models\AccessChange;
 use App\Models\User;
 use App\Support\Totp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class TwoFactorTest extends TestCase
@@ -21,6 +23,7 @@ class TwoFactorTest extends TestCase
     {
         parent::setUp();
 
+        Mail::fake();
         $this->travelTo('2026-12-16 09:00:00');
         $this->user = User::factory()->create(['username' => 'alex.morgan', 'email' => 'alex@fortvale.test']);
     }
@@ -132,5 +135,19 @@ class TwoFactorTest extends TestCase
         $this->post(route('people.two-factor.reset', $this->user))->assertRedirect(route('people.edit', $this->user));
         $this->assertFalse($this->user->fresh()->hasTwoFactor());
         $this->assertTrue(AccessChange::where('action', 'reset 2FA for')->where('subject_id', $this->user->id)->exists());
+        Mail::assertSent(FortValeEmail::class, fn (FortValeEmail $mail): bool => $mail->hasTo($this->user->email) && str_contains($mail->text, 'turned off two-step sign-in for your account'));
+    }
+
+    public function test_it_cannot_be_turned_off_for_someone_who_can_do_more(): void
+    {
+        $boss = User::factory()->withPermissions('people.view', 'people.edit', 'tags.edit')->create();
+        $boss->enableTwoFactor(self::SECRET, 0);
+        $admin = User::factory()->withPermissions('people.view', 'people.edit')->create();
+
+        $this->actingAs($admin)->post(route('people.two-factor.reset', $boss))
+            ->assertRedirect(route('people.edit', $boss))->assertSessionHasErrors('account');
+
+        $this->assertTrue($boss->fresh()->hasTwoFactor());
+        Mail::assertNothingSent();
     }
 }
