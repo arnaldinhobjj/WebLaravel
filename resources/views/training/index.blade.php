@@ -19,6 +19,9 @@
             @if ($expiringCount > 0)
                 <a href="{{ $link(['problems' => 1]) }}" class="pill status-in_progress">{{ $expiringCount }} running out</a>
             @endif
+            @can('training.create')
+                <a href="{{ route('imports.show', 'training') }}" class="btn">Import CSV</a>
+            @endcan
         </div>
     </div>
 

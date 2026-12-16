@@ -2879,3 +2879,7 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 .report-poster-link { word-break: break-all; }
 .public-report { width: min(460px, 100%); }
 @media print { .report-poster { border: 0; box-shadow: none; max-width: none; } }
+
+/* CSV imports */
+.import-problems { margin-bottom: 16px; border-left: 4px solid var(--danger); }
+.import-problems li { margin-bottom: 4px; }

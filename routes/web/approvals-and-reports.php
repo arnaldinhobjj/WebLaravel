@@ -5,6 +5,7 @@ use App\Http\Controllers\AssetReportController;
 use App\Http\Controllers\BudgetReportController;
 use App\Http\Controllers\CarbonReportController;
 use App\Http\Controllers\ComplianceReportController;
+use App\Http\Controllers\CsvImportController;
 use App\Http\Controllers\ExpiringSoonReportController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\QrLabelController;
@@ -23,6 +24,12 @@ Route::get('/approvals', [ApprovalController::class, 'index'])->middleware('can:
 Route::get('/reports/qr-labels', [QrLabelController::class, 'index'])->name('qr.labels.index');
 Route::get('/reports/qr-labels/{type}', [QrLabelController::class, 'show'])->name('qr.labels.show');
 Route::get('/scan/{type}/{id}', [QrLabelController::class, 'scan'])->whereNumber('id')->name('qr.scan');
+// Importing people, equipment and training records from a CSV file.
+Route::prefix('imports/{kind}')->name('imports.')->where(['kind' => 'people|equipment|training'])->controller(CsvImportController::class)->group(function () {
+    Route::get('/', 'show')->name('show');
+    Route::get('/template.csv', 'template')->name('template');
+    Route::post('/', 'store')->middleware('throttle:20,1')->name('store');
+});
 Route::get('/reports/exports', [ExportController::class, 'index'])->middleware('can:exports-page')->name('reports.exports');
 Route::get('/reports/exports/{register}', [RegisterExportController::class, 'show'])->name('reports.exports.register');
 
