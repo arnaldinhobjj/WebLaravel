@@ -2695,3 +2695,13 @@ td .inline-add input { min-width: 160px; }
 .device-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .login-providers { display: grid; gap: 8px; margin-top: 16px; text-align: center; }
 .offline-banner { margin-bottom: 12px; }
+
+/* QR labels */
+.qr-labels { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.qr-label { display: flex; gap: 12px; align-items: center; padding: 10px; border: 1px dashed var(--border-strong); border-radius: 8px; background: #fff; color: #000; break-inside: avoid; }
+.qr-label svg { flex: none; width: 96px; height: 96px; }
+.qr-label div { display: grid; gap: 2px; min-width: 0; }
+.qr-label strong { font-size: 16px; }
+.qr-label small { color: #444; }
+.scan-card .scan-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+@media print { .qr-labels { grid-template-columns: repeat(3, 1fr); gap: 4mm; } }

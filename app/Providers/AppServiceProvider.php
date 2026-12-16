@@ -17,6 +17,7 @@ use App\Services\Workspace;
 use App\Support\CurrentUser;
 use App\Support\Exports;
 use App\Support\PagePermissions;
+use App\Support\QrLabels;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -60,6 +61,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('expiring-soon', fn (User $user): bool => ExpiringSoon::sourcesFor($user) !== []);
         Gate::define('safety-week', fn (User $user): bool => SafetyWeek::isVisibleTo($user));
         Gate::define('exports-page', fn (User $user): bool => Exports::for($user) !== []);
+        Gate::define('qr-labels', fn (User $user): bool => QrLabels::typesFor($user) !== []);
         Gate::define('tags-page', fn (User $user): bool => $user->hasPermission('tags.view') || $user->hasPermission('departments.view') || $user->hasPermission('people.view'));
 
         // Data every page's sidebar and title bar needs.

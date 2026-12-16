@@ -32,7 +32,7 @@ class User extends Authenticatable implements PasskeyUser
     /**
      * Usernames that would clash with top-level routes such as /ticket.
      */
-    public const RESERVED_USERNAMES = ['ticket', 'favorites', 'actions', 'mentions', 'profile', 'settings', 'up', 'storage', 'css', 'js', 'login', 'logout', 'tags', 'email', 'files', 'my-files', 'workspace', 'workspace-files', 'ai', 'mcp', 'dashboard', 'materials', 'directory', 'visitors', 'shifts', 'calendar', 'training', 'incidents', 'maintenance', 'activity', 'buildings', 'work-orders', 'teams', 'patrols', 'access', 'utilities', 'suppliers', 'purchase-orders', 'shipments', 'reports', 'notifications', 'forgot-password', 'reset-password', 'two-factor-challenge', 'invite', 'confirm-password', 'passkeys', 'user'];
+    public const RESERVED_USERNAMES = ['ticket', 'favorites', 'actions', 'mentions', 'profile', 'settings', 'up', 'storage', 'css', 'js', 'login', 'logout', 'tags', 'email', 'files', 'my-files', 'workspace', 'workspace-files', 'ai', 'mcp', 'dashboard', 'materials', 'directory', 'visitors', 'shifts', 'calendar', 'training', 'incidents', 'maintenance', 'activity', 'buildings', 'work-orders', 'teams', 'patrols', 'access', 'utilities', 'suppliers', 'purchase-orders', 'shipments', 'reports', 'notifications', 'forgot-password', 'reset-password', 'two-factor-challenge', 'invite', 'confirm-password', 'passkeys', 'user', 'scan'];
 
     /**
      * Always the people connection (MySQL by default), even when loaded through

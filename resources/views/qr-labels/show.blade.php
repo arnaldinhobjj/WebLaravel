@@ -1,0 +1,33 @@
+@extends('layouts.app')
+
+@section('title', "QR labels: {$label}")
+
+@section('content')
+    <div class="page-head no-print">
+        <div>
+            <h2 class="section-title">QR labels: {{ $label }}</h2>
+            <p class="page-sub">{{ $items->count() }} {{ str('label')->plural($items->count()) }}. Print on A4 sticker sheets, then stick each on its item.</p>
+        </div>
+        <div class="page-actions">
+            <a href="{{ route('qr.labels.index') }}" class="btn">All registers</a>
+            <button type="button" class="btn btn-primary" onclick="window.print()">Print</button>
+        </div>
+    </div>
+
+    @if ($items->isEmpty())
+        <p class="card muted">Nothing in this register yet.</p>
+    @else
+        <ul class="qr-labels">
+            @foreach ($items as $item)
+                <li class="qr-label">
+                    {!! \App\Support\QrCode::svg(\App\Support\QrLabels::scanUrl($type, $item), 120) !!}
+                    <div>
+                        <strong>{{ $item->getAttribute(\App\Support\QrLabels::TYPES[$type]['code']) }}</strong>
+                        <span>{{ $item->getAttribute(\App\Support\QrLabels::TYPES[$type]['name']) }}</span>
+                        <small>Scan to view or report a fault</small>
+                    </div>
+                </li>
+            @endforeach
+        </ul>
+    @endif
+@endsection

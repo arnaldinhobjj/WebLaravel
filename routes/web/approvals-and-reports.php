@@ -7,6 +7,7 @@ use App\Http\Controllers\CarbonReportController;
 use App\Http\Controllers\ComplianceReportController;
 use App\Http\Controllers\ExpiringSoonReportController;
 use App\Http\Controllers\ExportController;
+use App\Http\Controllers\QrLabelController;
 use App\Http\Controllers\RegisterExportController;
 use App\Http\Controllers\SafetyWeekReportController;
 use App\Http\Controllers\SpaceReportController;
@@ -17,6 +18,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('/approvals', [ApprovalController::class, 'index'])->middleware('can:approvals')->name('approvals.index');
 
 // Exports: every CSV export I may download.
+Route::get('/reports/qr-labels', [QrLabelController::class, 'index'])->name('qr.labels.index');
+Route::get('/reports/qr-labels/{type}', [QrLabelController::class, 'show'])->name('qr.labels.show');
+Route::get('/scan/{type}/{id}', [QrLabelController::class, 'scan'])->whereNumber('id')->name('qr.scan');
 Route::get('/reports/exports', [ExportController::class, 'index'])->middleware('can:exports-page')->name('reports.exports');
 Route::get('/reports/exports/{register}', [RegisterExportController::class, 'show'])->name('reports.exports.register');
 
