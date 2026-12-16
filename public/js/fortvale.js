@@ -472,11 +472,24 @@ document.querySelectorAll('[data-permission-row]').forEach((row) => {
     });
 });
 
-// File upload: choosing or dropping files uploads them straight away.
+// File upload: choosing or dropping files uploads them straight away (after
+// drawing on any photos, where the input offers it: photo-markup.js).
 document.querySelectorAll('[data-drop-zone]').forEach((zone) => {
     const input = zone.querySelector('[data-drop-input]');
+    let sending = false;
     // The input may belong to a form outside the zone (form="…"), so submit its own form.
-    input.addEventListener('change', () => { if (input.files.length) input.form.submit(); });
+    const send = async (files) => {
+        if (sending || !files.length) return;
+        sending = true;
+        const markup = window.FortValePhotoMarkup;
+        if (markup && input.hasAttribute('data-photo-markup')) {
+            input.files = markup.toFileList(await markup.edit(files));
+        } else if (input.files !== files) {
+            input.files = files;
+        }
+        input.form.submit();
+    };
+    input.addEventListener('change', () => send(input.files));
     ['dragenter', 'dragover'].forEach((type) => zone.addEventListener(type, (event) => {
         event.preventDefault();
         zone.classList.add('is-over');
@@ -484,9 +497,7 @@ document.querySelectorAll('[data-drop-zone]').forEach((zone) => {
     ['dragleave', 'drop'].forEach((type) => zone.addEventListener(type, () => zone.classList.remove('is-over')));
     zone.addEventListener('drop', (event) => {
         event.preventDefault();
-        if (!event.dataTransfer.files.length) return;
-        input.files = event.dataTransfer.files;
-        input.form.submit();
+        send(event.dataTransfer.files);
     });
 });
 

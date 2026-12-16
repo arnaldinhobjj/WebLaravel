@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Building;
 use App\Models\Incident;
 use App\Models\User;
+use App\Services\Files\FileStore;
 use App\Support\CurrentUser;
 use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
@@ -68,9 +69,20 @@ class IncidentController extends Controller
             'building_id' => ['nullable', 'integer', Rule::exists(Building::class, 'id')],
             'occurred_at' => ['required', 'date', 'before_or_equal:now', 'after:'.now()->subYears(5)->toDateString()],
             'description' => ['required', 'string', 'max:10000'],
+            'photos' => ['nullable', 'array', 'max:10'],
+            'photos.*' => ['file', 'image'],
         ]);
+        $photos = array_values($request->file('photos', []));
+        foreach ($photos as $photo) {
+            app(FileStore::class)->assertAcceptableFor($photo, 'photos');
+        }
+        unset($data['photos']);
 
-        $incident = Incident::create($data + ['reported_by_id' => CurrentUser::get()->id, 'status' => 'open']);
+        $me = CurrentUser::get();
+        $incident = Incident::create($data + ['reported_by_id' => $me->id, 'status' => 'open']);
+        foreach ($photos as $photo) {
+            app(FileStore::class)->attach($me, 'incident', (string) $incident->id, $photo);
+        }
 
         return redirect()->route('incidents.show', $incident)->with('status', "Incident #{$incident->id} reported. Thank you.");
     }

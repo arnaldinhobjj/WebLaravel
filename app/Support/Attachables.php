@@ -7,6 +7,7 @@ use App\Models\CardTransaction;
 use App\Models\EmailTemplate;
 use App\Models\EquipmentCalibration;
 use App\Models\ExpenseClaim;
+use App\Models\Incident;
 use App\Models\InsurancePolicy;
 use App\Models\LevExamination;
 use App\Models\LiftingExamination;
@@ -49,6 +50,7 @@ class Attachables
         'lifting_examination' => 'Lifting examination report',
         'lev_examination' => 'Local exhaust ventilation examination report',
         'pressure_examination' => 'Pressure examination report',
+        'incident' => 'Incident',
     ];
 
     /**
@@ -72,6 +74,7 @@ class Attachables
             'lifting_examination' => ctype_digit($id) ? LiftingExamination::find((int) $id) : null,
             'lev_examination' => ctype_digit($id) ? LevExamination::find((int) $id) : null,
             'pressure_examination' => ctype_digit($id) ? PressureExamination::find((int) $id) : null,
+            'incident' => ctype_digit($id) ? Incident::find((int) $id) : null,
             default => null,
         };
     }
@@ -111,6 +114,7 @@ class Attachables
             'lifting_examination' => $person->can('lifting.view'),
             'lev_examination' => $person->can('lev.view'),
             'pressure_examination' => $person->can('pressure.view'),
+            'incident' => $person->can('incidents.view') && $record->isVisibleTo($person),
         };
     }
 
@@ -135,6 +139,8 @@ class Attachables
             'lifting_examination' => $person->can('lifting.edit'),
             'lev_examination' => $person->can('lev.edit'),
             'pressure_examination' => $person->can('pressure.edit'),
+            // Photos of what happened: the reporter, or whoever investigates.
+            'incident' => $person->can('incidents.edit') || self::find($type, $id)->reported_by_id === $person->id,
             default => false,
         };
     }
@@ -172,6 +178,7 @@ class Attachables
             'lifting_examination' => $person->can('lifting.edit'),
             'lev_examination' => $person->can('lev.edit'),
             'pressure_examination' => $person->can('pressure.edit'),
+            'incident' => $person->can('incidents.edit'),
             default => false,
         };
     }
@@ -197,6 +204,7 @@ class Attachables
             'lifting_examination' => ($exam = self::find($type, $id)) ? route('lifting.show', $exam->lifting_equipment_id).'#examinations' : route('lifting.index'),
             'lev_examination' => ($exam = self::find($type, $id)) ? route('lev.show', $exam->lev_system_id).'#examinations' : route('lev.index'),
             'pressure_examination' => ($exam = self::find($type, $id)) ? route('pressure.show', $exam->pressure_system_id).'#examinations' : route('pressure.index'),
+            'incident' => route('incidents.show', (int) $id),
             default => route('dashboard'),
         };
     }

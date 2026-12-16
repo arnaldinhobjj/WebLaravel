@@ -40,6 +40,7 @@
     @include('partials.ai-tasks')
 @endcan
 
+<script src="{{ asset('js/photo-markup.js') }}?v={{ filemtime(public_path('js/photo-markup.js')) }}" defer></script>
 <script src="{{ asset('js/fortvale.js') }}?v={{ filemtime(public_path('js/fortvale.js')) }}" defer></script>
 <script src="{{ asset('js/offline-forms.js') }}?v={{ filemtime(public_path('js/offline-forms.js')) }}" defer></script>
 @stack('scripts')

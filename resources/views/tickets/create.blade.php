@@ -82,7 +82,7 @@
 
         <label class="field">
             <span>Attach files <small>(optional)</small></span>
-            <input type="file" name="files[]" multiple class="file-picker">
+            <input type="file" name="files[]" multiple class="file-picker" data-photo-markup>
             @error('files') <p class="field-error">{{ $message }}</p> @enderror
             @error('files.*') <p class="field-error">{{ $message }}</p> @enderror
         </label>

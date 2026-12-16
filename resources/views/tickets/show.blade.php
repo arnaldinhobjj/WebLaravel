@@ -59,7 +59,7 @@
                 <div class="prose">{!! nl2br(e($ticket->description)) !!}</div>
             </div>
 
-            <x-attachments type="ticket" :id="$ticket->id" />
+            <x-attachments type="ticket" :id="$ticket->id" photos />
 
             <h3 class="sub-title">Activity</h3>
             <ol class="timeline">
