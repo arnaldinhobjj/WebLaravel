@@ -73,7 +73,7 @@
                 <tbody>
                     @foreach ($incidents as $incident)
                         <tr>
-                            <td><a href="{{ route('incidents.show', $incident) }}"><strong>#{{ $incident->id }} {{ $incident->title }}</strong></a><br><span class="muted small">Reported by {{ $incident->reporter?->name ?? 'someone' }}</span></td>
+                            <td><a href="{{ route('incidents.show', $incident) }}"><strong>#{{ $incident->id }} {{ $incident->title }}</strong></a><br><span class="muted small">Reported by {{ $incident->reporter?->name ?? 'someone' }}</span>@include('incidents._riddor-pill')</td>
                             <td>{{ $incident->typeLabel() }}</td>
                             <td>@include('incidents._severity')</td>
                             <td class="nowrap">{{ $incident->occurred_at->format('j M Y, H:i') }}</td>

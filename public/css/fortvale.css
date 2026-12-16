@@ -2846,3 +2846,9 @@ td .inline-add input { min-width: 160px; }
 .root-cause-whys .field { margin: 0; }
 .root-cause-fishbone { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 12px; }
 .root-cause-fishbone .field { margin: 0; }
+
+/* RIDDOR check on an incident. */
+.riddor-choices { border: 0; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.riddor-choice { align-items: flex-start; }
+.riddor-choice input { margin-top: 3px; }
+.riddor .sub-title .pill { margin-left: 8px; vertical-align: middle; }

@@ -168,6 +168,39 @@ class IncidentController extends Controller
     }
 
     /**
+     * The RIDDOR check: is it reportable to HSE, under which heading, and when it was reported.
+     */
+    public function updateRiddor(Request $request, Incident $incident): RedirectResponse
+    {
+        $me = CurrentUser::get();
+        abort_unless($incident->isVisibleTo($me), 404);
+
+        $data = $request->validate([
+            'riddor_category' => ['required', Rule::in(array_keys(Incident::RIDDOR))],
+            'riddor_reported_on' => ['nullable', 'date', 'before_or_equal:today', 'after_or_equal:'.$incident->occurred_at->toDateString()],
+            'riddor_reference' => ['nullable', 'string', 'max:40'],
+        ], [], ['riddor_category' => 'answer', 'riddor_reported_on' => 'date reported']);
+
+        $reportable = $data['riddor_category'] !== 'none';
+        $changes = [
+            'riddor_category' => $data['riddor_category'],
+            'riddor_reported_on' => $reportable ? ($data['riddor_reported_on'] ?? null) : null,
+            'riddor_reference' => $reportable ? (trim((string) ($data['riddor_reference'] ?? '')) ?: null) : null,
+        ];
+        $incident->update($changes);
+        if ($incident->wasChanged()) {
+            $label = Incident::RIDDOR[$changes['riddor_category']]['label'];
+            $incident->notes()->create(['user_id' => $me->id, 'change' => match (true) {
+                ! $reportable => 'marked it as not reportable under RIDDOR',
+                $changes['riddor_reported_on'] !== null => "recorded the RIDDOR report ({$label})",
+                default => "marked it as reportable under RIDDOR: {$label}",
+            }]);
+        }
+
+        return redirect()->to(route('incidents.show', $incident).'#riddor')->with('status', 'RIDDOR check saved.');
+    }
+
+    /**
      * A note on the timeline, from an investigator or the person who reported it.
      */
     public function storeNote(Request $request, Incident $incident): RedirectResponse

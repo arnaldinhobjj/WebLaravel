@@ -37,6 +37,7 @@
                 </div>
             @endif
 
+            @include('incidents._riddor')
             @include('incidents._root-cause')
 
             <x-attachments type="incident" :id="$incident->id" title="Photos and files" photos />

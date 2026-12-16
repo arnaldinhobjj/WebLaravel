@@ -9,12 +9,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * A safety, security or environmental incident (or near miss): reported
  * by anyone, investigated and closed by people who may edit incidents.
  */
-#[Fillable(['title', 'type', 'severity', 'status', 'location', 'occurred_at', 'description', 'outcome', 'reported_by_id', 'owner_id', 'closed_at', 'building_id', 'root_cause_analysis'])]
+#[Fillable(['title', 'type', 'severity', 'status', 'location', 'occurred_at', 'description', 'outcome', 'reported_by_id', 'owner_id', 'closed_at', 'building_id', 'root_cause_analysis', 'riddor_category', 'riddor_reported_on', 'riddor_reference'])]
 class Incident extends Model
 {
     /** @use HasFactory<IncidentFactory> */
@@ -42,6 +43,25 @@ class Incident extends Model
         'management' => 'Management and supervision',
     ];
 
+    /**
+     * RIDDOR headings (HSE): what makes an incident reportable, and the days
+     * from the incident the report must reach HSE in (null: no fixed day).
+     * "none" is the investigator's answer that it isn't reportable.
+     */
+    public const RIDDOR = [
+        'none' => ['label' => 'Not reportable', 'days' => null, 'help' => 'None of the below. Injuries that keep a worker off for 3 to 7 days are only recorded in the accident book.'],
+        'death' => ['label' => 'A death', 'days' => 10, 'help' => 'Anyone killed in a work-related accident (not suicide). Tell HSE without delay.'],
+        'specified_injury' => ['label' => 'A specified injury to a worker', 'days' => 10, 'help' => 'Fractures (not fingers, thumbs or toes), amputations, loss of sight, crush injuries to head or torso, serious burns, scalping, loss of consciousness from a head injury or asphyxia, or serious harm in an enclosed space.'],
+        'over_seven_day' => ['label' => 'A worker off for more than 7 days', 'days' => 15, 'help' => 'Away or unable to do their normal work for more than 7 days in a row, not counting the day of the accident but counting weekends.'],
+        'public_hospital' => ['label' => 'A member of the public taken to hospital', 'days' => 10, 'help' => 'Someone not at work, hurt by a work activity and taken straight from the scene to hospital for treatment (not just checks or x-rays).'],
+        'occupational_disease' => ['label' => 'An occupational disease', 'days' => null, 'help' => 'Such as carpal tunnel syndrome, occupational dermatitis or asthma, hand-arm vibration syndrome. Report as soon as a doctor diagnoses it.'],
+        'dangerous_occurrence' => ['label' => 'A dangerous occurrence', 'days' => 10, 'help' => 'A listed near miss, such as a lifting equipment collapse, an explosion or fire stopping work, or a dangerous release.'],
+        'gas' => ['label' => 'A gas incident', 'days' => null, 'help' => 'For gas suppliers and Gas Safe engineers: deaths, loss of consciousness or hospital visits from flammable gas, and dangerous gas fittings.'],
+    ];
+
+    /** HSE's online RIDDOR reporting page. */
+    public const RIDDOR_REPORT_URL = 'https://www.hse.gov.uk/riddor/reporting/index.htm';
+
     /** How many "why?" steps the 5 whys has. */
     public const WHYS = 5;
 
@@ -67,6 +87,7 @@ class Incident extends Model
             'occurred_at' => 'datetime',
             'closed_at' => 'datetime',
             'root_cause_analysis' => 'array',
+            'riddor_reported_on' => 'date',
         ];
     }
 
@@ -84,6 +105,24 @@ class Incident extends Model
             'fishbone' => collect(self::FISHBONE)->map(fn (string $label, string $branch): string => (string) ($saved['fishbone'][$branch] ?? ''))->all(),
             'root_cause' => (string) ($saved['root_cause'] ?? ''),
         ];
+    }
+
+    /**
+     * Reportable under RIDDOR (the investigator said so) and not reported yet.
+     */
+    public function riddorIsOutstanding(): bool
+    {
+        return $this->riddor_category !== null && $this->riddor_category !== 'none' && $this->riddor_reported_on === null;
+    }
+
+    /**
+     * The day the RIDDOR report must reach HSE by, where the heading has one.
+     */
+    public function riddorDueOn(): ?Carbon
+    {
+        $days = self::RIDDOR[$this->riddor_category]['days'] ?? null;
+
+        return $days === null ? null : $this->occurred_at->copy()->startOfDay()->addDays($days);
     }
 
     public function hasRootCause(): bool

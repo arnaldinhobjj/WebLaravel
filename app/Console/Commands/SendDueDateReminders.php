@@ -82,6 +82,9 @@ class SendDueDateReminders extends Command
     /** Days before a risk's next review that whoever reviews it is reminded. */
     public const RISK_REVIEW_MILESTONES = [7, 0];
 
+    /** Days before a RIDDOR report is due to HSE that the investigator is reminded. */
+    public const RIDDOR_MILESTONES = [5, 2, 0];
+
     /** Days after a risk's review date that whoever reviews it is chased, once. */
     public const RISK_REVIEW_OVERDUE_DAYS = 1;
 
@@ -150,7 +153,7 @@ class SendDueDateReminders extends Command
         'remindAboutWaitingPost', 'remindAboutExtinguishers', 'remindAboutCleaning',
         'remindAboutWaterChecks', 'remindAboutInductions', 'remindAboutCalibration',
         'remindAboutOnCall', 'remindAboutWaitingSupplies', 'remindAboutPestVisit',
-        'remindAboutMeetingActions', 'remindAboutRiskReviews', 'remindAboutMaintenanceTasks',
+        'remindAboutMeetingActions', 'remindAboutRiskReviews', 'remindAboutRiddor', 'remindAboutMaintenanceTasks',
         'remindAboutSupplierInvoices', 'remindAboutOverdueWorkOrders', 'remindAboutOverdueTickets', 'remindAboutPatRetests',
         'remindAboutDse', 'remindAboutDocksTomorrow', 'remindAboutReturnToWork',
         'remindAboutAsbestos', 'remindAboutLiftingEquipment', 'remindAboutOutOfHours',
