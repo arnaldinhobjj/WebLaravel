@@ -81,7 +81,7 @@ class TwoFactorController extends Controller
     {
         if ($person->hasTwoFactor()) {
             $person->disableTwoFactor();
-            AccessLog::record('turned off two-step sign-in for', $person);
+            AccessLog::record('reset 2FA for', $person);
         }
 
         return redirect()->route('people.edit', $person)->with('status', "Two-step sign-in is off for {$person->name}. They can sign in with their password and turn it on again in Settings.");

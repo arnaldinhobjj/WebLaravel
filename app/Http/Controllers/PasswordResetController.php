@@ -42,7 +42,7 @@ class PasswordResetController extends Controller
                 'Choose a new Fort Vale password',
                 "Hi {$user->name},\n\nSomeone (hopefully you) asked to reset your Fort Vale password. Use the link below to choose a new one. It works for an hour.\n\nIf you didn’t ask, you can ignore this email: your password stays the same.",
                 [],
-                'password_reset',
+                'reset',
                 null,
                 $link,
             );

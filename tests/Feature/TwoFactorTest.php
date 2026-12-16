@@ -131,6 +131,6 @@ class TwoFactorTest extends TestCase
         $this->actingAs($admin)->get(route('people.edit', $this->user))->assertSee('Turn off two-step sign-in');
         $this->post(route('people.two-factor.reset', $this->user))->assertRedirect(route('people.edit', $this->user));
         $this->assertFalse($this->user->fresh()->hasTwoFactor());
-        $this->assertTrue(AccessChange::where('action', 'turned off two-step sign-in for')->where('subject_id', $this->user->id)->exists());
+        $this->assertTrue(AccessChange::where('action', 'reset 2FA for')->where('subject_id', $this->user->id)->exists());
     }
 }
