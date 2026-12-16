@@ -109,6 +109,9 @@ class InspectionController extends Controller
         }
 
         $inspection->update(['completed_at' => now()]);
+        if ($inspection->schedule !== null && $inspection->due_on !== null) {
+            $inspection->schedule->moveOnFrom($inspection->due_on);
+        }
         $failed = $items->filter->failed()->count();
 
         return redirect()->route('inspections.show', $inspection)->with('status', $failed === 0

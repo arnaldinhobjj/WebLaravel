@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * One inspection carried out against a checklist: its items are copied from
  * the template when it starts, then answered pass, fail or not applicable.
  */
-#[Fillable(['inspection_template_id', 'title', 'building_id', 'location', 'user_id', 'completed_at', 'notes'])]
+#[Fillable(['inspection_template_id', 'title', 'building_id', 'location', 'user_id', 'completed_at', 'notes', 'inspection_schedule_id', 'due_on'])]
 class Inspection extends Model
 {
     /** @var array<string, string> */
@@ -28,7 +28,7 @@ class Inspection extends Model
      */
     protected function casts(): array
     {
-        return ['inspection_template_id' => 'integer', 'building_id' => 'integer', 'user_id' => 'integer', 'completed_at' => 'datetime'];
+        return ['inspection_template_id' => 'integer', 'building_id' => 'integer', 'user_id' => 'integer', 'completed_at' => 'datetime', 'inspection_schedule_id' => 'integer', 'due_on' => 'date'];
     }
 
     /**
@@ -37,6 +37,14 @@ class Inspection extends Model
     public function template(): BelongsTo
     {
         return $this->belongsTo(InspectionTemplate::class, 'inspection_template_id');
+    }
+
+    /**
+     * @return BelongsTo<InspectionSchedule, $this>
+     */
+    public function schedule(): BelongsTo
+    {
+        return $this->belongsTo(InspectionSchedule::class, 'inspection_schedule_id');
     }
 
     /**
@@ -66,13 +74,14 @@ class Inspection extends Model
     /**
      * Start an inspection from a checklist, copying its items.
      *
-     * @param  array{building_id?: int|null, location?: string|null}  $where
+     * @param  array{building_id?: int|null, location?: string|null, inspection_schedule_id?: int|null, due_on?: mixed}  $where
      */
     public static function start(InspectionTemplate $template, User $inspector, array $where = []): self
     {
         $inspection = self::create([
             'inspection_template_id' => $template->id, 'title' => $template->name, 'user_id' => $inspector->id,
             'building_id' => $where['building_id'] ?? null, 'location' => $where['location'] ?? null,
+            'inspection_schedule_id' => $where['inspection_schedule_id'] ?? null, 'due_on' => $where['due_on'] ?? null,
         ]);
         $parent = null;
         foreach (array_values($template->items) as $position => $line) {
