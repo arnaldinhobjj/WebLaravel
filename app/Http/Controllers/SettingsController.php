@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateSettingsRequest;
 use App\Models\User;
+use App\Support\BellAreas;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rules\Password;
@@ -23,7 +24,11 @@ class SettingsController extends Controller
 
     public function update(UpdateSettingsRequest $request, User $user): RedirectResponse
     {
-        $data = $request->safe()->except('email_preferences');
+        $data = $request->safe()->except(['email_preferences', 'bell_areas']);
+
+        if ($request->has('bell_areas')) {
+            $data['bell_areas'] = array_intersect_key($request->validated('bell_areas', []), BellAreas::all());
+        }
 
         // Unticked boxes aren't sent, so the form marks that the email choices were on it.
         if ($request->boolean('email_preferences_shown')) {

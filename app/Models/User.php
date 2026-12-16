@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\BellAreas;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -19,7 +20,7 @@ use Illuminate\Support\Str;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\PasskeyAuthenticatable;
 
-#[Fillable(['name', 'username', 'email', 'job_title', 'started_on', 'department_id', 'manager_id', 'theme', 'email_preferences', 'digest_frequency', 'password'])]
+#[Fillable(['name', 'username', 'email', 'job_title', 'started_on', 'department_id', 'manager_id', 'theme', 'email_preferences', 'digest_frequency', 'bell_areas', 'password'])]
 #[Hidden(['password', 'remember_token', 'calendar_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -82,6 +83,7 @@ class User extends Authenticatable implements PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'email_preferences' => 'array',
+            'bell_areas' => 'array',
             'digest_sent_at' => 'datetime',
             'default_dashboard_id' => 'integer',
             'started_on' => 'date',
@@ -235,6 +237,16 @@ class User extends Authenticatable implements PasskeyUser
         'visitor_arrived' => 'A visitor I’m hosting signs in',
         'purchase_order_decided' => 'My purchase order is approved or rejected',
     ];
+
+    /**
+     * "bell", "email" (bell and email) or "off" for an area of BellAreas::all().
+     */
+    public function bellChoiceFor(string $area): string
+    {
+        $choice = $this->bell_areas[$area] ?? 'bell';
+
+        return array_key_exists($choice, BellAreas::CHOICES) ? $choice : 'bell';
+    }
 
     /**
      * Whether this person wants an automatic email (on unless turned off).

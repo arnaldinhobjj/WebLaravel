@@ -2,6 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Models\User;
+use App\Notifications\Channels\EmailCopyChannel;
+use App\Support\BellAreas;
 use Illuminate\Notifications\Notification;
 
 /**
@@ -20,7 +23,15 @@ class DueDateReminder extends Notification
      */
     public function via(object $notifiable): array
     {
-        return ['database'];
+        if (! $notifiable instanceof User || BellAreas::isAlwaysOn($this->url)) {
+            return ['database'];
+        }
+
+        return match ($notifiable->bellChoiceFor(BellAreas::forUrl($this->url))) {
+            'off' => [],
+            'email' => ['database', EmailCopyChannel::class],
+            default => ['database'],
+        };
     }
 
     /**

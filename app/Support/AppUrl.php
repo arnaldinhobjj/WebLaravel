@@ -16,4 +16,12 @@ class AppUrl
     {
         return rtrim((string) config('app.url'), '/').route($name, $parameters, false);
     }
+
+    /**
+     * A path inside Fort Vale, such as "/contracts/3", as a full link.
+     */
+    public static function path(string $path): string
+    {
+        return rtrim((string) config('app.url'), '/').'/'.ltrim($path, '/');
+    }
 }

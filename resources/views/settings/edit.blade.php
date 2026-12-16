@@ -89,6 +89,21 @@
                 @endforeach
             </fieldset>
             <fieldset class="settings-fields check-list">
+                <legend>Bell by area</legend>
+                <p class="muted small">Choose what each part of Fort Vale sends you. Lone working and fire roll call alerts always arrive.</p>
+                <div class="bell-areas">
+                    @foreach (\App\Support\BellAreas::all() as $area => $areaLabel)
+                        <label for="bell-area-{{ $area }}">{{ $areaLabel }}</label>
+                        <select id="bell-area-{{ $area }}" name="bell_areas[{{ $area }}]">
+                            @foreach (\App\Support\BellAreas::CHOICES as $choice => $choiceLabel)
+                                <option value="{{ $choice }}" @selected(old("bell_areas.{$area}", $user->bellChoiceFor($area)) === $choice)>{{ $choiceLabel }}</option>
+                            @endforeach
+                        </select>
+                    @endforeach
+                </div>
+                @error('bell_areas.*') <p class="field-error">{{ $message }}</p> @enderror
+            </fieldset>
+            <fieldset class="settings-fields check-list">
                 <legend>Email me a summary of my bell</legend>
                 <p class="muted small">Reminders and alerts in the bell, gathered into one email instead of checking the bell. Sent at 7:30.</p>
                 @foreach (\App\Models\User::DIGEST_FREQUENCIES as $value => $label)
