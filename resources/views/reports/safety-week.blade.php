@@ -13,6 +13,7 @@
             @if ($next)
                 <a href="{{ route('reports.safety-week', ['week' => $next]) }}" class="btn">Week after <x-icon name="chevron-right" :size="16" /></a>
             @endif
+            <a href="{{ route('reports.scheduled') }}" class="btn"><x-icon name="inbox" :size="16" /> Email me this</a>
             <button type="button" class="btn" data-print><x-icon name="printer" :size="16" /> Print</button>
         </div>
     </div>

@@ -43,6 +43,9 @@ Schedule::command('reminders:send --lone-working')->everyFiveMinutes()->name('fo
 // Desks nobody checked in to by the release time are freed (only if a release time is set).
 Schedule::command('desks:release-no-shows')->everyFifteenMinutes()->weekdays()->between('09:00', '13:00')->name('fortvale-release-no-show-desks')->withoutOverlapping();
 
+// Reports people asked to be emailed as a PDF, on Mondays and the 1st of the month.
+Schedule::command('reports:send-scheduled')->dailyAt('06:45')->name('fortvale-scheduled-reports')->withoutOverlapping();
+
 // Closes tickets left resolved for TICKETS_AUTO_CLOSE_DAYS, and reopens waiting tickets whose date has come.
 Schedule::command('tickets:housekeeping')->dailyAt('06:30')->name('fortvale-ticket-housekeeping')->withoutOverlapping();
 

@@ -11,6 +11,7 @@ use App\Http\Controllers\QrLabelController;
 use App\Http\Controllers\RegisterExportController;
 use App\Http\Controllers\SafetyWeekReportController;
 use App\Http\Controllers\SatisfactionReportController;
+use App\Http\Controllers\ScheduledReportController;
 use App\Http\Controllers\SpaceReportController;
 use App\Http\Controllers\TrainingGapsController;
 use Illuminate\Support\Facades\Route;
@@ -59,6 +60,13 @@ Route::prefix('reports')->name('reports.')->middleware('can:reports.carbon')->co
 Route::prefix('reports')->name('reports.')->middleware('can:expiring-soon')->controller(ExpiringSoonReportController::class)->group(function () {
     Route::get('/expiring', 'index')->name('expiring');
     Route::get('/expiring/export', 'export')->name('expiring.export');
+});
+
+// Reports: which reports I get emailed as a PDF.
+Route::prefix('reports/emailed')->name('reports.scheduled')->controller(ScheduledReportController::class)->group(function () {
+    Route::get('/', 'index');
+    Route::put('/', 'update')->name('.update');
+    Route::get('/{report}.pdf', 'preview')->where('report', '[a-z_]+')->name('.preview');
 });
 
 // Reports: a week of health and safety at a glance.

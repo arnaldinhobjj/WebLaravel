@@ -9,6 +9,7 @@
             <p class="page-sub">Certificates, contracts, insurance, licences, training and permits that run out in the next {{ $days }} days, from the registers you can see. Anything that has already run out with nothing to replace it shows at the top.</p>
         </div>
         <div class="page-head-actions">
+            <a href="{{ route('reports.scheduled') }}" class="btn"><x-icon name="inbox" :size="16" /> Email me this</a>
             <a href="{{ route('reports.expiring.export', array_filter(['days' => $days, 'source' => $source])) }}" class="btn"><x-icon name="download" :size="16" /> Export CSV</a>
         </div>
     </div>
