@@ -16,7 +16,7 @@
             </p>
         </div>
         <div class="page-head-actions">
-            <a href="{{ route('purchase-orders.export', array_filter($filters)) }}" class="btn"><x-icon name="download" :size="16" /> Export CSV</a>
+            <x-export-links :url="route('purchase-orders.export', array_filter($filters))" />
             @can('purchase_orders.create')
                 <a href="{{ route('purchase-orders.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> New purchase order</a>
             @endcan

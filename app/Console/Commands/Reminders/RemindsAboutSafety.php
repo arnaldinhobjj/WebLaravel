@@ -16,6 +16,8 @@ use App\Models\FireRiskAssessment;
 use App\Models\Forklift;
 use App\Models\ForkliftOperator;
 use App\Models\Fridge;
+use App\Models\Incident;
+use App\Models\InspectionSchedule;
 use App\Models\Ladder;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
@@ -33,7 +35,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * The daily reminders for health and safety: corrective and meeting actions, fire alarm tests, PPE, substances, extinguishers, risk reviews, asbestos, lifting equipment, safety checks and registers, fridges and the safety week summary.
+ * The daily reminders for health and safety: corrective and meeting actions, fire alarm tests, PPE, substances, extinguishers, risk reviews, RIDDOR reports, scheduled inspections, asbestos, lifting equipment, safety checks and registers, fridges and the safety week summary.
  * Used by the reminders:send command, whose constants and helpers they use.
  */
 trait RemindsAboutSafety
@@ -229,6 +231,80 @@ trait RemindsAboutSafety
                 "risk-review:{$risk->id}:{$risk->review_on->toDateString()}:{$milestone}",
                 $recipients,
                 new DueDateReminder($title, ucfirst($risk->level()).' risk, scored '.$risk->score().' · review it to score it again and set the next date.', route('risks.show', $risk, false)),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Incidents reportable to HSE under RIDDOR and not reported yet: 5 and 2
+     * days before the report is due, on the day, and once when it's late. The
+     * investigator is reminded when they can edit incidents; otherwise everyone who can.
+     */
+    private function remindAboutRiddor(): int
+    {
+        $sent = 0;
+        $investigators = null;
+        $incidents = Incident::with('owner.tags', 'owner.department.tags')->whereNotNull('riddor_category')->where('riddor_category', '!=', 'none')
+            ->whereNull('riddor_reported_on')->whereDate('occurred_at', '>=', today()->subDays(60))->get();
+
+        foreach ($incidents as $incident) {
+            $due = $incident->riddorDueOn();
+            if ($due === null) {
+                continue;
+            }
+            $overdue = $due->lt(today());
+            $milestone = $overdue ? 'overdue' : $this->milestone($due, self::RIDDOR_MILESTONES);
+            if ($milestone === null) {
+                continue;
+            }
+
+            $recipients = $incident->owner?->hasPermission('incidents.edit')
+                ? collect([$incident->owner])
+                : ($investigators ??= $this->peopleWhoCan('incidents.edit'));
+            $sent += $this->sendOnce(
+                "riddor:{$incident->id}:{$due->toDateString()}:{$milestone}",
+                $recipients,
+                new DueDateReminder(
+                    ($overdue ? "RIDDOR report overdue since {$due->format('j M')}" : ($milestone === 0 ? 'RIDDOR report due today' : "RIDDOR report due {$due->format('j M')}")).": #{$incident->id} {$incident->title}",
+                    Incident::RIDDOR[$incident->riddor_category]['label'].'. Report it to HSE, then note the date on the incident.',
+                    route('incidents.show', $incident, false).'#riddor',
+                ),
+            );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Scheduled inspections: the day before, on the day, and once when
+     * overdue. The assignee is reminded; with nobody assigned, everyone who
+     * manages inspections.
+     */
+    private function remindAboutScheduledInspections(): int
+    {
+        $sent = 0;
+        $managers = null;
+        $schedules = InspectionSchedule::with(['template', 'assignee'])->whereDate('next_due_on', '<=', today()->addDays(max(self::SCHEDULED_INSPECTION_MILESTONES)))->get();
+
+        foreach ($schedules as $schedule) {
+            $overdue = $schedule->next_due_on->lt(today());
+            $milestone = $overdue ? 'overdue' : $this->milestone($schedule->next_due_on, self::SCHEDULED_INSPECTION_MILESTONES);
+            if ($milestone === null) {
+                continue;
+            }
+
+            $recipients = $schedule->assignee?->isActive() ? collect([$schedule->assignee]) : ($managers ??= $this->peopleWhoCan('inspections.edit'));
+            $title = match (true) {
+                $overdue => "Inspection overdue since {$schedule->next_due_on->format('j M')}: {$schedule->template->name}",
+                $milestone === 0 => "Inspection due today: {$schedule->template->name}",
+                default => "Inspection due tomorrow: {$schedule->template->name}",
+            };
+            $sent += $this->sendOnce(
+                "inspection-schedule:{$schedule->id}:{$schedule->next_due_on->toDateString()}:{$milestone}",
+                $recipients,
+                new DueDateReminder($title, collect([$schedule->location, $schedule->frequencyLabel()])->filter()->implode(' · '), route('inspections.schedule', [], false)),
             );
         }
 

@@ -9,11 +9,13 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleReading;
 use App\Support\CurrentUser;
+use App\Support\CustomFields;
 use App\Support\Like;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -53,6 +55,7 @@ class VehicleController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $vehicle = Vehicle::create($this->validated($request, null));
+        CustomFields::save('vehicles', $vehicle, $request->input('custom', []));
 
         return redirect()->route('fleet.show', $vehicle)->with('status', "Added {$vehicle->registration}.");
     }
@@ -83,6 +86,7 @@ class VehicleController extends Controller
     public function update(Request $request, Vehicle $vehicle): RedirectResponse
     {
         $vehicle->update($this->validated($request, $vehicle));
+        CustomFields::save('vehicles', $vehicle, $request->input('custom', []));
 
         return redirect()->route('fleet.show', $vehicle)->with('status', 'Saved.');
     }
@@ -161,7 +165,8 @@ class VehicleController extends Controller
     {
         $request->merge(['registration' => ParkingPermit::normaliseRegistration((string) $request->input('registration'))]);
 
-        return $request->validate([
+        return Arr::except($request->validate([
+            ...CustomFields::rules('vehicles'),
             'registration' => ['required', 'string', 'min:2', 'max:12', Rule::unique(Vehicle::class, 'registration')->ignore($vehicle)],
             'make_model' => ['required', 'string', 'max:80'],
             'kind' => ['required', Rule::in(array_keys(Vehicle::KINDS))],
@@ -170,7 +175,7 @@ class VehicleController extends Controller
             'mot_due_on' => ['nullable', 'date'],
             'service_due_on' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:2000'],
-        ], ['registration.unique' => 'That vehicle is already on the fleet.']);
+        ], ['registration.unique' => 'That vehicle is already on the fleet.'], CustomFields::attributes('vehicles')), 'custom');
     }
 
     /**

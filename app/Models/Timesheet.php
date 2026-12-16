@@ -80,7 +80,7 @@ class Timesheet extends Model
      */
     public function isVisibleTo(User $viewer): bool
     {
-        return $viewer->can('timesheets.approve') || $this->user_id === $viewer->id || $this->user?->manager_id === $viewer->id;
+        return $viewer->can('timesheets.approve') || $this->user_id === $viewer->id || in_array((int) $this->user?->manager_id, $viewer->managerIdsCovered(), true);
     }
 
     /**
@@ -89,6 +89,6 @@ class Timesheet extends Model
     public function mayBeDecidedBy(User $viewer): bool
     {
         return $this->status === 'submitted' && $this->user_id !== $viewer->id
-            && ($viewer->can('timesheets.approve') || $this->user?->manager_id === $viewer->id);
+            && ($viewer->can('timesheets.approve') || in_array((int) $this->user?->manager_id, $viewer->managerIdsCovered(), true));
     }
 }

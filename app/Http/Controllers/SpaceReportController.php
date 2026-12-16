@@ -114,8 +114,48 @@ class SpaceReportController extends Controller
                 'people' => $perWeekday->get($iso) ? round(($inOffice[$iso] ?? 0) / $perWeekday[$iso], 1) : 0,
             ]),
             'rooms' => $roomRows,
+            'deskHeat' => $desks->sortBy('code')->values()->map(fn (Desk $desk): array => [
+                'desk' => $desk,
+                'cells' => collect(self::WEEKDAYS)->map(fn (string $label, int $iso): int => $this->percent(
+                    $deskBookings->filter(fn (DeskBooking $booking): bool => $booking->desk_id === $desk->id && $booking->booked_on->dayOfWeekIso === $iso)->count(),
+                    $perWeekday->get($iso, 0),
+                ))->all(),
+            ]),
+            'roomHeat' => $this->roomHeat($roomBookings->flatten(1), $workdaySet, $perWeekday, $rooms->count()),
             'roomPercent' => $this->percent((int) $roomRows->sum(fn (array $row): float => $row['hours'] * 60), $rooms->count() * $workdays->count() * (self::DAY_ENDS - self::DAY_STARTS) * 60),
         ];
+    }
+
+    /**
+     * How busy the rooms are, weekday by hour: the share of room-hours booked.
+     *
+     * @param  Collection<int, RoomBooking>  $bookings
+     * @param  array<string, true>  $workdays  dates as Y-m-d
+     * @param  Collection<int, int>  $perWeekday  how many of each weekday the period has
+     * @return array<int, array<int, int>> weekday (1 = Monday) => hour => percent
+     */
+    private function roomHeat(Collection $bookings, array $workdays, Collection $perWeekday, int $roomCount): array
+    {
+        $hours = range(self::DAY_STARTS, self::DAY_ENDS - 1);
+        $minutes = array_fill_keys(array_keys(self::WEEKDAYS), array_fill_keys($hours, 0));
+
+        foreach ($bookings as $booking) {
+            for ($day = CarbonImmutable::parse($booking->starts_at)->startOfDay(); $day->lt($booking->ends_at); $day = $day->addDay()) {
+                if (! isset($workdays[$day->toDateString()])) {
+                    continue;
+                }
+                foreach ($hours as $hour) {
+                    $start = $booking->starts_at->greaterThan($day->setTime($hour, 0)) ? $booking->starts_at : $day->setTime($hour, 0);
+                    $end = $booking->ends_at->lessThan($day->setTime($hour + 1, 0)) ? $booking->ends_at : $day->setTime($hour + 1, 0);
+                    if ($end->greaterThan($start)) {
+                        $minutes[$day->dayOfWeekIso][$hour] += (int) $start->diffInMinutes($end);
+                    }
+                }
+            }
+        }
+
+        return collect($minutes)->map(fn (array $byHour, int $iso): array => collect($byHour)
+            ->map(fn (int $used): int => $this->percent($used, $roomCount * $perWeekday->get($iso, 0) * 60))->all())->all();
     }
 
     /**

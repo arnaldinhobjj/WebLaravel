@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Throwable;
 
-#[Signature('reminders:send {--lone-working : Only check for lone workers who have missed a check-in} {--fridges : Only check for fridges with no reading yet today}')]
+#[Signature('reminders:send {--lone-working : Only check for lone workers who have missed a check-in} {--fridges : Only check for fridges with no reading yet today} {--ticket-targets : Only warn about tickets near or past their response targets}')]
 #[Description('Puts reminders in the bell for contract notice dates, warranties, training, corrective actions, supplier certificates, vehicle MOTs and services, fire alarm tests, PPE, substance reviews, post waiting to be collected, extinguisher services, overdue cleaning and water checks, site inductions running out, equipment calibration, missed lone-worker check-ins, on-call weeks, supplies requests waiting, pest control visits, meeting actions, risk reviews, maintenance tasks, supplier invoices, overdue work orders, overdue tickets, PAT retests, DSE assessments, dock bookings, return-to-work interviews, asbestos re-inspections, lifting equipment examinations, unread fridges, out-of-hours requests waiting, emergency lights, fire doors, ladders, defibrillators, eyewash stations and spill kits needing attention, and leavers’ last days')]
 class SendDueDateReminders extends Command
 {
@@ -81,6 +81,12 @@ class SendDueDateReminders extends Command
 
     /** Days before a risk's next review that whoever reviews it is reminded. */
     public const RISK_REVIEW_MILESTONES = [7, 0];
+
+    /** Days before a scheduled inspection is due that whoever does it is reminded. */
+    public const SCHEDULED_INSPECTION_MILESTONES = [1, 0];
+
+    /** Days before a RIDDOR report is due to HSE that the investigator is reminded. */
+    public const RIDDOR_MILESTONES = [5, 2, 0];
 
     /** Days after a risk's review date that whoever reviews it is chased, once. */
     public const RISK_REVIEW_OVERDUE_DAYS = 1;
@@ -150,7 +156,7 @@ class SendDueDateReminders extends Command
         'remindAboutWaitingPost', 'remindAboutExtinguishers', 'remindAboutCleaning',
         'remindAboutWaterChecks', 'remindAboutInductions', 'remindAboutCalibration',
         'remindAboutOnCall', 'remindAboutWaitingSupplies', 'remindAboutPestVisit',
-        'remindAboutMeetingActions', 'remindAboutRiskReviews', 'remindAboutMaintenanceTasks',
+        'remindAboutMeetingActions', 'remindAboutRiskReviews', 'remindAboutRiddor', 'remindAboutScheduledInspections', 'remindAboutMaintenanceTasks',
         'remindAboutSupplierInvoices', 'remindAboutOverdueWorkOrders', 'remindAboutOverdueTickets', 'remindAboutPatRetests',
         'remindAboutDse', 'remindAboutDocksTomorrow', 'remindAboutReturnToWork',
         'remindAboutAsbestos', 'remindAboutLiftingEquipment', 'remindAboutOutOfHours',
@@ -169,6 +175,13 @@ class SendDueDateReminders extends Command
 
         if ($this->option('fridges')) {
             $sent = $this->remindAboutFridges();
+            $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
+
+            return self::SUCCESS;
+        }
+
+        if ($this->option('ticket-targets')) {
+            $sent = $this->remindAboutTicketTargets();
             $this->info("Sent {$sent} ".str('reminder')->plural($sent).'.');
 
             return self::SUCCESS;
@@ -222,6 +235,21 @@ class SendDueDateReminders extends Command
         $reached = array_filter($milestones, fn (int $milestone): bool => $daysLeft >= 0 && $daysLeft <= $milestone);
 
         return $reached === [] ? null : min($reached);
+    }
+
+    /**
+     * Records that a reminder with this key went, for reminders sent some
+     * other way than sendOnce(). False if it already went.
+     */
+    private function markSent(string $key): bool
+    {
+        try {
+            DB::connection(config('fortvale.connections.people'))->table('sent_reminders')->insert(['reminder_key' => $key, 'sent_at' => now()]);
+        } catch (UniqueConstraintViolationException) {
+            return false;
+        }
+
+        return true;
     }
 
     /**

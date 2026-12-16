@@ -6,7 +6,10 @@
     <div class="page-head">
         <div>
             <h2 class="section-title">Desks <x-icon name="key" :size="26" class="title-icon" /></h2>
-            <p class="page-sub">Book a hot desk for the day, up to {{ \App\Models\Desk::BOOK_AHEAD_DAYS }} days ahead. One desk per person per day.</p>
+            <p class="page-sub">Book a hot desk for the day, up to {{ \App\Models\Desk::BOOK_AHEAD_DAYS }} days ahead. One desk per person per day.@if ($releaseAt) Check in when you arrive: desks nobody has checked in to by {{ $releaseAt }} are freed.@endif</p>
+        </div>
+        <div class="page-head-actions">
+            <a href="{{ route('floor-plans.index') }}" class="btn">Book from a floor plan</a>
         </div>
     </div>
 
@@ -36,7 +39,13 @@
                                 @if ($desk->out_of_use)
                                     <span class="pill status-closed">Out of use</span>
                                 @elseif ($booking)
-                                    <span>{{ $booking->user_id === auth()->id() ? 'Yours' : $booking->user->name }}</span>
+                                    <span>{{ $booking->user_id === auth()->id() ? 'Yours' : $booking->user->name }}@if ($booking->checked_in_at) <span class="muted small" title="Checked in {{ $booking->checked_in_at->format('H:i') }}">· in</span>@endif</span>
+                                    @if ($booking->user_id === auth()->id() && $booking->canCheckIn())
+                                        <form method="POST" action="{{ route('desks.check-in', $booking) }}">
+                                            @csrf
+                                            <button type="submit" class="btn btn-sm btn-primary">Check in</button>
+                                        </form>
+                                    @endif
                                     @if ($booking->user_id === auth()->id() || auth()->user()->can('desks.edit'))
                                         <form method="POST" action="{{ route('desks.cancel', $booking) }}">
                                             @csrf
@@ -55,6 +64,7 @@
                                 @endif
                             </div>
                             @can('desks.edit')
+                                <a href="{{ route('desks.here', $desk) }}" class="link-btn small muted">QR</a>
                                 <form method="POST" action="{{ route('desks.toggle', $desk) }}" @if (! $desk->out_of_use) data-confirm="Take {{ $desk->code }} out of use? Its bookings from today will be cancelled." @endif>
                                     @csrf
                                     <button type="submit" class="link-btn small muted">{{ $desk->out_of_use ? 'Back in use' : 'Out of use' }}</button>
@@ -74,12 +84,38 @@
                 @else
                     <ul class="plain-list">
                         @foreach ($mine as $booking)
-                            <li><a href="{{ route('desks.index', ['date' => $booking->booked_on->toDateString()]) }}">{{ $booking->booked_on->isToday() ? 'Today' : $booking->booked_on->format('D j M') }}</a> · {{ $booking->desk->code }}</li>
+                            <li>
+                                <a href="{{ route('desks.index', ['date' => $booking->booked_on->toDateString()]) }}">{{ $booking->booked_on->isToday() ? 'Today' : $booking->booked_on->format('D j M') }}</a> · {{ $booking->desk->code }}
+                                @if ($booking->checked_in_at)
+                                    <span class="muted small">· checked in {{ $booking->checked_in_at->format('H:i') }}</span>
+                                @elseif ($booking->canCheckIn())
+                                    <form method="POST" action="{{ route('desks.check-in', $booking) }}" class="desk-checkin-form">
+                                        @csrf
+                                        <button type="submit" class="link-btn small">Check in</button>
+                                    </form>
+                                @endif
+                            </li>
                         @endforeach
                     </ul>
                 @endif
             </div>
             @can('desks.edit')
+                <form method="POST" action="{{ route('desks.release') }}" class="card">
+                    @csrf
+                    @method('PUT')
+                    <h3 class="sub-title">No-shows</h3>
+                    <label class="field">
+                        <span>Free booked desks nobody has checked in to by</span>
+                        <select name="release_at">
+                            <option value="">Never: keep them all day</option>
+                            @foreach (\App\Support\DeskRelease::TIMES as $time)
+                                <option value="{{ $time }}" @selected($releaseAt === $time)>{{ $time }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <p class="muted small">People check in on this page, or by scanning the QR code on the desk (open a desk’s “QR” link to print it). They get a bell message when their desk is freed.</p>
+                    <button type="submit" class="btn">Save</button>
+                </form>
                 <form method="POST" action="{{ route('desks.store') }}" class="card">
                     @csrf
                     <h3 class="sub-title">Add a desk</h3>

@@ -9,7 +9,7 @@
             <p class="page-sub">Greenhouse gas emissions from {{ $from->format('j M Y') }} to {{ $to->format('j M Y') }}, worked out from meter readings, fleet fuel, refrigerant top-ups, waste collections and business mileage, using the UK government’s {{ $factorsYear }} conversion factors. Only what’s been recorded counts.</p>
         </div>
         <div class="page-head-actions">
-            <a href="{{ route('reports.carbon.export', ['period' => $period]) }}" class="btn"><x-icon name="download" :size="16" /> Export CSV</a>
+            <x-export-links :url="route('reports.carbon.export', ['period' => $period])" />
         </div>
     </div>
 

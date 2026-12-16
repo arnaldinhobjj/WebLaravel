@@ -6,6 +6,7 @@ use App\Http\Controllers\DrivingLicenceController;
 use App\Http\Controllers\DseController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\FirstAidController;
+use App\Http\Controllers\FloorPlanController;
 use App\Http\Controllers\HealthSurveillanceController;
 use App\Http\Controllers\InductionController;
 use App\Http\Controllers\LeaverController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\ThanksController;
 use App\Http\Controllers\TimesheetController;
 use App\Http\Controllers\ToolboxTalkController;
 use App\Http\Controllers\TrainingController;
+use App\Http\Controllers\TrainingQuizController;
 use App\Http\Controllers\TrainingRequestController;
 use App\Http\Controllers\WhereaboutsController;
 use Illuminate\Support\Facades\Route;
@@ -139,7 +141,19 @@ Route::prefix('desks')->name('desks.')->middleware('can:desks.view')->controller
     Route::post('/', 'store')->middleware('can:desks.edit')->name('store');
     Route::post('/{desk}/book', 'book')->whereNumber('desk')->middleware('can:desks.book')->name('book');
     Route::post('/{desk}/toggle', 'toggle')->whereNumber('desk')->middleware('can:desks.edit')->name('toggle');
+    Route::get('/{desk}/here', 'here')->whereNumber('desk')->name('here');
+    Route::post('/bookings/{booking}/check-in', 'checkIn')->whereNumber('booking')->name('check-in');
+    Route::put('/release', 'saveRelease')->middleware('can:desks.edit')->name('release');
     Route::delete('/bookings/{booking}', 'cancel')->whereNumber('booking')->name('cancel');
+});
+
+// Floor plans: desks and rooms on a map of each floor, to book from.
+Route::prefix('floor-plans')->name('floor-plans.')->middleware('can:desks.view')->controller(FloorPlanController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::post('/', 'store')->middleware('can:desks.edit')->name('store');
+    Route::get('/{floorPlan}', 'show')->whereNumber('floorPlan')->name('show');
+    Route::post('/{floorPlan}/place', 'place')->whereNumber('floorPlan')->middleware('can:desks.edit')->name('place');
+    Route::delete('/{floorPlan}', 'destroy')->whereNumber('floorPlan')->middleware('can:desks.edit')->name('destroy');
 });
 
 // Lockers: banks of lockers and who has each one.
@@ -251,6 +265,13 @@ Route::prefix('toolbox-talks')->name('toolbox-talks.')->middleware('can:toolbox_
     Route::delete('/{talk}', 'destroy')->whereNumber('talk')->name('destroy');
 });
 
+// Training quizzes: anyone can take one; passing records the course.
+Route::prefix('quizzes')->name('quizzes.')->controller(TrainingQuizController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('/{course}', 'show')->whereNumber('course')->name('show');
+    Route::post('/{course}', 'submit')->whereNumber('course')->middleware('throttle:10,1')->name('submit');
+});
+
 // Training requests: anyone asks, their manager decides, training administrators book.
 Route::prefix('training-requests')->name('training-requests.')->middleware('can:training_requests.view')->controller(TrainingRequestController::class)->group(function () {
     Route::get('/', 'index')->name('index');
@@ -270,6 +291,8 @@ Route::prefix('training')->name('training.')->middleware('can:training.view')->c
     Route::post('/courses', 'storeCourse')->middleware('can:training.edit')->name('courses.store');
     Route::put('/courses/{course}', 'updateCourse')->whereNumber('course')->middleware('can:training.edit')->name('courses.update');
     Route::delete('/courses/{course}', 'destroyCourse')->whereNumber('course')->middleware('can:training.delete')->name('courses.destroy');
+    Route::get('/courses/{course}/quiz', [TrainingQuizController::class, 'edit'])->whereNumber('course')->middleware('can:training.edit')->name('quiz.edit');
+    Route::put('/courses/{course}/quiz', [TrainingQuizController::class, 'update'])->whereNumber('course')->middleware('can:training.edit')->name('quiz.update');
     Route::post('/records', 'storeRecord')->middleware('can:training.create')->name('records.store');
     Route::delete('/records/{record}', 'destroyRecord')->whereNumber('record')->middleware('can:training.delete')->name('records.destroy');
 });

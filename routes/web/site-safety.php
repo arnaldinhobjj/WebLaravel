@@ -10,6 +10,7 @@ use App\Http\Controllers\FireRiskController;
 use App\Http\Controllers\FireSafetyController;
 use App\Http\Controllers\ForkliftController;
 use App\Http\Controllers\InspectionController;
+use App\Http\Controllers\InspectionScheduleController;
 use App\Http\Controllers\LadderController;
 use App\Http\Controllers\LevController;
 use App\Http\Controllers\LostItemController;
@@ -80,6 +81,10 @@ Route::prefix('inspections')->name('inspections.')->middleware('can:inspections.
     Route::get('/checklists/{template}/edit', 'editTemplate')->whereNumber('template')->middleware('can:inspections.edit')->name('templates.edit');
     Route::put('/checklists/{template}', 'updateTemplate')->whereNumber('template')->middleware('can:inspections.edit')->name('templates.update');
     Route::delete('/checklists/{template}', 'destroyTemplate')->whereNumber('template')->middleware('can:inspections.edit')->name('templates.destroy');
+    Route::get('/schedule', [InspectionScheduleController::class, 'index'])->name('schedule');
+    Route::post('/schedule', [InspectionScheduleController::class, 'store'])->middleware('can:inspections.edit')->name('schedule.store');
+    Route::delete('/schedule/{schedule}', [InspectionScheduleController::class, 'destroy'])->whereNumber('schedule')->middleware('can:inspections.edit')->name('schedule.destroy');
+    Route::post('/schedule/{schedule}/start', [InspectionScheduleController::class, 'start'])->whereNumber('schedule')->middleware('can:inspections.create')->name('schedule.start');
     Route::post('/items/{item}/actions', 'storeAction')->whereNumber('item')->middleware('can:inspections.edit')->name('items.actions.store');
     Route::get('/{inspection}', 'show')->whereNumber('inspection')->name('show');
     Route::put('/{inspection}', 'update')->whereNumber('inspection')->middleware('can:inspections.create')->name('update');

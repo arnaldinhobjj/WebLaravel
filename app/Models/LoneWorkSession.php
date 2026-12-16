@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Geo;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -13,7 +14,7 @@ use Illuminate\Support\Carbon;
  * they are finished; a missed check-in or a finish time that has passed makes
  * the session overdue, so someone can go and look for them.
  */
-#[Fillable(['user_id', 'location', 'activity', 'phone', 'check_every_minutes', 'started_at', 'expected_end_at', 'last_check_in_at', 'ended_at', 'ended_by_id', 'end_note'])]
+#[Fillable(['user_id', 'location', 'activity', 'phone', 'check_every_minutes', 'started_at', 'expected_end_at', 'last_check_in_at', 'check_in_latitude', 'check_in_longitude', 'check_in_accuracy_metres', 'ended_at', 'ended_by_id', 'end_note'])]
 class LoneWorkSession extends Model
 {
     /**
@@ -33,6 +34,7 @@ class LoneWorkSession extends Model
     {
         return [
             'user_id' => 'integer', 'ended_by_id' => 'integer', 'check_every_minutes' => 'integer',
+            'check_in_latitude' => 'float', 'check_in_longitude' => 'float', 'check_in_accuracy_metres' => 'integer',
             'started_at' => 'datetime', 'expected_end_at' => 'datetime', 'last_check_in_at' => 'datetime', 'ended_at' => 'datetime',
         ];
     }
@@ -70,6 +72,14 @@ class LoneWorkSession extends Model
         $regular = $this->last_check_in_at->copy()->addMinutes($this->check_every_minutes);
 
         return $regular->lt($this->expected_end_at) ? $regular : $this->expected_end_at->copy();
+    }
+
+    /**
+     * The last check-in's position on a map, when the phone shared it.
+     */
+    public function checkInMapUrl(): ?string
+    {
+        return Geo::mapUrl($this->check_in_latitude, $this->check_in_longitude);
     }
 
     public function isOverdue(): bool

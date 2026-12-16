@@ -6,6 +6,10 @@
     $link = fn (array $changes) => route('stock.index', array_filter(array_merge(['tab' => $tab === 'all' ? null : $tab] + $filters, $changes), fn ($v) => $v !== null && $v !== ''));
 @endphp
 
+@push('head')
+    <script src="{{ asset('js/barcode-scan.js') }}?v={{ filemtime(public_path('js/barcode-scan.js')) }}" defer></script>
+@endpush
+
 @section('content')
     <div class="page-head">
         <div>
@@ -20,7 +24,8 @@
             <a href="{{ route('stock.stocktakes.index') }}" class="btn"><x-icon name="check" :size="16" /> Stocktakes</a>
             <a href="{{ route('stock.reorder.index') }}" class="btn"><x-icon name="package" :size="16" /> Reorder</a>
             <a href="{{ route('stock.batches.expiring') }}" class="btn"><x-icon name="clock" :size="16" /> Expiring</a>
-            <a href="{{ route('stock.export', array_filter($filters)) }}" class="btn"><x-icon name="download" :size="16" /> Export CSV</a>
+            <a href="{{ route('stock.labels') }}" class="btn">Shelf labels</a>
+            <x-export-links :url="route('stock.export', array_filter($filters))" />
             @can('stock.create')
                 <a href="{{ route('stock.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> New item</a>
             @endcan
@@ -42,6 +47,12 @@
             <x-icon name="search" :size="16" />
             <input type="search" name="q" value="{{ $filters['q'] }}" placeholder="Item or SKU" autocomplete="off">
         </label>
+        <span class="scan-inline" data-scan="lookup">
+            <input type="hidden" data-scan-field>
+            <button type="button" class="btn" data-scan-camera>Scan with camera</button>
+            <video hidden playsinline muted class="scan-video"></video>
+            <span class="scan-message" data-scan-message aria-live="polite"></span>
+        </span>
         <label class="field-inline">
             <span>Warehouse</span>
             <select name="warehouse">

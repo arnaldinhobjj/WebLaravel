@@ -42,7 +42,8 @@
     </details>
 
     <details class="card ai-panel">
-        <summary><strong>Instructions for your AIs</strong> <span class="muted small">{{ $settings->system_prompt ? 'set' : 'none' }} · <a href="{{ route('ai.skills') }}">skills</a></span></summary>
+        <summary><strong>Instructions for your AIs</strong> <span class="muted small">{{ $settings->system_prompt ? 'set' : 'none' }}</span></summary>
+        <p class="muted small">Reusable instructions live in <a href="{{ route('ai.skills') }}">skills</a>.</p>
         <form method="POST" action="{{ route('ai.settings') }}" class="ai-settings">
             @csrf @method('PUT')
             <label class="field">

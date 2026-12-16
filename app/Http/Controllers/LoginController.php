@@ -30,7 +30,7 @@ class LoginController extends Controller
 
     public function create(): View
     {
-        return view('auth.login');
+        return view('auth.login', ['providers' => SocialLoginController::configuredProviders()]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -54,14 +54,27 @@ class LoginController extends Controller
 
         // Only checked once the password is right, so it doesn't tell strangers which accounts exist.
         $deactivated = false;
-        $signedIn = Auth::attemptWhen($credentials, function (User $user) use (&$deactivated): bool {
+        $needsCode = null;
+        $signedIn = Auth::attemptWhen($credentials, function (User $user) use (&$deactivated, &$needsCode): bool {
             $deactivated = ! $user->isActive();
+            if (! $deactivated && $user->hasTwoFactor()) {
+                $needsCode = $user;
+
+                return false;
+            }
 
             return ! $deactivated;
         }, $request->boolean('remember'));
 
         if ($deactivated) {
             throw ValidationException::withMessages(['email' => 'This account has been deactivated. Ask whoever looks after people in Fort Vale if you need it back.']);
+        }
+
+        // Right password, but the code from their authenticator app comes next.
+        if ($needsCode !== null) {
+            RateLimiter::clear($throttleKey);
+
+            return TwoFactorChallengeController::startFor($request, $needsCode, $request->boolean('remember'));
         }
 
         if (! $signedIn) {

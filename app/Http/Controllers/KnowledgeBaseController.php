@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\KbArticle;
 use App\Models\KbArticleVote;
+use App\Services\Workspace;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -149,11 +151,13 @@ class KnowledgeBaseController extends Controller
             'summary' => ['nullable', 'string', 'max:300'],
             'body' => ['required', 'string', 'max:50000'],
             'is_published' => ['boolean'],
+            'help_for' => ['nullable', Rule::in(array_keys(Workspace::helpAreas()))],
         ]);
 
         return [
             'title' => $data['title'], 'category' => trim($data['category']), 'summary' => $data['summary'] ?? null,
             'body' => $data['body'], 'is_published' => $request->boolean('is_published'),
+            'help_for' => $data['help_for'] ?? null,
         ];
     }
 }

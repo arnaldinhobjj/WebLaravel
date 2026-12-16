@@ -18,6 +18,9 @@
                     <strong>{{ $daysSinceInjury }}</strong> {{ str('day')->plural($daysSinceInjury) }} since the last injury
                 </span>
             @endif
+            @can('incidents.edit')
+                <a href="{{ route('incidents.posters') }}" class="btn" title="Posters people scan to report a near miss without signing in">QR posters</a>
+            @endcan
             @can('incidents.create')
                 <a href="{{ route('incidents.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> Report an incident</a>
             @endcan
@@ -73,7 +76,7 @@
                 <tbody>
                     @foreach ($incidents as $incident)
                         <tr>
-                            <td><a href="{{ route('incidents.show', $incident) }}"><strong>#{{ $incident->id }} {{ $incident->title }}</strong></a><br><span class="muted small">Reported by {{ $incident->reporter?->name ?? 'someone' }}</span></td>
+                            <td><a href="{{ route('incidents.show', $incident) }}"><strong>#{{ $incident->id }} {{ $incident->title }}</strong></a><br><span class="muted small">Reported by {{ $incident->reporter?->name ?? 'someone' }}</span>@include('incidents._riddor-pill')</td>
                             <td>{{ $incident->typeLabel() }}</td>
                             <td>@include('incidents._severity')</td>
                             <td class="nowrap">{{ $incident->occurred_at->format('j M Y, H:i') }}</td>

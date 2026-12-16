@@ -80,8 +80,16 @@ class InspectionController extends Controller
 
         $items = $inspection->items()->get()->keyBy('id');
         foreach ($data['items'] ?? [] as $id => $answer) {
-            $items->get($id)?->fill(['result' => $answer['result'] ?? null, 'note' => ($answer['note'] ?? null) ?: null])->save();
+            $items->get($id)?->fill(['result' => $answer['result'] ?? null, 'note' => ($answer['note'] ?? null) ?: null]);
         }
+        // Follow-ups whose item didn't get the answer that asks them are cleared.
+        foreach ($items as $item) {
+            if (! $item->isAsked($items)) {
+                $item->fill(['result' => null, 'note' => null]);
+            }
+            $item->save();
+        }
+        $items = $items->filter(fn (InspectionItem $item): bool => $item->isAsked($items));
         $inspection->update(['notes' => $data['notes'] ?? null]);
 
         if (! $request->boolean('finish')) {
@@ -101,6 +109,9 @@ class InspectionController extends Controller
         }
 
         $inspection->update(['completed_at' => now()]);
+        if ($inspection->schedule !== null && $inspection->due_on !== null) {
+            $inspection->schedule->moveOnFrom($inspection->due_on);
+        }
         $failed = $items->filter->failed()->count();
 
         return redirect()->route('inspections.show', $inspection)->with('status', $failed === 0
@@ -180,6 +191,9 @@ class InspectionController extends Controller
         $items = InspectionTemplate::itemsFromText($data['items_text']);
         if ($items === []) {
             throw ValidationException::withMessages(['items_text' => 'Add at least one item.']);
+        }
+        if (str_starts_with($items[0], '> ')) {
+            throw ValidationException::withMessages(['items_text' => 'A follow-up (a line starting with >) needs an item above it.']);
         }
         if (count($items) > InspectionTemplate::MAX_ITEMS) {
             throw ValidationException::withMessages(['items_text' => 'A checklist can have at most '.InspectionTemplate::MAX_ITEMS.' items.']);

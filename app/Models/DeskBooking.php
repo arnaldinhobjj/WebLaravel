@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A desk booked by someone for one day. A desk has one booking a day, and a
- * person books one desk a day.
+ * person books one desk a day. They check in when they arrive; see DeskRelease.
  */
 #[Fillable(['desk_id', 'user_id', 'booked_on'])]
 class DeskBooking extends Model
@@ -23,7 +23,15 @@ class DeskBooking extends Model
      */
     protected function casts(): array
     {
-        return ['desk_id' => 'integer', 'user_id' => 'integer', 'booked_on' => 'date'];
+        return ['desk_id' => 'integer', 'user_id' => 'integer', 'booked_on' => 'date', 'checked_in_at' => 'datetime'];
+    }
+
+    /**
+     * Today's booking that its person can still check in to.
+     */
+    public function canCheckIn(): bool
+    {
+        return $this->booked_on->isToday() && $this->checked_in_at === null;
     }
 
     /**

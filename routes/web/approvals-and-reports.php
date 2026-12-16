@@ -5,10 +5,14 @@ use App\Http\Controllers\AssetReportController;
 use App\Http\Controllers\BudgetReportController;
 use App\Http\Controllers\CarbonReportController;
 use App\Http\Controllers\ComplianceReportController;
+use App\Http\Controllers\CsvImportController;
 use App\Http\Controllers\ExpiringSoonReportController;
 use App\Http\Controllers\ExportController;
+use App\Http\Controllers\QrLabelController;
 use App\Http\Controllers\RegisterExportController;
 use App\Http\Controllers\SafetyWeekReportController;
+use App\Http\Controllers\SatisfactionReportController;
+use App\Http\Controllers\ScheduledReportController;
 use App\Http\Controllers\SpaceReportController;
 use App\Http\Controllers\TrainingGapsController;
 use Illuminate\Support\Facades\Route;
@@ -17,6 +21,15 @@ use Illuminate\Support\Facades\Route;
 Route::get('/approvals', [ApprovalController::class, 'index'])->middleware('can:approvals')->name('approvals.index');
 
 // Exports: every CSV export I may download.
+Route::get('/reports/qr-labels', [QrLabelController::class, 'index'])->name('qr.labels.index');
+Route::get('/reports/qr-labels/{type}', [QrLabelController::class, 'show'])->name('qr.labels.show');
+Route::get('/scan/{type}/{id}', [QrLabelController::class, 'scan'])->whereNumber('id')->name('qr.scan');
+// Importing people, equipment and training records from a CSV file.
+Route::prefix('imports/{kind}')->name('imports.')->where(['kind' => 'people|equipment|training'])->controller(CsvImportController::class)->group(function () {
+    Route::get('/', 'show')->name('show');
+    Route::get('/template.csv', 'template')->name('template');
+    Route::post('/', 'store')->middleware('throttle:20,1')->name('store');
+});
 Route::get('/reports/exports', [ExportController::class, 'index'])->middleware('can:exports-page')->name('reports.exports');
 Route::get('/reports/exports/{register}', [RegisterExportController::class, 'show'])->name('reports.exports.register');
 
@@ -56,7 +69,15 @@ Route::prefix('reports')->name('reports.')->middleware('can:expiring-soon')->con
     Route::get('/expiring/export', 'export')->name('expiring.export');
 });
 
+// Reports: which reports I get emailed as a PDF.
+Route::prefix('reports/emailed')->name('reports.scheduled')->controller(ScheduledReportController::class)->group(function () {
+    Route::get('/', 'index');
+    Route::put('/', 'update')->name('.update');
+    Route::get('/{report}.pdf', 'preview')->where('report', '[a-z_]+')->name('.preview');
+});
+
 // Reports: a week of health and safety at a glance.
+Route::get('/reports/satisfaction', [SatisfactionReportController::class, 'index'])->middleware('can:tickets.view_all')->name('reports.satisfaction');
 Route::get('/reports/safety-week', [SafetyWeekReportController::class, 'index'])->middleware('can:safety-week')->name('reports.safety-week');
 
 // Reports: how much of the office is used, desks, rooms and days in.

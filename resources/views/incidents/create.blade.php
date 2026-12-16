@@ -12,7 +12,7 @@
         </div>
     </div>
 
-    <form method="POST" action="{{ route('incidents.store') }}" class="narrow-form">
+    <form method="POST" action="{{ route('incidents.store') }}" class="narrow-form" enctype="multipart/form-data">
         @csrf
         <div class="card">
             <label class="field">
@@ -66,6 +66,13 @@
                 <span>Description</span>
                 <textarea name="description" rows="7" required placeholder="What happened, who was involved, anyone hurt, what was done straight away." @error('description') aria-invalid="true" @enderror>{{ old('description', request('description')) }}</textarea>
                 @error('description') <p class="field-error">{{ $message }}</p> @enderror
+            </label>
+            <label class="field">
+                <span>Photos <small>(optional, up to 10)</small></span>
+                <input type="file" name="photos[]" multiple accept="image/*" class="file-picker" data-photo-markup>
+                <small class="muted">After choosing a photo you can draw arrows and circles on it to show where the problem is.</small>
+                @error('photos') <p class="field-error">{{ $message }}</p> @enderror
+                @error('photos.*') <p class="field-error">{{ $message }}</p> @enderror
             </label>
         </div>
         <div class="form-actions">

@@ -70,6 +70,7 @@
                 @error('notes') <p class="field-error">{{ $message }}</p> @enderror
             </label>
         </div>
+        <x-custom-fields area="suppliers" :record="$supplier" />
         <div class="form-actions">
             <a href="{{ $supplier->exists ? route('suppliers.show', $supplier) : route('suppliers.index') }}" class="btn">Cancel</a>
             <button type="submit" class="btn btn-primary">{{ $supplier->exists ? 'Save' : 'Add supplier' }}</button>

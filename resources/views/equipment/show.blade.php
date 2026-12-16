@@ -257,6 +257,7 @@
                     <p><button type="submit" class="link-btn danger">Remove this equipment</button></p>
                 </form>
             @endcan
+            <x-custom-field-values area="equipment" :record="$equipment" />
         </aside>
     </div>
 @endsection

@@ -24,6 +24,9 @@
                             <option value="{{ $supplier->id }}" @selected((string) old('supplier_id', $visit->supplier_id) === (string) $supplier->id)>{{ $supplier->name }}</option>
                         @endforeach
                     </select>
+                    @if (! $visit->exists && $requiredDocuments = \App\Support\ContractorDocuments::required())
+                        <small class="muted">Suppliers need these in date: {{ collect($requiredDocuments)->map(fn ($type) => \App\Models\SupplierCertificate::TYPES[$type])->implode(', ') }}.</small>
+                    @endif
                     @error('supplier_id') <p class="field-error">{{ $message }}</p> @enderror
                 </label>
                 <label class="field">

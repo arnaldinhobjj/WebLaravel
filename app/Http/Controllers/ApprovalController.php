@@ -37,6 +37,7 @@ class ApprovalController extends Controller
             'shiftSwaps' => Approvals::shiftSwaps($me)?->with(['shift', 'from', 'takenBy'])->orderBy('updated_at')->orderBy('id')->limit(self::LIMIT)->get(),
             'purchaseRequests' => Approvals::purchaseRequests($me)?->with('requestedBy')->orderBy('created_at')->orderBy('id')->limit(self::LIMIT)->get(),
             'cardLines' => Approvals::cardLines($me)?->with('card.holder')->orderBy('spent_on')->orderBy('id')->limit(self::LIMIT)->get(),
+            'covering' => $me->coveringFor(),
             'gifts' => Approvals::gifts($me)?->with('user')->orderBy('occurred_on')->orderBy('id')->limit(self::LIMIT)->get(),
         ]);
     }

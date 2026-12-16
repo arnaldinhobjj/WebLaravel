@@ -15,7 +15,7 @@
             <p class="page-sub">Equipment still in use or in store, as of {{ now()->format('j M Y') }}. Book value is written off in a straight line over each category’s useful life (or the item’s own), down to what it will still be worth at the end.</p>
         </div>
         <div class="page-head-actions">
-            <a href="{{ route('reports.assets.export') }}" class="btn"><x-icon name="download" :size="16" /> Export CSV</a>
+            <x-export-links :url="route('reports.assets.export')" />
         </div>
     </div>
 

@@ -14,13 +14,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Someone visiting the site: expected (pre-registered), on site (signed in)
  * or gone (signed out).
  */
-#[Fillable(['name', 'company', 'host_id', 'purpose', 'badge', 'expected_at', 'arrived_at', 'left_at', 'registered_by_id'])]
+#[Fillable(['name', 'company', 'email', 'host_id', 'purpose', 'badge', 'expected_at', 'arrived_at', 'left_at', 'registered_by_id'])]
 class Visitor extends Model
 {
     /** @use HasFactory<VisitorFactory> */
     use HasFactory;
 
     /** The tabs of the visitor log. */
+    /** Pass codes: 10 characters from 31, too many to guess. */
+    public const PASS_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ2345679';
+
+    public const PASS_LENGTH = 10;
+
     public const VIEWS = ['today' => 'Today', 'on_site' => 'On site', 'expected' => 'Expected', 'all' => 'All visits'];
 
     public function getConnectionName(): ?string
@@ -39,6 +44,9 @@ class Visitor extends Model
             'expected_at' => 'datetime',
             'arrived_at' => 'datetime',
             'left_at' => 'datetime',
+            'invited_at' => 'datetime',
+            'agreed_at' => 'datetime',
+            'agreement_version' => 'integer',
         ];
     }
 
@@ -56,6 +64,33 @@ class Visitor extends Model
     public function registeredBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'registered_by_id');
+    }
+
+    /**
+     * Gives the visit a pass code, once: the visitor shows or scans it at
+     * reception. No 0/O or 1/I, so it can be read out or typed.
+     */
+    public function issuePass(): string
+    {
+        if ($this->pass_code !== null) {
+            return $this->pass_code;
+        }
+
+        do {
+            $code = collect(range(1, self::PASS_LENGTH))->map(fn (): string => self::PASS_ALPHABET[random_int(0, strlen(self::PASS_ALPHABET) - 1)])->implode('');
+        } while (self::where('pass_code', $code)->exists());
+
+        $this->forceFill(['pass_code' => $code])->save();
+
+        return $code;
+    }
+
+    /**
+     * A pass code as typed or scanned: upper case, without spaces or dashes.
+     */
+    public static function normalisePassCode(string $code): string
+    {
+        return strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code));
     }
 
     public function isOnSite(): bool
@@ -116,7 +151,7 @@ class Visitor extends Model
     }
 
     /**
-     * Matches the name, company, badge or purpose.
+     * Matches the name, company, badge, purpose or pass code.
      *
      * @param  Builder<Visitor>  $query
      */
@@ -127,7 +162,8 @@ class Visitor extends Model
             ->whereRaw('lower(name) like ? escape \'!\'', [$like])
             ->orWhereRaw('lower(company) like ? escape \'!\'', [$like])
             ->orWhereRaw('lower(badge) like ? escape \'!\'', [$like])
-            ->orWhereRaw('lower(purpose) like ? escape \'!\'', [$like]));
+            ->orWhereRaw('lower(purpose) like ? escape \'!\'', [$like])
+            ->orWhere('pass_code', self::normalisePassCode($term)));
     }
 
     /**

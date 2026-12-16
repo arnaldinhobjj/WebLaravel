@@ -3,6 +3,7 @@
 use App\Models\ActionRun;
 use App\Models\AiTokenCall;
 use App\Models\BellNotification;
+use App\Models\DeletedRecord;
 use App\Models\SentReminder;
 use App\Services\Workflows\WorkflowScheduler;
 use Illuminate\Foundation\Inspiring;
@@ -28,15 +29,27 @@ Schedule::command('people:deactivate-leavers')->dailyAt('00:30')->name('fortvale
 // Contract notice dates and warranties that are coming up go in the bell.
 Schedule::command('reminders:send')->dailyAt('07:00')->name('fortvale-due-date-reminders')->withoutOverlapping();
 
+// Bell summaries by email, after the morning reminders.
+Schedule::command('notifications:digest')->dailyAt('07:30')->name('fortvale-notification-digests')->withoutOverlapping();
+
 // Fridges should be read by late morning; chase the ones that weren't.
 Schedule::command('reminders:send --fridges')->dailyAt('11:00')->name('fortvale-fridge-reminders')->withoutOverlapping();
 
+// Tickets close to or past their response targets.
+Schedule::command('reminders:send --ticket-targets')->everyFifteenMinutes()->name('fortvale-ticket-target-reminders')->withoutOverlapping();
+
 // Lone workers who miss a check-in can't wait for the morning run.
 Schedule::command('reminders:send --lone-working')->everyFiveMinutes()->name('fortvale-lone-working-reminders')->withoutOverlapping();
+
+// Desks nobody checked in to by the release time are freed (only if a release time is set).
+Schedule::command('desks:release-no-shows')->everyFifteenMinutes()->weekdays()->between('09:00', '13:00')->name('fortvale-release-no-show-desks')->withoutOverlapping();
+
+// Reports people asked to be emailed as a PDF, on Mondays and the 1st of the month.
+Schedule::command('reports:send-scheduled')->dailyAt('06:45')->name('fortvale-scheduled-reports')->withoutOverlapping();
 
 // Closes tickets left resolved for TICKETS_AUTO_CLOSE_DAYS, and reopens waiting tickets whose date has come.
 Schedule::command('tickets:housekeeping')->dailyAt('06:30')->name('fortvale-ticket-housekeeping')->withoutOverlapping();
 
 // Old bell notifications, reminder notes, AI call records and action run history.
-Schedule::command('model:prune', ['--model' => [BellNotification::class, SentReminder::class, AiTokenCall::class, ActionRun::class]])
+Schedule::command('model:prune', ['--model' => [BellNotification::class, SentReminder::class, AiTokenCall::class, ActionRun::class, DeletedRecord::class]])
     ->dailyAt('03:00')->name('fortvale-prune-old-records')->withoutOverlapping();

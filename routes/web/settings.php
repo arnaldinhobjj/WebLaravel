@@ -3,14 +3,21 @@
 use App\Http\Controllers\AccountStatusController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\ActionRunController;
+use App\Http\Controllers\ApiTokenController;
+use App\Http\Controllers\CustomFieldController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
 use App\Http\Controllers\DefaultDashboardController;
 use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\PersonController;
+use App\Http\Controllers\RecycleBinController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\SignedInDeviceController;
 use App\Http\Controllers\TagController;
+use App\Http\Controllers\TwoFactorController;
+use App\Http\Controllers\WebhookController;
 use App\Http\Middleware\EnsureCurrentUser;
 use Illuminate\Support\Facades\Route;
 
@@ -28,6 +35,8 @@ Route::prefix('tags')->group(function () {
     Route::put('/people/{person}', [PersonController::class, 'update'])->middleware('can:people.edit')->name('people.update');
     Route::post('/people/{person}/deactivate', [AccountStatusController::class, 'deactivate'])->middleware('can:people.edit')->name('people.deactivate');
     Route::post('/people/{person}/reactivate', [AccountStatusController::class, 'reactivate'])->middleware('can:people.edit')->name('people.reactivate');
+    Route::post('/people/{person}/invite', [InvitationController::class, 'resend'])->middleware('can:people.edit')->name('people.invite');
+    Route::post('/people/{person}/two-factor/reset', [TwoFactorController::class, 'reset'])->middleware('can:people.edit')->name('people.two-factor.reset');
     Route::get('/people.csv', [PersonController::class, 'export'])->middleware('can:people.view')->name('people.export');
 
     Route::get('/', [TagController::class, 'index'])->middleware('can:tags-page')->name('tags.index');
@@ -60,6 +69,38 @@ Route::prefix('dashboard')->name('dashboards.')->middleware('can:dashboards.view
     });
 });
 
+// My API tokens, for reading Fort Vale from my own scripts.
+Route::prefix('settings/api-tokens')->name('api-tokens.')->middleware('can:api.connect')->controller(ApiTokenController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::post('/', 'store')->name('store');
+    Route::delete('/{token}', 'destroy')->whereNumber('token')->name('destroy');
+});
+
+// Webhooks: telling other systems when things happen here.
+Route::prefix('settings/webhooks')->name('webhooks.')->middleware('can:webhooks.manage')->controller(WebhookController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::post('/', 'store')->name('store');
+    Route::put('/{webhook}', 'update')->whereNumber('webhook')->name('update');
+    Route::post('/{webhook}/test', 'test')->whereNumber('webhook')->middleware('throttle:10,1')->name('test');
+    Route::delete('/{webhook}', 'destroy')->whereNumber('webhook')->name('destroy');
+});
+
+// Custom fields: extra fields admins add to some kinds of record.
+Route::prefix('settings/custom-fields')->name('custom-fields.')->middleware('can:custom_fields.manage')->controller(CustomFieldController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::post('/', 'store')->name('store');
+    Route::put('/{field}', 'update')->whereNumber('field')->name('update');
+    Route::post('/{field}/move', 'move')->whereNumber('field')->name('move');
+    Route::delete('/{field}', 'destroy')->whereNumber('field')->name('destroy');
+});
+
+// Recycle bin: put back records deleted in the last 30 days.
+Route::prefix('recycle-bin')->name('recycle-bin.')->middleware('can:recycle_bin.manage')->controller(RecycleBinController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::post('/{record}/restore', 'restore')->whereNumber('record')->name('restore');
+    Route::delete('/{record}', 'destroy')->whereNumber('record')->name('destroy');
+});
+
 // Personal pages: /{username}/settings and /{username}/actions.
 Route::prefix('{user:username}')
     ->middleware(EnsureCurrentUser::class)
@@ -68,6 +109,12 @@ Route::prefix('{user:username}')
         Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::put('/settings/password', [SettingsController::class, 'updatePassword'])->name('settings.password');
+        Route::put('/settings/away', [SettingsController::class, 'updateAway'])->name('settings.away');
+        Route::delete('/settings/devices', [SignedInDeviceController::class, 'destroyOthers'])->name('devices.destroy-others');
+        Route::post('/settings/two-factor', [TwoFactorController::class, 'start'])->name('two-factor.start');
+        Route::post('/settings/two-factor/confirm', [TwoFactorController::class, 'confirm'])->middleware('throttle:10,1')->name('two-factor.confirm');
+        Route::post('/settings/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])->name('two-factor.recovery-codes');
+        Route::delete('/settings/two-factor', [TwoFactorController::class, 'destroy'])->name('two-factor.destroy');
 
         Route::get('/actions', [ActionController::class, 'index'])->middleware('can:actions-page')->name('actions.index');
         Route::get('/actions/create', [ActionController::class, 'create'])->middleware('can:actions.create')->name('actions.create');

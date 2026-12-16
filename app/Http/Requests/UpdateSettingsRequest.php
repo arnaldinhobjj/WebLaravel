@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\User;
+use App\Support\BellAreas;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -34,6 +35,10 @@ class UpdateSettingsRequest extends FormRequest
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user)],
             'job_title' => ['nullable', 'string', 'max:80'],
             'theme' => ['required', Rule::in(array_keys(User::THEMES))],
+            'locale' => ['sometimes', Rule::in(array_keys(User::LOCALES))],
+            'digest_frequency' => ['sometimes', Rule::in(array_keys(User::DIGEST_FREQUENCIES))],
+            'bell_areas' => ['array'],
+            'bell_areas.*' => ['string', Rule::in(array_keys(BellAreas::CHOICES))],
             'email_preferences' => ['array'],
             'email_preferences.*' => ['string', Rule::in(array_keys(User::EMAIL_PREFERENCES))],
         ];

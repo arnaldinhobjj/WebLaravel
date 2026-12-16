@@ -12,3 +12,6 @@
 @else
     <span class="pill status-open">Expected</span>
 @endif
+@if ($visitor->agreed_at)
+    <br><span class="muted small" title="Agreed {{ $visitor->agreed_at->format('j M Y, H:i') }}">Agreed to rules v{{ $visitor->agreement_version }}</span>
+@endif

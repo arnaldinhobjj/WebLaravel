@@ -29,6 +29,8 @@ use App\Models\FireRiskAssessment;
 use App\Models\Forklift;
 use App\Models\ForkliftOperator;
 use App\Models\Fridge;
+use App\Models\Incident;
+use App\Models\Inspection;
 use App\Models\KeyIssue;
 use App\Models\Ladder;
 use App\Models\LegalRequirement;
@@ -105,6 +107,12 @@ class DashboardWidgets
             return ['items' => $items->take(DashboardWidgetType::EXPIRING_ROWS)->all(), 'total' => $items->count()];
         }
 
+        if ($widget->type === DashboardWidgetType::MonthlyTrends) {
+            $series = $this->monthlyTrends();
+
+            return $series === [] ? ['denied' => 'You don’t have access to tickets, incidents or inspections.'] : ['series' => $series];
+        }
+
         if ($widget->type === DashboardWidgetType::ChecksDue) {
             $rows = $this->checksDue();
 
@@ -123,7 +131,7 @@ class DashboardWidgets
             DashboardWidgetType::TicketsByCategory => $this->byCategory($widget->scope),
             DashboardWidgetType::ResolvedTrend => $this->resolvedTrend($widget->scope),
             DashboardWidgetType::RecentActivity => $this->recentActivity($widget->scope),
-            DashboardWidgetType::Table, DashboardWidgetType::MyDay, DashboardWidgetType::WhosIn, DashboardWidgetType::ChecksDue, DashboardWidgetType::Anniversaries, DashboardWidgetType::ExpiringSoon => [],
+            DashboardWidgetType::Table, DashboardWidgetType::MyDay, DashboardWidgetType::WhosIn, DashboardWidgetType::ChecksDue, DashboardWidgetType::Anniversaries, DashboardWidgetType::ExpiringSoon, DashboardWidgetType::MonthlyTrends => [],
         };
     }
 
@@ -257,6 +265,48 @@ class DashboardWidgets
         $values = array_column($days, 'value');
 
         return ['days' => $days, 'total' => array_sum($values), 'max' => max($values ?: [0])];
+    }
+
+    /**
+     * One series per thing the viewer may see, each counted per month from
+     * the oldest month shown to this one.
+     *
+     * @return list<array{label: string, url: string, months: list<array{month: Carbon, value: int}>, total: int, max: int}>
+     */
+    private function monthlyTrends(): array
+    {
+        $start = now()->startOfMonth()->subMonths(DashboardWidgetType::TREND_MONTHS - 1);
+        $series = [];
+        if ($this->viewer->can('tickets.view')) {
+            $series[] = $this->perMonth('Tickets opened', route('tickets.index'), $start, Ticket::query()->visibleTo($this->viewer)->where('created_at', '>=', $start)->pluck('created_at'));
+            $series[] = $this->perMonth('Tickets resolved', route('tickets.index'), $start, Ticket::query()->visibleTo($this->viewer)->where('resolved_at', '>=', $start)->pluck('resolved_at'));
+        }
+        if ($this->viewer->can('incidents.view')) {
+            $series[] = $this->perMonth('Incidents reported', route('incidents.index', ['tab' => 'all']), $start, Incident::visibleTo($this->viewer)->where('occurred_at', '>=', $start)->pluck('occurred_at'));
+        }
+        if ($this->viewer->can('inspections.view')) {
+            $late = Inspection::whereNotNull('due_on')->whereNotNull('completed_at')->where('completed_at', '>=', $start)->get(['due_on', 'completed_at'])
+                ->filter(fn (Inspection $inspection): bool => $inspection->completed_at->toDateString() > $inspection->due_on->toDateString())->pluck('completed_at');
+            $series[] = $this->perMonth('Inspections done late', route('inspections.schedule'), $start, $late);
+        }
+
+        return $series;
+    }
+
+    /**
+     * @param  Collection<int, mixed>  $moments
+     * @return array{label: string, url: string, months: list<array{month: Carbon, value: int}>, total: int, max: int}
+     */
+    private function perMonth(string $label, string $url, Carbon $start, Collection $moments): array
+    {
+        $counts = $moments->countBy(fn ($moment): string => Carbon::parse($moment)->format('Y-m'));
+        $months = [];
+        for ($month = $start->copy(); $month->lte(now()); $month->addMonth()) {
+            $months[] = ['month' => $month->copy(), 'value' => (int) ($counts[$month->format('Y-m')] ?? 0)];
+        }
+        $values = array_column($months, 'value');
+
+        return ['label' => $label, 'url' => $url, 'months' => $months, 'total' => array_sum($values), 'max' => max($values ?: [0])];
     }
 
     /**

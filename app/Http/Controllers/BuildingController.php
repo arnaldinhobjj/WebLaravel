@@ -7,10 +7,12 @@ use App\Models\Incident;
 use App\Models\User;
 use App\Services\BuildingSafety;
 use App\Support\CurrentUser;
+use App\Support\CustomFields;
 use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -50,7 +52,8 @@ class BuildingController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $building = Building::create($request->validate($this->rules()));
+        $building = Building::create(Arr::except($request->validate([...$this->rules(), ...CustomFields::rules('buildings')], [], CustomFields::attributes('buildings')), 'custom'));
+        CustomFields::save('buildings', $building, $request->input('custom', []));
 
         return redirect()->route('buildings.show', $building)->with('status', "Added {$building->name}.");
     }
@@ -77,7 +80,8 @@ class BuildingController extends Controller
 
     public function update(Request $request, Building $building): RedirectResponse
     {
-        $building->update($request->validate($this->rules($building)));
+        $building->update(Arr::except($request->validate([...$this->rules($building), ...CustomFields::rules('buildings')], [], CustomFields::attributes('buildings')), 'custom'));
+        CustomFields::save('buildings', $building, $request->input('custom', []));
 
         return redirect()->route('buildings.show', $building)->with('status', 'Saved.');
     }

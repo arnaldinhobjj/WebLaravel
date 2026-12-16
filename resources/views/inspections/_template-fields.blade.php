@@ -11,4 +11,5 @@
     <span>Items, one per line</span>
     <textarea name="items_text" rows="10" required @error('items_text') aria-invalid="true" @enderror placeholder="Kit is in its marked place&#10;Seal intact&#10;Nothing past its date">{{ old('items_text', implode("\n", $template->items ?? [])) }}</textarea>
     @error('items_text') <p class="field-error">{{ $message }}</p> @enderror
+    <span class="muted small">Start a line with <code>&gt;</code> to ask it only when the item above fails, or <code>&gt; pass:</code> / <code>&gt; n/a:</code> for those answers. For example: <code>&gt; Photo of the damage taken</code></span>
 </label>

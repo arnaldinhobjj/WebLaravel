@@ -16,11 +16,13 @@ use App\Models\OneToOne;
 use App\Models\Probation;
 use App\Models\ShiftSwap;
 use App\Models\SiteInduction;
+use App\Models\SosAlert;
 use App\Models\Timesheet;
 use App\Models\TrainingRecord;
 use App\Models\TrainingRequest;
 use App\Models\User;
 use App\Notifications\DueDateReminder;
+use App\Support\SosAlerts;
 use Illuminate\Console\Command;
 
 /**
@@ -100,7 +102,7 @@ trait RemindsAboutPeople
     private function remindAboutLoneWorkers(): int
     {
         $monitors = null;
-        $sent = 0;
+        $sent = $this->remindAboutSosAlerts();
         foreach (LoneWorkSession::active()->with('user')->get() as $session) {
             if (! $session->isOverdue()) {
                 continue;
@@ -114,6 +116,24 @@ trait RemindsAboutPeople
                 $monitors->reject(fn (User $monitor): bool => $monitor->id === $session->user_id)->values(),
                 new DueDateReminder("{$session->user->name} {$what}", "Working alone at {$session->location}, due {$due->format('H:i')}. Call {$session->phone}.", route('lone-working.index', [], false)),
             );
+        }
+
+        return $sent;
+    }
+
+    /**
+     * An SOS that nobody has said they are dealing with is sent to the bell
+     * again every five minutes (the email went when it was raised).
+     */
+    private function remindAboutSosAlerts(): int
+    {
+        $sent = 0;
+        foreach (SosAlert::open()->whereNull('acknowledged_at')->where('raised_at', '<=', now()->subMinutes(4))->with(['user', 'session'])->get() as $alert) {
+            $round = intdiv((int) $alert->raised_at->diffInMinutes(now()), 5);
+            if ($round < 1 || ! $this->markSent("sos:{$alert->id}:{$round}")) {
+                continue;
+            }
+            $sent += app(SosAlerts::class)->alert($alert, email: false);
         }
 
         return $sent;

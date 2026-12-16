@@ -38,7 +38,8 @@
             </p>
         </div>
         <div class="page-head-actions">
-            <a href="{{ route('tickets.export', array_filter($filters, fn ($v) => $v !== null && $v !== '')) }}" class="btn" title="Download this list as a spreadsheet (CSV)"><x-icon name="download" :size="16" /> Export CSV</a>
+            <a href="{{ route('tickets.targets.edit') }}" class="btn" title="How soon tickets should be answered and resolved">Targets and assignment</a>
+            <x-export-links :url="route('tickets.export', array_filter($filters, fn ($v) => $v !== null && $v !== ''))" />
             @can('tickets.create')
                 <a href="{{ route('tickets.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> New ticket</a>
             @endcan
@@ -149,6 +150,14 @@
         </label>
 
         <label class="field-inline">
+            <span>Targets</span>
+            <select name="targets">
+                <option value="">Any</option>
+                <option value="overdue" @selected(($filters['targets'] ?? '') === 'overdue')>Missed a target</option>
+            </select>
+        </label>
+
+        <label class="field-inline">
             <span>Sort</span>
             <select name="sort">
                 <option value="updated" @selected(($filters['sort'] ?? 'updated') === 'updated')>Recently updated</option>
@@ -244,6 +253,10 @@
                             @endif
                             @if ($ticket->due_on)
                                 · <x-due-badge :ticket="$ticket" />
+                            @endif
+                            @php($targetState = $ticket->status->isActive() ? collect([\App\Support\TicketTargets::respondState($ticket), \App\Support\TicketTargets::resolveState($ticket)])->first(fn ($state) => in_array($state, ['overdue', 'due_soon'], true)) : null)
+                            @if ($targetState)
+                                · <span class="due-badge {{ $targetState === 'overdue' ? 'is-overdue' : 'is-due-today' }}">{{ $targetState === 'overdue' ? 'Target missed' : 'Target due soon' }}</span>
                             @endif
                         </span>
                     </span>

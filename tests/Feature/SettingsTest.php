@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -74,6 +75,32 @@ class SettingsTest extends TestCase
         $this->assertSame('dark', $this->user->theme);
 
         $this->get('/alex.morgan/settings')->assertSee('data-theme="dark"', false);
+    }
+
+    public function test_choosing_a_language_translates_the_menus_and_search(): void
+    {
+        $this->put('/alex.morgan/settings', $this->validPayload(['locale' => 'pl']))->assertRedirect('/alex.morgan/settings');
+        $this->user->refresh();
+        $this->assertSame('pl', $this->user->locale);
+
+        $this->get('/alex.morgan/settings')->assertSee('<html lang="pl"', false)->assertSee('Wyloguj się')->assertSee('Ustawienia');
+        $this->getJson(route('find', ['q' => 'pulp']))->assertJsonPath('groups.0.label', 'Strony')->assertJsonPath('groups.0.items.0.title', 'Pulpit');
+
+        $this->put('/alex.morgan/settings', $this->validPayload(['locale' => 'xx']))->assertSessionHasErrors('locale');
+    }
+
+    public function test_every_menu_label_has_a_translation_in_each_language(): void
+    {
+        $labels = collect([...Workspace::NAVIGATION, Workspace::FOOTER_NAVIGATION])
+            ->flatMap(fn (array $section): array => [$section['label'], ...array_map(fn (array|string $item): string => is_array($item) ? $item['label'] : $item, $section['items'])]);
+
+        foreach (array_keys(User::LOCALES) as $locale) {
+            if ($locale === 'en') {
+                continue;
+            }
+            $translations = json_decode((string) file_get_contents(lang_path("{$locale}.json")), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame([], $labels->reject(fn (string $label): bool => isset($translations[$label]))->values()->all(), "Missing {$locale} translations");
+        }
     }
 
     public function test_changing_the_username_moves_the_settings_address(): void

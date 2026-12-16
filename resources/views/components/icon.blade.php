@@ -88,6 +88,9 @@
     @case('plus')
         <path d="M12 5v14M5 12h14"/>
         @break
+    @case('chevron-left')
+        <path d="m15 18-6-6 6-6"/>
+        @break
     @case('chevron-right')
         <path d="m9 18 6-6-6-6"/>
         @break

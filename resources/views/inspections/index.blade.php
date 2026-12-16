@@ -9,6 +9,7 @@
             <p class="page-sub">Walk round with a checklist, mark each item pass, fail or not applicable, and raise an action for anything that failed.</p>
         </div>
         <div class="page-head-actions">
+            <a href="{{ route('inspections.schedule') }}" class="btn"><x-icon name="calendar" :size="16" /> Schedule</a>
             @can('inspections.edit')
                 <a href="{{ route('inspections.templates') }}" class="btn">Checklists</a>
             @endcan

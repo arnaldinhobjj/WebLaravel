@@ -36,8 +36,8 @@
                     @error('email') <p class="field-error">{{ $message }}</p> @enderror
                 </label>
                 <label class="field">
-                    <span>{{ $person->exists ? 'New password (leave empty to keep it)' : 'Password' }}</span>
-                    <input type="password" name="password" minlength="8" autocomplete="new-password" @unless ($person->exists) required @endunless @error('password') aria-invalid="true" @enderror>
+                    <span>{{ $person->exists ? 'New password (leave empty to keep it)' : 'Password (leave empty to email them an invite)' }}</span>
+                    <input type="password" name="password" minlength="8" autocomplete="new-password" @error('password') aria-invalid="true" @enderror>
                     @error('password') <p class="field-error">{{ $message }}</p> @enderror
                 </label>
                 <label class="field">
@@ -107,6 +107,20 @@
                 <form method="POST" action="{{ route('people.reactivate', $person) }}">
                     @csrf
                     <button type="submit" class="btn">Reactivate account</button>
+                </form>
+            @endif
+            @if ($person->isActive() && $person->last_login_at === null)
+                <form method="POST" action="{{ route('people.invite', $person) }}">
+                    @csrf
+                    <button type="submit" class="btn">Send invite email</button>
+                </form>
+                <p class="muted small">They haven’t signed in yet. The invite lets them choose their own password; it works for a week.</p>
+            @endif
+            @if ($person->hasTwoFactor())
+                <p>Two-step sign-in is on.</p>
+                <form method="POST" action="{{ route('people.two-factor.reset', $person) }}" data-confirm="Turn off two-step sign-in for {{ $person->name }}? Only do this if they lost their phone and recovery codes. They’ll sign in with their password alone until they set it up again.">
+                    @csrf
+                    <button type="submit" class="btn">Turn off two-step sign-in</button>
                 </form>
             @endif
             @error('account') <p class="field-error">{{ $message }}</p> @enderror

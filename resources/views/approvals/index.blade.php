@@ -10,6 +10,10 @@
         </div>
     </div>
 
+    @foreach ($covering as $away)
+        <p class="notice" role="status">You’re deciding approvals for {{ $away->name }} while they’re away, until {{ $away->away_until->format('j M Y') }}.</p>
+    @endforeach
+
     @if (collect([$orders, $invoices, $leave, $permits, $overtime, $expenses, $timesheets, $trainingRequests, $shiftSwaps, $purchaseRequests, $cardLines, $gifts])->every(fn ($group) => $group === null || $group->isEmpty()))
         <div class="empty-state">
             <x-icon name="check" :size="28" />

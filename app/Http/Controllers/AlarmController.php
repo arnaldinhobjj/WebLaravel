@@ -7,6 +7,7 @@ use App\Models\Building;
 use App\Models\User;
 use App\Notifications\DueDateReminder;
 use App\Support\CurrentUser;
+use App\Support\UrgentAlerts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
@@ -53,7 +54,7 @@ class AlarmController extends Controller
      * Records an activation. A break-in rings the bell for the people who
      * look after alarms straight away.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, UrgentAlerts $urgent): RedirectResponse
     {
         $me = CurrentUser::get();
         $activation = AlarmActivation::create([...$this->validated($request), 'recorded_by_id' => $me->id]);
@@ -63,6 +64,7 @@ class AlarmController extends Controller
                 User::whoCan('alarms.edit')->reject(fn (User $user): bool => $user->id === $me->id),
                 new DueDateReminder("Break-in alarm at {$activation->building->name}", "Went off {$activation->activated_at->format('D j M, H:i')}".($activation->zone ? " in {$activation->zone}" : '').". Recorded by {$me->name}.", route('alarms.edit', $activation, false)),
             );
+            $urgent->send('alarm', "Break-in alarm at {$activation->building->name}".($activation->zone ? " ({$activation->zone})" : '').", {$activation->activated_at->format('H:i')}.", route('alarms.edit', $activation, false));
         }
 
         return redirect()->route('alarms.index')->with('status', "Recorded the alarm at {$activation->building->name}.");

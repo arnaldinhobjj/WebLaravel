@@ -6,6 +6,8 @@ use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Events\TicketChanged;
 use App\Support\Like;
+use App\Support\TicketAssignment;
+use App\Support\TicketTargets;
 use Database\Factories\TicketFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -38,12 +40,24 @@ class Ticket extends Model
     /** How long after posting a reply its author may still change it, in minutes. */
     public const REPLY_EDIT_MINUTES = 15;
 
-    protected $fillable = ['subject', 'description', 'status', 'priority', 'category', 'requester_id', 'assignee_id', 'due_on', 'waiting_until'];
+    protected $fillable = ['subject', 'description', 'status', 'priority', 'category', 'requester_id', 'assignee_id', 'due_on', 'waiting_until', 'request_type_id'];
 
     protected $attributes = [
         'status' => 'open',
         'priority' => 'normal',
     ];
+
+    /**
+     * New tickets, and tickets whose priority changes, get response targets for their priority.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Ticket $ticket): void {
+            if (! $ticket->exists || $ticket->isDirty('priority')) {
+                TicketTargets::stamp($ticket);
+            }
+        });
+    }
 
     /**
      * Tickets live on their own connection (Oracle by default), see config/fortvale.php.
@@ -63,10 +77,13 @@ class Ticket extends Model
             'waiting_until' => 'date',
             'first_replied_at' => 'datetime',
             'rated_at' => 'datetime',
+            'respond_by' => 'datetime',
+            'resolve_by' => 'datetime',
             // Oracle's driver returns numbers as strings; keep ids comparable everywhere.
             'requester_id' => 'integer',
             'assignee_id' => 'integer',
             'duplicate_of_id' => 'integer',
+            'request_type_id' => 'integer',
         ];
     }
 
@@ -259,6 +276,13 @@ class Ticket extends Model
             $query->whereNull('first_replied_at');
         }
 
+        // Missed or about to miss a response target.
+        if (($filters['targets'] ?? null) === 'overdue') {
+            $query->active()->where(fn (Builder $late) => $late
+                ->where(fn (Builder $reply) => $reply->whereNull('first_replied_at')->where('respond_by', '<', now()))
+                ->orWhere('resolve_by', '<', now()));
+        }
+
         match ((string) ($filters['due'] ?? '')) {
             'overdue' => $query->active()->where('due_on', '<', today()),
             'today' => $query->active()->where('due_on', today()),
@@ -315,9 +339,20 @@ class Ticket extends Model
     /** Creates a ticket and records who opened it. */
     public static function open(array $attributes, User $requester): self
     {
-        $ticket = (new self)->getConnection()->transaction(function () use ($attributes, $requester) {
+        // Nobody chosen: the category's assignment rule may pick someone.
+        $automatic = empty($attributes['assignee_id']) ? TicketAssignment::pick((string) ($attributes['category'] ?? 'general')) : null;
+        if ($automatic !== null && $automatic->id !== $requester->id) {
+            $attributes['assignee_id'] = $automatic->id;
+        } else {
+            $automatic = null;
+        }
+
+        $ticket = (new self)->getConnection()->transaction(function () use ($attributes, $requester, $automatic) {
             $ticket = self::create($attributes + ['requester_id' => $requester->id]);
             $ticket->activities()->create(['type' => 'created', 'user_id' => $requester->id]);
+            if ($automatic !== null) {
+                $ticket->activities()->create(['type' => 'auto_assigned', 'user_id' => null, 'from_label' => $ticket->categoryLabel(), 'to_label' => $automatic->name]);
+            }
 
             return $ticket;
         });
@@ -398,11 +433,18 @@ class Ticket extends Model
             TicketChanged::dispatch($this, $event, $actor);
         }
 
+        // People whose tickets were merged into this one hear when it is resolved.
+        if (in_array('status_changed', $events, true) && $this->status === TicketStatus::Resolved) {
+            foreach ($this->duplicates()->get() as $duplicate) {
+                $duplicate->addComment("#{$this->id}, the ticket this one was merged into, is now resolved. If you still need help, open a new ticket and mention #{$this->id}.", $actor, reopen: false);
+            }
+        }
+
         return $changed;
     }
 
     /**
-     * Closes this ticket as a duplicate of another, noting it on both
+     * Merges this ticket into another: closes it as a duplicate, noting it on both
      * timelines. The caller checks that both exist, differ and may be seen.
      */
     public function markAsDuplicateOf(self $original, User $actor): void
@@ -412,6 +454,12 @@ class Ticket extends Model
             $this->save();
             $this->activities()->create(['type' => 'duplicate', 'user_id' => $actor->id, 'to_label' => '#'.$original->id]);
             $original->activities()->create(['type' => 'duplicate_added', 'user_id' => $actor->id, 'to_label' => '#'.$this->id]);
+            // What the duplicate said goes to the original as a note, so nothing is lost in the merge.
+            $original->activities()->create([
+                'type' => 'note',
+                'user_id' => $actor->id,
+                'body' => mb_substr("Merged from #{$this->id} ({$this->requester?->name}): {$this->subject}\n\n{$this->description}", 0, 10000),
+            ]);
             $original->touch();
         });
 

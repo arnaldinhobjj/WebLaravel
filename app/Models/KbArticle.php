@@ -14,7 +14,7 @@ use Illuminate\Support\Collection;
  * A how-to article in the knowledge base. Drafts are only seen by the
  * people who write articles.
  */
-#[Fillable(['title', 'category', 'summary', 'body', 'is_published', 'author_id', 'updated_by_id', 'published_at'])]
+#[Fillable(['title', 'category', 'summary', 'body', 'is_published', 'author_id', 'updated_by_id', 'published_at', 'help_for'])]
 class KbArticle extends Model
 {
     public function getConnectionName(): ?string

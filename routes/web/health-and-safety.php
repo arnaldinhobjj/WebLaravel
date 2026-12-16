@@ -9,6 +9,7 @@ use App\Http\Controllers\EventController;
 use App\Http\Controllers\FridgeController;
 use App\Http\Controllers\GrittingController;
 use App\Http\Controllers\IncidentController;
+use App\Http\Controllers\IncidentReportPointController;
 use App\Http\Controllers\KnowledgeBaseController;
 use App\Http\Controllers\LiftingEquipmentController;
 use App\Http\Controllers\LoneWorkingController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\PestControlController;
 use App\Http\Controllers\PolicyController;
 use App\Http\Controllers\PpeController;
 use App\Http\Controllers\SkillController;
+use App\Http\Controllers\SosController;
 use App\Http\Controllers\WaterHygieneController;
 use Illuminate\Support\Facades\Route;
 
@@ -29,10 +31,16 @@ Route::get('/activity', [ActivityController::class, 'index'])->name('activity.in
 Route::prefix('incidents')->name('incidents.')->middleware('can:incidents.view')->controller(IncidentController::class)->group(function () {
     Route::get('/', 'index')->name('index');
     Route::get('/report', 'create')->middleware('can:incidents.create')->name('create');
+    Route::get('/posters', [IncidentReportPointController::class, 'index'])->middleware('can:incidents.edit')->name('posters');
+    Route::post('/posters', [IncidentReportPointController::class, 'store'])->middleware('can:incidents.edit')->name('posters.store');
+    Route::get('/posters/{point}', [IncidentReportPointController::class, 'show'])->whereNumber('point')->middleware('can:incidents.edit')->name('posters.show');
+    Route::delete('/posters/{point}', [IncidentReportPointController::class, 'destroy'])->whereNumber('point')->middleware('can:incidents.edit')->name('posters.destroy');
     Route::post('/', 'store')->middleware('can:incidents.create')->name('store');
     Route::get('/{incident}', 'show')->whereNumber('incident')->name('show');
     Route::patch('/{incident}', 'update')->whereNumber('incident')->middleware('can:incidents.edit')->name('update');
     Route::post('/{incident}/notes', 'storeNote')->whereNumber('incident')->name('notes.store');
+    Route::put('/{incident}/riddor', 'updateRiddor')->whereNumber('incident')->middleware('can:incidents.edit')->name('riddor.update');
+    Route::put('/{incident}/root-cause', 'updateRootCause')->whereNumber('incident')->middleware('can:incidents.edit')->name('root-cause.update');
 });
 
 // Corrective actions: follow-up work from incidents and risks, with an owner and a due date.
@@ -226,4 +234,9 @@ Route::prefix('lone-working')->name('lone-working.')->middleware('can:lone_worki
     Route::post('/', 'start')->middleware('can:lone_working.create')->name('start');
     Route::post('/{session}/check-in', 'checkIn')->whereNumber('session')->name('check-in');
     Route::post('/{session}/finish', 'finish')->whereNumber('session')->name('finish');
+});
+Route::prefix('lone-working/sos')->name('sos.')->middleware('can:lone_working.view')->controller(SosController::class)->group(function () {
+    Route::post('/', 'store')->middleware('throttle:10,1')->name('store');
+    Route::post('/{alert}/acknowledge', 'acknowledge')->whereNumber('alert')->name('acknowledge');
+    Route::post('/{alert}/resolve', 'resolve')->whereNumber('alert')->name('resolve');
 });

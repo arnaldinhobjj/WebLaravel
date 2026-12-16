@@ -8,7 +8,10 @@ use App\Models\User;
 use App\Services\OrgChart;
 use App\Support\AccessGuard;
 use App\Support\AccessLog;
+use App\Support\AccountAlerts;
 use App\Support\Csv;
+use App\Support\CurrentUser;
+use App\Support\Invitations;
 use App\Support\PagePermissions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,9 +35,19 @@ class PersonController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
-        $person = User::create($data['attributes']);
+        $invite = ! isset($data['attributes']['password']);
+        // Nobody knows this password: the invite lets them choose their own.
+        $person = User::create($data['attributes'] + ['password' => Str::random(40)]);
         $person->tags()->sync($data['tags']);
         AccessLog::record('created', $person, AccessLog::tagChanges([], $data['tags']));
+
+        if ($invite) {
+            if (! app(Invitations::class)->send($person, CurrentUser::get())) {
+                return redirect()->route('people.edit', $person)->with('status', "{$person->name} added, but the invite email couldn’t be sent. Try “Send invite email” again later.");
+            }
+
+            return redirect()->route('tags.index')->with('status', "{$person->name} added. We’ve emailed {$person->email} an invite to choose a password; it works for a week.");
+        }
 
         return redirect()->route('tags.index')->with('status', "{$person->name} added. They can sign in as {$person->email}.");
     }
@@ -44,9 +57,15 @@ class PersonController extends Controller
         return view('tags.person-form', $this->formData($person));
     }
 
-    public function update(Request $request, User $person): RedirectResponse
+    public function update(Request $request, User $person, AccountAlerts $alerts): RedirectResponse
     {
         $data = $this->validated($request, $person);
+        $me = CurrentUser::get();
+        $changesSignIn = isset($data['attributes']['password']) || $data['attributes']['email'] !== $person->email;
+        if ($changesSignIn && ! AccountAlerts::mayChangeSignIn($me, $person)) {
+            throw ValidationException::withMessages([isset($data['attributes']['password']) ? 'password' : 'email' => AccountAlerts::REFUSED]);
+        }
+        $oldEmail = $person->email;
 
         AccessGuard::keepAManager(function () use ($person, $data) {
             $tagsBefore = $person->tags()->pluck('tags.id')->map(fn ($id): int => (int) $id)->all();
@@ -64,6 +83,15 @@ class PersonController extends Controller
                 AccessLog::record('updated', $person, $details);
             }
         }, 'tags');
+
+        if ($me->isNot($person)) {
+            if (isset($data['attributes']['password'])) {
+                $alerts->send($person, 'set a new password for your account', $me);
+            }
+            if ($person->email !== $oldEmail) {
+                $alerts->send($person->replicate()->forceFill(['email' => $oldEmail]), "changed your account’s email to {$person->email}", $me);
+            }
+        }
 
         return redirect()->route('tags.index')->with('status', "{$person->name} saved.");
     }
@@ -157,7 +185,7 @@ class PersonController extends Controller
             'department_id' => ['nullable', 'integer', Rule::exists(Department::class, 'id')],
             'tags' => ['array'],
             'tags.*' => ['integer', Rule::exists(Tag::class, 'id')->where('is_everyone', false)],
-            'password' => [$person ? 'nullable' : 'required', 'string', Password::defaults()],
+            'password' => ['nullable', 'string', Password::defaults()],
         ], ['manager_id.not_in' => 'Someone can’t be their own manager.']);
         if ($person !== null && isset($data['manager_id']) && OrgChart::wouldLoop($person->id, (int) $data['manager_id'])) {
             $manager = User::find($data['manager_id']);

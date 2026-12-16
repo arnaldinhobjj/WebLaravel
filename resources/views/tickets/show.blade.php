@@ -59,7 +59,7 @@
                 <div class="prose">{!! nl2br(e($ticket->description)) !!}</div>
             </div>
 
-            <x-attachments type="ticket" :id="$ticket->id" />
+            <x-attachments type="ticket" :id="$ticket->id" photos />
 
             <h3 class="sub-title">Activity</h3>
             <ol class="timeline">
@@ -394,6 +394,11 @@
                     <div><dt>Due</dt><dd>{{ $ticket->due_on->format('j M Y') }}</dd></div>
                 @endif
                 <div><dt>First reply</dt><dd>{{ $ticket->first_replied_at ? $ticket->first_replied_at->diffForHumans($ticket->created_at, ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2]).' after opening' : 'None yet' }}</dd></div>
+                @foreach (['Reply target' => [$ticket->respond_by, \App\Support\TicketTargets::respondState($ticket)], 'Resolve target' => [$ticket->resolve_by, \App\Support\TicketTargets::resolveState($ticket)]] as $targetLabel => [$targetTime, $targetState])
+                    @if ($targetTime)
+                        <div><dt>{{ $targetLabel }}</dt><dd>{{ $targetTime->format('j M, H:i') }} @if ($targetState)<span class="target-state is-{{ $targetState }}">{{ \App\Support\TicketTargets::STATES[$targetState] }}</span>@endif</dd></div>
+                    @endif
+                @endforeach
                 @if ($ticket->waiting_until)
                     <div><dt>Waiting until</dt><dd>{{ $ticket->waiting_until->format('j M Y') }}</dd></div>
                 @endif

@@ -154,6 +154,9 @@ class DashboardController extends Controller
         if ($me->can('expiring-soon')) {
             $items[] = ['type' => DashboardWidgetType::ExpiringSoon->value, 'source' => null, 'label' => DashboardWidgetType::ExpiringSoon->label(), 'description' => DashboardWidgetType::ExpiringSoon->description(), 'icon' => 'clock'];
         }
+        if (collect(DashboardWidgetType::TREND_PERMISSIONS)->contains(fn (string $permission): bool => $me->can($permission))) {
+            $items[] = ['type' => DashboardWidgetType::MonthlyTrends->value, 'source' => null, 'label' => DashboardWidgetType::MonthlyTrends->label(), 'description' => DashboardWidgetType::MonthlyTrends->description(), 'icon' => 'chart'];
+        }
         foreach ($tables as $key => $table) {
             $items[] = ['type' => DashboardWidgetType::Table->value, 'source' => $key, 'label' => "{$table->label()} table", 'description' => $table->description(), 'icon' => 'table'];
         }

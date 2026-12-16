@@ -47,6 +47,15 @@
                                 <span class="pill">Table</span>
                             @endif
                             <div class="customize-widget-actions">
+                                {{-- WCAG 2.2 (2.5.7): moving without dragging. --}}
+                                <button type="button" class="tool-btn" data-move-widget="-1" title="Move earlier">
+                                    <x-icon name="chevron-left" :size="16" />
+                                    <span class="sr-only">Move “{{ $widget->displayTitle() }}” earlier</span>
+                                </button>
+                                <button type="button" class="tool-btn" data-move-widget="1" title="Move later">
+                                    <x-icon name="chevron-right" :size="16" />
+                                    <span class="sr-only">Move “{{ $widget->displayTitle() }}” later</span>
+                                </button>
                                 <form method="POST" action="{{ route('dashboards.widgets.update', [$dashboard, $widget]) }}">
                                     @csrf @method('PATCH')
                                     <input type="hidden" name="size" value="{{ $widget->isWide() ? 'normal' : 'wide' }}">

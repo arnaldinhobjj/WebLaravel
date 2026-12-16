@@ -91,6 +91,7 @@ Route::prefix('stock')->name('stock.')->middleware('can:stock.view')->group(func
     Route::controller(StockController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/export', 'export')->name('export');
+        Route::get('/labels', 'labels')->name('labels');
         Route::get('/create', 'create')->middleware('can:stock.create')->name('create');
         Route::post('/', 'store')->middleware('can:stock.create')->name('store');
         Route::prefix('{item}')->whereNumber('item')->group(function () {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\GlobalSearch;
+use App\Services\Workspace;
 use App\Support\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,10 +19,14 @@ class FindController extends Controller
     {
         $term = mb_substr(trim((string) $request->string('q')), 0, 100);
 
+        $me = CurrentUser::get();
+        $pages = Workspace::pagesFor($me, $term, $request->wantsJson() ? 6 : 20);
+        $pagesGroup = $pages === [] ? [] : [['label' => __('Pages'), 'more' => null, 'items' => $pages]];
+
         if ($request->wantsJson()) {
-            return response()->json(['groups' => GlobalSearch::for(CurrentUser::get(), $term, 4)]);
+            return response()->json(['groups' => [...$pagesGroup, ...GlobalSearch::for($me, $term, 4)]]);
         }
 
-        return view('find', ['term' => $term, 'groups' => GlobalSearch::for(CurrentUser::get(), $term, 20)]);
+        return view('find', ['term' => $term, 'groups' => [...$pagesGroup, ...GlobalSearch::for($me, $term, 20)]]);
     }
 }

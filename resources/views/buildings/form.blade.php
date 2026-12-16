@@ -55,6 +55,7 @@
                 @error('notes') <p class="field-error">{{ $message }}</p> @enderror
             </label>
         </div>
+        <x-custom-fields area="buildings" :record="$building" />
         <div class="form-actions">
             <a href="{{ $building->exists ? route('buildings.show', $building) : route('buildings.index') }}" class="btn">Cancel</a>
             <button type="submit" class="btn btn-primary">{{ $building->exists ? 'Save' : 'Add building' }}</button>

@@ -19,6 +19,9 @@
             @if ($expiringCount > 0)
                 <a href="{{ $link(['problems' => 1]) }}" class="pill status-in_progress">{{ $expiringCount }} running out</a>
             @endif
+            @can('training.create')
+                <a href="{{ route('imports.show', 'training') }}" class="btn">Import CSV</a>
+            @endcan
         </div>
     </div>
 
@@ -100,6 +103,7 @@
                         <input id="course-months-{{ $course->id }}" type="number" name="valid_for_months" min="1" max="240" value="{{ $course->valid_for_months }}" placeholder="Never expires" title="Valid for how many months (empty: never expires)">
                         <span class="muted small">months</span>
                         <button type="submit" class="btn btn-sm">Save</button>
+                        <a href="{{ route('training.quiz.edit', $course) }}" class="link-btn small" title="Questions people answer to complete this course">{{ $course->hasQuiz() ? 'Quiz ('.count($course->quiz_questions).')' : 'Add a quiz' }}</a>
                         @can('training.delete')
                             <button type="submit" class="link-btn danger small" form="delete-course-{{ $course->id }}">Delete</button>
                         @endcan

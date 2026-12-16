@@ -14,6 +14,7 @@
         </div>
         <div class="page-head-actions">
             @can('equipment.create')
+                <a href="{{ route('imports.show', 'equipment') }}" class="btn">Import CSV</a>
                 <a href="{{ route('equipment.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> Add equipment</a>
             @endcan
         </div>

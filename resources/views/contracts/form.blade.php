@@ -89,6 +89,7 @@
                 @error('notes') <p class="field-error">{{ $message }}</p> @enderror
             </label>
         </div>
+        <x-custom-fields area="contracts" :record="$contract" />
         <div class="form-actions">
             <a href="{{ $contract->exists ? route('contracts.show', $contract) : route('contracts.index') }}" class="btn">Cancel</a>
             <button type="submit" class="btn btn-primary">{{ $contract->exists ? 'Save' : 'Add contract' }}</button>

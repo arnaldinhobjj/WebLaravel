@@ -88,7 +88,7 @@ class TrainingRequest extends Model
      */
     public function isVisibleTo(User $viewer): bool
     {
-        return $viewer->can('training_requests.manage') || $this->user_id === $viewer->id || $this->user?->manager_id === $viewer->id;
+        return $viewer->can('training_requests.manage') || $this->user_id === $viewer->id || in_array((int) $this->user?->manager_id, $viewer->managerIdsCovered(), true);
     }
 
     /**
@@ -97,6 +97,6 @@ class TrainingRequest extends Model
     public function mayBeDecidedBy(User $viewer): bool
     {
         return $this->status === 'pending' && $this->user_id !== $viewer->id
-            && ($viewer->can('training_requests.manage') || $this->user?->manager_id === $viewer->id);
+            && ($viewer->can('training_requests.manage') || in_array((int) $this->user?->manager_id, $viewer->managerIdsCovered(), true));
     }
 }

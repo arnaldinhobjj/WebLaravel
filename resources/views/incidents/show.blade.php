@@ -37,6 +37,11 @@
                 </div>
             @endif
 
+            @include('incidents._riddor')
+            @include('incidents._root-cause')
+
+            <x-attachments type="incident" :id="$incident->id" title="Photos and files" photos />
+
             @include('corrective-actions._section', ['actions' => $incident->correctiveActions, 'canManage' => $canInvestigate, 'storeUrl' => route('incidents.actions.store', $incident), 'people' => $investigators])
 
             <h3 class="sub-title" id="timeline">Timeline</h3>
