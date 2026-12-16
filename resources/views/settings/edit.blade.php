@@ -150,6 +150,50 @@
         </div>
     </form>
 
+    <section class="card settings-section" aria-labelledby="away-title">
+        <div class="settings-intro">
+            <h3 id="away-title" class="sub-title">Out of office</h3>
+            <p class="muted">While you’re away, a deputy decides your approvals: purchase orders, invoices, leave, permits, overtime, expenses and timesheets you can approve, and your team’s requests.</p>
+        </div>
+        <div class="settings-fields">
+            @if ($user->deputy_id && $user->away_until?->gte(today()))
+                <p><span class="pill">{{ $user->isAwayToday() ? 'Away now' : 'Planned' }}</span> {{ $user->deputy?->name }} decides your approvals from {{ $user->away_from->format('j M') }} to {{ $user->away_until->format('j M Y') }}.</p>
+                <form method="POST" action="{{ route('settings.away', $user) }}">
+                    @csrf
+                    @method('PUT')
+                    <input type="hidden" name="clear" value="1">
+                    <button type="submit" class="btn">I’m back: stop handing over</button>
+                </form>
+            @else
+                <form method="POST" action="{{ route('settings.away', $user) }}" class="field-row field-row-2">
+                    @csrf
+                    @method('PUT')
+                    <label class="field">
+                        <span>Away from</span>
+                        <input type="date" name="away_from" value="{{ old('away_from', today()->toDateString()) }}" min="{{ today()->toDateString() }}" required @error('away_from', 'away') aria-invalid="true" @enderror>
+                        @error('away_from', 'away') <p class="field-error">{{ $message }}</p> @enderror
+                    </label>
+                    <label class="field">
+                        <span>Back after</span>
+                        <input type="date" name="away_until" value="{{ old('away_until') }}" min="{{ today()->toDateString() }}" required @error('away_until', 'away') aria-invalid="true" @enderror>
+                        @error('away_until', 'away') <p class="field-error">{{ $message }}</p> @enderror
+                    </label>
+                    <label class="field">
+                        <span>Deputy</span>
+                        <select name="deputy_id" required @error('deputy_id', 'away') aria-invalid="true" @enderror>
+                            <option value="">Choose someone</option>
+                            @foreach ($colleagues as $colleague)
+                                <option value="{{ $colleague->id }}" @selected((string) old('deputy_id') === (string) $colleague->id)>{{ $colleague->name }}</option>
+                            @endforeach
+                        </select>
+                        @error('deputy_id', 'away') <p class="field-error">{{ $message }}</p> @enderror
+                    </label>
+                    <div><button type="submit" class="btn">Hand over my approvals</button></div>
+                </form>
+            @endif
+        </div>
+    </section>
+
     <section class="card settings-section" aria-labelledby="two-factor-title">
         <div class="settings-intro">
             <h3 id="two-factor-title" class="sub-title">Two-step sign-in</h3>

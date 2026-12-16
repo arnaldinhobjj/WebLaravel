@@ -87,6 +87,8 @@ class User extends Authenticatable implements PasskeyUser
             'digest_sent_at' => 'datetime',
             'default_dashboard_id' => 'integer',
             'started_on' => 'date',
+            'away_from' => 'date',
+            'away_until' => 'date',
             'manager_id' => 'integer',
             'deactivated_at' => 'datetime',
             'last_login_at' => 'datetime',
@@ -288,6 +290,64 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * Who decides their approvals while they're out of office.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function deputy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deputy_id');
+    }
+
+    /**
+     * Approval rights a deputy holds while the person is away. Only "approve"
+     * rights: nothing that lets the deputy edit or see more than decisions need.
+     */
+    public const DELEGABLE_PERMISSIONS = [
+        'purchase_orders.approve', 'invoices.approve', 'leave.approve', 'work_permits.approve',
+        'overtime.approve', 'expenses.approve', 'timesheets.approve',
+    ];
+
+    /**
+     * Active people who are out of office today and have named a deputy.
+     */
+    public function scopeAwayToday(Builder $query): void
+    {
+        $query->whereNull('deactivated_at')->whereNotNull('deputy_id')
+            ->whereDate('away_from', '<=', today())->whereDate('away_until', '>=', today());
+    }
+
+    public function isAwayToday(): bool
+    {
+        return $this->deputy_id !== null && $this->away_from !== null && $this->away_until !== null
+            && today()->betweenIncluded($this->away_from, $this->away_until);
+    }
+
+    /** @var Collection<int, User>|null */
+    private ?Collection $coveringCache = null;
+
+    /**
+     * The people whose approvals this person is deciding today.
+     *
+     * @return Collection<int, User>
+     */
+    public function coveringFor(): Collection
+    {
+        return $this->coveringCache ??= static::awayToday()->where('deputy_id', $this->id)->with(['tags', 'department.tags'])->orderBy('name')->get();
+    }
+
+    /**
+     * Whose team this person decides for as a manager: their own, plus that of
+     * any manager away today who named them as deputy.
+     *
+     * @return list<int>
+     */
+    public function managerIdsCovered(): array
+    {
+        return array_map('intval', [$this->id, ...$this->coveringFor()->modelKeys()]);
+    }
+
+    /**
      * Who they report to.
      *
      * @return BelongsTo<User, $this>
@@ -466,13 +526,14 @@ class User extends Authenticatable implements PasskeyUser
 
     /**
      * Everything this person may do ("page.ability"): the Everyone tag plus
-     * their own and their department's tags.
+     * their own and their department's tags, plus the approval rights of
+     * anyone out of office today who named them as deputy.
      *
      * @return list<string>
      */
     public function permissions(): array
     {
-        return $this->permissionCache ??= $this->permissionsWith(Tag::everyone());
+        return $this->permissionCache ??= $this->permissionsWith(Tag::everyone(), $this->coveringFor());
     }
 
     /**
@@ -485,24 +546,32 @@ class User extends Authenticatable implements PasskeyUser
     public static function withPermissionsLoaded(Collection $people): Collection
     {
         $everyone = Tag::everyone();
+        $away = static::awayToday()->with(['tags', 'department.tags'])->get()->groupBy('deputy_id');
 
-        return $people->each(function (User $person) use ($everyone): void {
-            $person->permissionCache ??= $person->permissionsWith($everyone);
+        return $people->each(function (User $person) use ($everyone, $away): void {
+            $person->coveringCache ??= $away->get($person->id, new Collection)->values();
+            $person->permissionCache ??= $person->permissionsWith($everyone, $person->coveringCache);
         });
     }
 
     /**
+     * @param  Collection<int, User>  $covering  People away today whose approvals this person decides.
      * @return list<string>
      */
-    private function permissionsWith(?Tag $everyone): array
+    private function permissionsWith(?Tag $everyone, Collection $covering): array
     {
-        return $this->allTags()
+        $own = $this->allTags()
             ->push($everyone)
             ->filter()
             ->flatMap(fn (Tag $tag): array => $tag->permissions ?? [])
             ->unique()
             ->values()
             ->all();
+
+        // Only the away person's own rights pass on: a deputy can't hand on what they were handed.
+        $delegated = $covering->flatMap(fn (User $away): array => array_intersect($away->permissionsWith($everyone, new Collection), self::DELEGABLE_PERMISSIONS));
+
+        return array_values(array_unique([...$own, ...$delegated]));
     }
 
     public function hasPermission(string $permission): bool

@@ -203,7 +203,7 @@ class Approvals
 
     private static function managesAnyone(User $person): bool
     {
-        return User::where('manager_id', $person->id)->exists();
+        return User::whereIn('manager_id', $person->managerIdsCovered())->exists();
     }
 
     /**
@@ -223,6 +223,6 @@ class Approvals
             return null;
         }
 
-        return $query->whereIn('user_id', User::where('manager_id', $person->id)->select('id'));
+        return $query->where('user_id', '!=', $person->id)->whereIn('user_id', User::whereIn('manager_id', $person->managerIdsCovered())->select('id'));
     }
 }

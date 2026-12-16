@@ -73,6 +73,7 @@ Route::prefix('{user:username}')
         Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::put('/settings/password', [SettingsController::class, 'updatePassword'])->name('settings.password');
+        Route::put('/settings/away', [SettingsController::class, 'updateAway'])->name('settings.away');
         Route::delete('/settings/devices', [SignedInDeviceController::class, 'destroyOthers'])->name('devices.destroy-others');
         Route::post('/settings/two-factor', [TwoFactorController::class, 'start'])->name('two-factor.start');
         Route::post('/settings/two-factor/confirm', [TwoFactorController::class, 'confirm'])->middleware('throttle:10,1')->name('two-factor.confirm');
