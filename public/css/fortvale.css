@@ -2753,3 +2753,8 @@ td .inline-add input { min-width: 160px; }
 .target-state.is-met { color: var(--success); }
 .target-state.is-overdue, .target-state.is-missed { color: var(--danger); }
 .target-state.is-due_soon { color: var(--warning); }
+
+/* Request catalogue on the New ticket page */
+.request-catalogue { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.request-type { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; color: inherit; text-decoration: none; }
+.request-type:hover, .request-type:focus-visible { border-color: var(--accent, currentColor); }

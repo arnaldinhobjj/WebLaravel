@@ -39,7 +39,7 @@ class Ticket extends Model
     /** How long after posting a reply its author may still change it, in minutes. */
     public const REPLY_EDIT_MINUTES = 15;
 
-    protected $fillable = ['subject', 'description', 'status', 'priority', 'category', 'requester_id', 'assignee_id', 'due_on', 'waiting_until'];
+    protected $fillable = ['subject', 'description', 'status', 'priority', 'category', 'requester_id', 'assignee_id', 'due_on', 'waiting_until', 'request_type_id'];
 
     protected $attributes = [
         'status' => 'open',

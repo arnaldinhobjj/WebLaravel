@@ -11,18 +11,38 @@
 
     <div class="page-head">
         <div>
-            <h2 class="section-title">New ticket</h2>
-            <p class="page-sub">Describe the problem or request. You can change any of this later.</p>
+            <h2 class="section-title">{{ $requestType ? $requestType->name : 'New ticket' }}</h2>
+            <p class="page-sub">{{ $requestType?->description ?: 'Describe the problem or request. You can change any of this later.' }}</p>
         </div>
+        @can('tickets.catalogue')
+            <a href="{{ route('tickets.catalogue.index') }}" class="btn">Request catalogue</a>
+        @endcan
     </div>
+
+    @if ($requestTypes->isNotEmpty() && ! $requestType)
+        <nav class="request-catalogue" aria-label="Common requests">
+            @foreach ($requestTypes as $type)
+                <a href="{{ route('tickets.create', ['type' => $type->id]) }}" class="card request-type">
+                    <strong>{{ $type->name }}</strong>
+                    @if ($type->description) <span class="muted small">{{ $type->description }}</span> @endif
+                </a>
+            @endforeach
+        </nav>
+        <p class="muted small">Or describe anything else below.</p>
+    @elseif ($requestType)
+        <p><a href="{{ route('tickets.create') }}" class="link-btn">Choose a different request</a></p>
+    @endif
 
     <form method="POST" action="{{ route('tickets.store') }}" class="card ticket-form" enctype="multipart/form-data" novalidate>
         @csrf
+        @if ($requestType)
+            <input type="hidden" name="request_type_id" value="{{ $requestType->id }}">
+        @endif
 
         <label class="field">
             <span>Subject</span>
             <input type="text" name="subject" maxlength="160" required autofocus
-                   value="{{ old('subject', $prefill['subject'] ?? '') }}" @error('subject') aria-invalid="true" @enderror>
+                   value="{{ old('subject', $prefill['subject'] ?? $requestType?->name ?? '') }}" @error('subject') aria-invalid="true" @enderror>
             @error('subject') <p class="field-error">{{ $message }}</p> @enderror
         </label>
 
@@ -38,7 +58,7 @@
                 <span>Category</span>
                 <select name="category" required>
                     @foreach (\App\Models\Ticket::CATEGORIES as $value => $label)
-                        <option value="{{ $value }}" @selected(old('category', $prefill['category'] ?? 'general') === $value)>{{ $label }}</option>
+                        <option value="{{ $value }}" @selected(old('category', $prefill['category'] ?? $requestType?->category ?? 'general') === $value)>{{ $label }}</option>
                     @endforeach
                 </select>
                 @error('category') <p class="field-error">{{ $message }}</p> @enderror
@@ -48,7 +68,7 @@
                 <span>Priority</span>
                 <select name="priority" required>
                     @foreach (\App\Enums\TicketPriority::cases() as $case)
-                        <option value="{{ $case->value }}" @selected(old('priority', $prefill['priority'] ?? 'normal') === $case->value)>{{ $case->label() }}</option>
+                        <option value="{{ $case->value }}" @selected(old('priority', $prefill['priority'] ?? $requestType?->priority->value ?? 'normal') === $case->value)>{{ $case->label() }}</option>
                     @endforeach
                 </select>
                 @error('priority') <p class="field-error">{{ $message }}</p> @enderror
@@ -74,9 +94,34 @@
             @endcan
         </div>
 
+        @if ($requestType)
+            @foreach ($requestType->fields ?? [] as $index => $field)
+                <label class="field">
+                    <span>{{ $field['label'] }} @unless ($field['required']) <small>(optional)</small> @endunless</span>
+                    @switch($field['type'])
+                        @case('long')
+                            <textarea name="answers[{{ $index }}]" rows="4" maxlength="5000" @required($field['required'])>{{ old("answers.{$index}") }}</textarea>
+                            @break
+                        @case('choice')
+                        @case('yes/no')
+                            <select name="answers[{{ $index }}]" @required($field['required'])>
+                                <option value="">Choose…</option>
+                                @foreach ($field['type'] === 'choice' ? array_combine($field['options'], $field['options']) : ['yes' => 'Yes', 'no' => 'No'] as $optionValue => $optionLabel)
+                                    <option value="{{ $optionValue }}" @selected(old("answers.{$index}") === (string) $optionValue)>{{ $optionLabel }}</option>
+                                @endforeach
+                            </select>
+                            @break
+                        @default
+                            <input type="{{ ['number' => 'number', 'date' => 'date'][$field['type']] ?? 'text' }}" name="answers[{{ $index }}]" value="{{ old("answers.{$index}") }}" @if ($field['type'] === 'text') maxlength="500" @endif @required($field['required'])>
+                    @endswitch
+                    @error("answers.{$index}") <p class="field-error">{{ $message }}</p> @enderror
+                </label>
+            @endforeach
+        @endif
+
         <label class="field">
-            <span>Description</span>
-            <textarea name="description" rows="8" required placeholder="What happened, where, and what you need." @error('description') aria-invalid="true" @enderror>{{ old('description', $prefill['description'] ?? '') }}</textarea>
+            <span>{{ $requestType ? 'Anything else' : 'Description' }} @if ($requestType) <small>(optional)</small> @endif</span>
+            <textarea name="description" rows="{{ $requestType ? 4 : 8 }}" @unless ($requestType) required @endunless placeholder="What happened, where, and what you need." @error('description') aria-invalid="true" @enderror>{{ old('description', $prefill['description'] ?? '') }}</textarea>
             @error('description') <p class="field-error">{{ $message }}</p> @enderror
         </label>
 

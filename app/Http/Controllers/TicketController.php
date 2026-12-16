@@ -7,6 +7,7 @@ use App\Enums\TicketStatus;
 use App\Models\StoredFile;
 use App\Models\Ticket;
 use App\Models\TicketActivity;
+use App\Models\TicketRequestType;
 use App\Models\User;
 use App\Services\Files\FileStore;
 use App\Support\Csv;
@@ -107,7 +108,11 @@ class TicketController extends Controller
 
     public function create(Request $request): View
     {
+        $requestTypes = TicketRequestType::active()->orderBy('name')->get();
+
         return view('tickets.create', [
+            'requestTypes' => $requestTypes,
+            'requestType' => $requestTypes->firstWhere('id', (int) $request->query('type', old('request_type_id'))),
             'users' => User::orderBy('name')->get(),
             'workload' => self::workload(),
             'prefill' => $request->only(['subject', 'category', 'priority', 'description', 'due_on']),
@@ -116,9 +121,15 @@ class TicketController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        // A form from the request catalogue brings its own questions; the description is then optional.
+        $requestType = $request->filled('request_type_id')
+            ? TicketRequestType::active()->findOrFail((int) $request->input('request_type_id'))
+            : null;
+        $answers = $requestType ? $request->validate($requestType->answerRules(), [], $requestType->answerNames())['answers'] ?? [] : [];
+
         $data = $request->validate([
             'subject' => ['required', 'string', 'max:160'],
-            'description' => ['required', 'string', 'max:10000'],
+            'description' => [$requestType ? 'nullable' : 'required', 'string', 'max:10000'],
             'category' => ['required', Rule::in(array_keys(Ticket::CATEGORIES))],
             'priority' => ['required', Rule::enum(TicketPriority::class)],
             'assignee_id' => ['nullable', Rule::exists(User::class, 'id')],
@@ -131,6 +142,13 @@ class TicketController extends Controller
         // Without the assign permission the field isn't shown, so a value is ignored.
         $assignee = $actor->can('tickets.assign') ? ($data['assignee_id'] ?? null) : null;
         unset($data['assignee_id'], $data['files']);
+        if ($requestType) {
+            $data['description'] = trim($requestType->answersText($answers)."\n\n".($data['description'] ?? ''));
+            $data['request_type_id'] = $requestType->id;
+            if ($data['description'] === '') {
+                $data['description'] = $requestType->name;
+            }
+        }
 
         $ticket = Ticket::open($data, $actor);
         foreach ($uploads as $upload) {
