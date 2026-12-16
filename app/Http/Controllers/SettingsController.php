@@ -13,7 +13,12 @@ class SettingsController extends Controller
 {
     public function edit(Request $request, User $user): View
     {
-        return view('settings.edit', ['user' => $user, 'devices' => SignedInDeviceController::devicesFor($user, $request)]);
+        return view('settings.edit', [
+            'user' => $user,
+            'devices' => SignedInDeviceController::devicesFor($user, $request),
+            'passkeys' => $user->passkeys()->latest()->get(),
+            'passwordConfirmed' => ConfirmPasswordController::isRecent($request),
+        ]);
     }
 
     public function update(UpdateSettingsRequest $request, User $user): RedirectResponse

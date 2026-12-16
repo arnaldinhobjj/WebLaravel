@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Http\Responses\PasskeyDeletedResponse;
+use App\Http\Responses\PasskeyLoginResponse;
 use App\Models\Announcement;
 use App\Models\CorrectiveAction;
 use App\Models\PolicyDocument;
@@ -22,6 +24,9 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Passkeys\Contracts\PasskeyDeletedResponse as PasskeyDeletedResponseContract;
+use Laravel\Passkeys\Contracts\PasskeyLoginResponse as PasskeyLoginResponseContract;
+use Laravel\Passkeys\Passkeys;
 use Laravel\Socialite\Facades\Socialite;
 
 class AppServiceProvider extends ServiceProvider
@@ -34,6 +39,11 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::defaultView('partials.pagination');
+
+        // Passkeys: only active accounts may sign in with one.
+        Passkeys::authorizeLoginUsing(fn (Request $request, User $user): bool => $user->isActive());
+        $this->app->singleton(PasskeyLoginResponseContract::class, PasskeyLoginResponse::class);
+        $this->app->singleton(PasskeyDeletedResponseContract::class, PasskeyDeletedResponse::class);
 
         Socialite::extend('microsoft', fn () => Socialite::buildProvider(MicrosoftProvider::class, config('services.microsoft')));
 

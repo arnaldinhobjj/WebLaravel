@@ -2,6 +2,10 @@
 
 @section('title', 'Settings')
 
+@push('head')
+    <script src="{{ asset('js/passkeys.js') }}?v={{ filemtime(public_path('js/passkeys.js')) }}" defer></script>
+@endpush
+
 @section('content')
     <div class="page-head">
         <div>
@@ -177,6 +181,42 @@
                     </label>
                     <div><button type="submit" class="btn">Set up two-step sign-in</button></div>
                 </form>
+            @endif
+        </div>
+    </section>
+
+    <section class="card settings-section" aria-labelledby="passkeys-title">
+        <div class="settings-intro">
+            <h3 id="passkeys-title" class="sub-title">Passkeys</h3>
+            <p class="muted">Sign in with your fingerprint, face or device PIN instead of a password. Passkeys can’t be phished.</p>
+        </div>
+        <div class="settings-fields">
+            @if ($passkeys->isNotEmpty())
+                <ul class="device-list">
+                    @foreach ($passkeys as $passkey)
+                        <li>
+                            <strong>{{ $passkey->name }}</strong>
+                            <span class="muted small">added {{ $passkey->created_at->format('j M Y') }} · {{ $passkey->last_used_at ? 'last used '.$passkey->last_used_at->diffForHumans() : 'not used yet' }}</span>
+                            <form method="POST" action="{{ route('passkey.destroy', $passkey) }}" data-confirm="Remove the passkey “{{ $passkey->name }}”? You can still sign in with your password.">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="btn btn-ghost-danger">Remove</button>
+                            </form>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+            @if ($passwordConfirmed)
+                <form action="{{ route('passkey.store') }}" class="field-row field-row-2" data-passkey-register data-options-url="{{ route('passkey.registration-options') }}" data-confirm-url="{{ route('password.confirm') }}">
+                    <label class="field">
+                        <span>Name for this passkey</span>
+                        <input type="text" name="name" required maxlength="60" placeholder="e.g. Work laptop">
+                        <p class="field-error" data-passkey-error aria-live="polite"></p>
+                    </label>
+                    <div><button type="submit" class="btn">Add a passkey</button></div>
+                </form>
+            @else
+                <p><a href="{{ route('password.confirm') }}" class="btn">Add a passkey</a></p>
             @endif
         </div>
     </section>

@@ -8,9 +8,9 @@
     "require": {
         "php": "^8.4",
         "bacon/bacon-qr-code": "^3.1",
-        "laragear/webauthn": "^5.0",
         "laravel/framework": "^13.17",
         "laravel/mcp": "^1.2",
+        "laravel/passkeys": "^0.3",
         "laravel/socialite": "^5.33",
         "laravel/tinker": "^3.0",
         "league/flysystem-aws-s3-v3": "^3.0",

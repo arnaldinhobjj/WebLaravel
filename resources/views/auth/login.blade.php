@@ -4,7 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sign in · Fort Vale</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="color-scheme" content="light dark">
+    <script src="{{ asset('js/passkeys.js') }}?v={{ filemtime(public_path('js/passkeys.js')) }}" defer></script>
     <link rel="stylesheet" href="{{ asset('css/fortvale.css') }}?v={{ filemtime(public_path('css/fortvale.css')) }}">
 </head>
 <body class="login-page">
@@ -31,14 +33,14 @@
         <p class="muted small"><a href="{{ route('password.request') }}">Forgot your password?</a></p>
     </form>
 
-    @if ($providers !== [])
-        <div class="login-providers">
-            <p class="muted small">Or</p>
-            @foreach ($providers as $provider => $label)
-                <a href="{{ route('login.social', $provider) }}" class="btn">Sign in with {{ $label }}</a>
-            @endforeach
-        </div>
-    @endif
+    <div class="login-providers">
+        <p class="muted small">Or</p>
+        <button type="button" class="btn" data-passkey-login data-options-url="{{ route('passkey.login-options') }}" data-login-url="{{ route('passkey.login') }}">Sign in with a passkey</button>
+        <p class="field-error" data-passkey-error aria-live="polite"></p>
+        @foreach ($providers as $provider => $label)
+            <a href="{{ route('login.social', $provider) }}" class="btn">Sign in with {{ $label }}</a>
+        @endforeach
+    </div>
 </main>
 </body>
 </html>
