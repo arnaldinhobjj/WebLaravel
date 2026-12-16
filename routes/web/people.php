@@ -26,6 +26,7 @@ use App\Http\Controllers\ThanksController;
 use App\Http\Controllers\TimesheetController;
 use App\Http\Controllers\ToolboxTalkController;
 use App\Http\Controllers\TrainingController;
+use App\Http\Controllers\TrainingQuizController;
 use App\Http\Controllers\TrainingRequestController;
 use App\Http\Controllers\WhereaboutsController;
 use Illuminate\Support\Facades\Route;
@@ -264,6 +265,13 @@ Route::prefix('toolbox-talks')->name('toolbox-talks.')->middleware('can:toolbox_
     Route::delete('/{talk}', 'destroy')->whereNumber('talk')->name('destroy');
 });
 
+// Training quizzes: anyone can take one; passing records the course.
+Route::prefix('quizzes')->name('quizzes.')->controller(TrainingQuizController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('/{course}', 'show')->whereNumber('course')->name('show');
+    Route::post('/{course}', 'submit')->whereNumber('course')->middleware('throttle:10,1')->name('submit');
+});
+
 // Training requests: anyone asks, their manager decides, training administrators book.
 Route::prefix('training-requests')->name('training-requests.')->middleware('can:training_requests.view')->controller(TrainingRequestController::class)->group(function () {
     Route::get('/', 'index')->name('index');
@@ -283,6 +291,8 @@ Route::prefix('training')->name('training.')->middleware('can:training.view')->c
     Route::post('/courses', 'storeCourse')->middleware('can:training.edit')->name('courses.store');
     Route::put('/courses/{course}', 'updateCourse')->whereNumber('course')->middleware('can:training.edit')->name('courses.update');
     Route::delete('/courses/{course}', 'destroyCourse')->whereNumber('course')->middleware('can:training.delete')->name('courses.destroy');
+    Route::get('/courses/{course}/quiz', [TrainingQuizController::class, 'edit'])->whereNumber('course')->middleware('can:training.edit')->name('quiz.edit');
+    Route::put('/courses/{course}/quiz', [TrainingQuizController::class, 'update'])->whereNumber('course')->middleware('can:training.edit')->name('quiz.update');
     Route::post('/records', 'storeRecord')->middleware('can:training.create')->name('records.store');
     Route::delete('/records/{record}', 'destroyRecord')->whereNumber('record')->middleware('can:training.delete')->name('records.destroy');
 });

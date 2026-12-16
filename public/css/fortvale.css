@@ -2852,3 +2852,13 @@ td .inline-add input { min-width: 160px; }
 .riddor-choice { align-items: flex-start; }
 .riddor-choice input { margin-top: 3px; }
 .riddor .sub-title .pill { margin-left: 8px; vertical-align: middle; }
+
+/* Training quizzes. */
+.quiz { display: grid; gap: 12px; max-width: 760px; }
+.quiz-question { border: 1px solid var(--border); margin: 0; display: grid; gap: 6px; }
+.quiz-question legend { font-weight: 600; padding: 0 4px; }
+.quiz-result { max-width: 760px; margin-bottom: 16px; border-left: 4px solid var(--danger); }
+.quiz-result.is-passed { border-left-color: var(--success); }
+.quiz-result p { margin: 0 0 6px; }
+.quiz-score { font-size: 32px; font-weight: 700; }
+textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }

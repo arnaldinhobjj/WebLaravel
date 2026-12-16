@@ -100,6 +100,7 @@
                         <input id="course-months-{{ $course->id }}" type="number" name="valid_for_months" min="1" max="240" value="{{ $course->valid_for_months }}" placeholder="Never expires" title="Valid for how many months (empty: never expires)">
                         <span class="muted small">months</span>
                         <button type="submit" class="btn btn-sm">Save</button>
+                        <a href="{{ route('training.quiz.edit', $course) }}" class="link-btn small" title="Questions people answer to complete this course">{{ $course->hasQuiz() ? 'Quiz ('.count($course->quiz_questions).')' : 'Add a quiz' }}</a>
                         @can('training.delete')
                             <button type="submit" class="link-btn danger small" form="delete-course-{{ $course->id }}">Delete</button>
                         @endcan

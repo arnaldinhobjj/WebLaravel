@@ -8,6 +8,7 @@ use App\Models\Announcement;
 use App\Models\CorrectiveAction;
 use App\Models\PolicyDocument;
 use App\Models\Ticket;
+use App\Models\TrainingCourse;
 use App\Models\User;
 use App\Services\Approvals;
 use App\Services\Auth\MicrosoftProvider;
@@ -61,6 +62,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('expiring-soon', fn (User $user): bool => ExpiringSoon::sourcesFor($user) !== []);
         Gate::define('safety-week', fn (User $user): bool => SafetyWeek::isVisibleTo($user));
         Gate::define('exports-page', fn (User $user): bool => Exports::for($user) !== []);
+        Gate::define('quizzes', fn (User $user): bool => TrainingCourse::withQuiz()->exists());
         Gate::define('qr-labels', fn (User $user): bool => QrLabels::typesFor($user) !== []);
         Gate::define('tags-page', fn (User $user): bool => $user->hasPermission('tags.view') || $user->hasPermission('departments.view') || $user->hasPermission('people.view'));
 
