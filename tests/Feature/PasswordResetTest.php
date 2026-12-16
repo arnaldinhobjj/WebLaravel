@@ -60,6 +60,15 @@ class PasswordResetTest extends TestCase
         $this->assertTrue(Hash::check('Brand-new-2026', $this->user->fresh()->password));
     }
 
+    public function test_the_emailed_link_uses_the_app_address_not_the_request_host(): void
+    {
+        config(['app.url' => 'https://fortvale.test']);
+
+        $this->post(route('password.email'), ['email' => 'alex@fortvale.test'], ['Host' => 'evil.example']);
+
+        $this->assertStringStartsWith('https://fortvale.test/reset-password/', $this->sentLink());
+    }
+
     public function test_unknown_and_deactivated_addresses_get_the_same_answer_and_no_email(): void
     {
         $this->post(route('password.email'), ['email' => 'nobody@fortvale.test'])->assertSessionHas('status', PasswordResetController::SENT);

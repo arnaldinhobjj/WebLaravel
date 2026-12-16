@@ -36,9 +36,10 @@ class SocialLoginController extends Controller
             return false;
         }
 
-        // A shared tenant would let any Microsoft account in, with an email it chose itself.
+        // A shared tenant (or the personal accounts tenant, by name or id) would let
+        // any Microsoft account in, with an email it chose itself.
         return $provider !== 'microsoft'
-            || ! in_array(strtolower((string) config('services.microsoft.tenant')), ['', 'common', 'organizations', 'consumers'], true);
+            || ! in_array(strtolower((string) config('services.microsoft.tenant')), ['', 'common', 'organizations', 'consumers', '9188040d-6c67-4c5b-b112-36a304b66dad'], true);
     }
 
     public function redirect(string $provider): SymfonyRedirect

@@ -88,6 +88,6 @@ class QrLabels
      */
     public static function scanUrl(string $type, Model $item): string
     {
-        return route('qr.scan', ['type' => $type, 'id' => $item->getKey()]);
+        return AppUrl::route('qr.scan', ['type' => $type, 'id' => $item->getKey()]);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Email\Mailer;
+use App\Support\AppUrl;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,7 +37,7 @@ class PasswordResetController extends Controller
                 return;
             }
 
-            $link = route('password.reset', ['token' => $token, 'email' => $user->email]);
+            $link = AppUrl::route('password.reset', ['token' => $token, 'email' => $user->email]);
             $mailer->send(
                 [$user->email => $user->name],
                 'Choose a new Fort Vale password',

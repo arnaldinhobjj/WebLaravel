@@ -52,6 +52,9 @@ class SocialLoginTest extends TestCase
         config(['services.microsoft.tenant' => 'common', 'services.google.client_id' => null]);
         $this->get('/login')->assertDontSee('Sign in with Microsoft')->assertDontSee('Sign in with Google');
         $this->get('/login/microsoft/redirect')->assertNotFound();
+
+        config(['services.microsoft.tenant' => '9188040D-6C67-4C5B-B112-36A304B66DAD']);
+        $this->get('/login')->assertDontSee('Sign in with Microsoft');
     }
 
     public function test_a_person_signs_in_with_the_account_that_has_their_email(): void

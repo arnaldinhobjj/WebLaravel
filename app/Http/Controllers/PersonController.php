@@ -41,7 +41,9 @@ class PersonController extends Controller
         AccessLog::record('created', $person, AccessLog::tagChanges([], $data['tags']));
 
         if ($invite) {
-            app(Invitations::class)->send($person, CurrentUser::get());
+            if (! app(Invitations::class)->send($person, CurrentUser::get())) {
+                return redirect()->route('people.edit', $person)->with('status', "{$person->name} added, but the invite email couldn’t be sent. Try “Send invite email” again later.");
+            }
 
             return redirect()->route('tags.index')->with('status', "{$person->name} added. We’ve emailed {$person->email} an invite to choose a password; it works for a week.");
         }

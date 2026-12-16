@@ -6,6 +6,7 @@ use App\Models\Ladder;
 use App\Models\PressureSystem;
 use App\Models\Tag;
 use App\Models\User;
+use App\Support\QrLabels;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -41,13 +42,17 @@ class QrLabelsTest extends TestCase
         $compressor = PressureSystem::create(['reference' => 'PS-7', 'name' => 'Compressor', 'kind' => 'compressor', 'safe_limit_bar' => 10, 'exam_months' => 24]);
         $scan = route('qr.scan', ['type' => 'pressure', 'id' => $compressor->id]);
 
+        // Someone who can't see the register can report a fault but only learns the item's number.
+        $reference = QrLabels::TYPES['pressure']['label']." item #{$compressor->id}";
         $this->actingAs(User::factory()->create())->get($scan)
-            ->assertOk()->assertSee('PS-7 · Compressor')
+            ->assertOk()->assertSee($reference)->assertDontSee('PS-7')->assertDontSee('Compressor')
             ->assertSee('Report a fault')->assertDontSee('Open the record')
-            ->assertSee(e(route('tickets.create', ['subject' => 'Fault: PS-7 · Compressor'], false)), false);
+            ->assertSee(e(route('tickets.create', ['subject' => "Fault: {$reference}"], false)), false);
 
-        $engineer = User::factory()->withPermissions('pressure.view')->create();
-        $this->actingAs($engineer)->get($scan)->assertSee('Open the record')->assertSee(route('pressure.show', $compressor));
+        $engineer = User::factory()->withPermissions('pressure.view', 'tickets.create')->create();
+        $this->actingAs($engineer)->get($scan)->assertSee('PS-7 · Compressor')
+            ->assertSee('Open the record')->assertSee(route('pressure.show', $compressor))
+            ->assertSee(e(route('tickets.create', ['subject' => 'Fault: PS-7 · Compressor'], false)), false);
 
         $this->get(route('qr.scan', ['type' => 'pressure', 'id' => 999]))->assertNotFound();
         $this->get(route('qr.scan', ['type' => 'nothing', 'id' => $compressor->id]))->assertNotFound();

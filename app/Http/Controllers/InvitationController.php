@@ -37,7 +37,7 @@ class InvitationController extends Controller
 
         $accepted = null;
         $status = Password::broker(Invitations::BROKER)->reset($data, function (User $user, string $password) use (&$accepted): void {
-            if (! $user->isActive()) {
+            if (! $user->isActive() || $user->last_login_at !== null) {
                 return;
             }
 
@@ -47,6 +47,10 @@ class InvitationController extends Controller
 
         if ($status !== Password::PASSWORD_RESET || $accepted === null) {
             throw ValidationException::withMessages(['email' => 'This invite has expired or was already used. Ask whoever added you to send a new one.']);
+        }
+
+        if ($accepted->hasTwoFactor()) {
+            return TwoFactorChallengeController::startFor($request, $accepted, false);
         }
 
         Auth::login($accepted);
@@ -65,7 +69,9 @@ class InvitationController extends Controller
             return redirect()->route('people.edit', $person)->with('status', "{$person->name} has already signed in, so there’s no invite to send.");
         }
 
-        $invitations->send($person, CurrentUser::get());
+        if (! $invitations->send($person, CurrentUser::get())) {
+            return redirect()->route('people.edit', $person)->with('status', 'The invite email couldn’t be sent. Try again later.');
+        }
         AccessLog::record('sent an invite to', $person);
 
         return redirect()->route('people.edit', $person)->with('status', "Invite sent to {$person->email}. It works for a week.");
