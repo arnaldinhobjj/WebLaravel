@@ -17,6 +17,7 @@ enum DashboardWidgetType: string
     case ChecksDue = 'checks_due';
     case Anniversaries = 'anniversaries';
     case ExpiringSoon = 'expiring_soon';
+    case MonthlyTrends = 'monthly_trends';
 
     /** How far ahead the Work anniversaries widget looks, in days. */
     public const ANNIVERSARY_DAYS = 30;
@@ -26,6 +27,12 @@ enum DashboardWidgetType: string
 
     /** How many items the Expiring soon widget lists before linking to the report. */
     public const EXPIRING_ROWS = 8;
+
+    /** How many months the Trends by month widget shows, this one included. */
+    public const TREND_MONTHS = 6;
+
+    /** Any one of these lets someone add the Trends by month widget. */
+    public const TREND_PERMISSIONS = ['tickets.view', 'incidents.view', 'inspections.view'];
 
     /** Any one of these lets someone add the Checks due widget. */
     public const CHECKS_DUE_PERMISSIONS = ['pat.view', 'fire_safety.view', 'asbestos.view', 'lifting.view', 'fridges.view', 'ladders.view', 'defibrillators.view', 'safety_stations.view', 'building_certificates.view', 'racking.view', 'forklifts.view', 'lev.view', 'peeps.view_all', 'safety_roles.view', 'pressure.view', 'fgas.view', 'backups.view', 'access_reviews.view', 'continuity.view', 'legal.view', 'retention.view', 'stock.view'];
@@ -46,6 +53,7 @@ enum DashboardWidgetType: string
             self::ChecksDue => 'Checks due',
             self::Anniversaries => 'Work anniversaries',
             self::ExpiringSoon => 'Expiring soon',
+            self::MonthlyTrends => 'Trends by month',
         };
     }
 
@@ -65,18 +73,19 @@ enum DashboardWidgetType: string
             self::ChecksDue => 'Safety checks overdue or due soon: PAT retests, extinguisher services, emergency lighting tests, fire door inspections, asbestos re-inspections, lifting equipment examinations, ladders, defibrillators, eyewash stations and spill kits, fire risk assessments, building certificates, racking, forklifts, extraction (LEV), evacuation plans, safety role cover, fridges not read today, pressure systems, F-gas, backups, access reviews, continuity tests, the legal register, records retention and stock nearing its expiry date.',
             self::Anniversaries => 'Who reaches a work anniversary in the next '.self::ANNIVERSARY_DAYS.' days, and how many years.',
             self::ExpiringSoon => 'Certificates, contracts, insurance, licences, training and permits that run out in the next '.self::EXPIRING_DAYS.' days, or already have, from the registers each viewer can see.',
+            self::MonthlyTrends => 'Tickets opened and resolved, incidents reported and inspections done late, month by month for the last '.self::TREND_MONTHS.' months, from what each viewer can see.',
         };
     }
 
     /** Wide widgets take the full row unless resized; the rest sit two to a row. */
     public function isWide(): bool
     {
-        return in_array($this, [self::TicketSummary, self::ResolvedTrend, self::Table], true);
+        return in_array($this, [self::TicketSummary, self::ResolvedTrend, self::Table, self::MonthlyTrends], true);
     }
 
     /** Whether the widget shows tickets, and so needs the tickets.view permission and has a scope. */
     public function isAboutTickets(): bool
     {
-        return ! in_array($this, [self::Table, self::MyDay, self::WhosIn, self::ChecksDue, self::Anniversaries, self::ExpiringSoon], true);
+        return ! in_array($this, [self::Table, self::MyDay, self::WhosIn, self::ChecksDue, self::Anniversaries, self::ExpiringSoon, self::MonthlyTrends], true);
     }
 }
