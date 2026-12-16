@@ -120,6 +120,67 @@
         </div>
     </form>
 
+    <section class="card settings-section" aria-labelledby="two-factor-title">
+        <div class="settings-intro">
+            <h3 id="two-factor-title" class="sub-title">Two-step sign-in</h3>
+            <p class="muted">After your password, Fort Vale asks for a code from an authenticator app on your phone, such as Microsoft Authenticator or Google Authenticator.</p>
+        </div>
+        <div class="settings-fields">
+            @if (session('recovery_codes'))
+                <div class="notice" role="status">
+                    <p><strong>Your recovery codes.</strong> Each works once, if you lose your phone. Keep them somewhere safe: they won’t be shown again.</p>
+                    <ul class="recovery-codes">
+                        @foreach (session('recovery_codes') as $code)
+                            <li><code>{{ $code }}</code></li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
+            @if ($user->hasTwoFactor())
+                <p><span class="pill">On</span> since {{ $user->two_factor_confirmed_at->format('j M Y') }}. {{ count($user->two_factor_recovery_codes ?? []) }} recovery codes left.</p>
+                <form method="POST" action="{{ route('two-factor.recovery-codes', $user) }}" class="field-row field-row-2">
+                    @csrf
+                    <label class="field">
+                        <span>Current password</span>
+                        <input type="password" name="current_password" required autocomplete="current-password" @error('current_password', 'twoFactor') aria-invalid="true" @enderror>
+                        @error('current_password', 'twoFactor') <p class="field-error">{{ $message }}</p> @enderror
+                    </label>
+                    <div class="settings-row">
+                        <button type="submit" class="btn">Make new recovery codes</button>
+                        <button type="submit" class="btn btn-ghost-danger" formaction="{{ route('two-factor.destroy', $user) }}" name="_method" value="DELETE">Turn off</button>
+                    </div>
+                </form>
+            @elseif (session(\App\Http\Controllers\TwoFactorController::SETUP_KEY))
+                @php($setupSecret = session(\App\Http\Controllers\TwoFactorController::SETUP_KEY))
+                <ol>
+                    <li>In your authenticator app, add an account and scan the QR code, or enter this key by hand: <code class="two-factor-key">{{ trim(chunk_split($setupSecret, 4, ' ')) }}</code></li>
+                    <li>Enter the 6-digit code the app shows.</li>
+                </ol>
+                <div class="two-factor-qr" data-qr="{{ \App\Support\Totp::provisioningUri($setupSecret, $user->email, config('app.name')) }}"></div>
+                <form method="POST" action="{{ route('two-factor.confirm', $user) }}" class="field-row field-row-2">
+                    @csrf
+                    <label class="field">
+                        <span>Code from the app</span>
+                        <input type="text" name="code" required inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="one-time-code" @error('code', 'twoFactor') aria-invalid="true" @enderror>
+                        @error('code', 'twoFactor') <p class="field-error">{{ $message }}</p> @enderror
+                    </label>
+                    <div><button type="submit" class="btn btn-primary">Turn on</button></div>
+                </form>
+            @else
+                <form method="POST" action="{{ route('two-factor.start', $user) }}" class="field-row field-row-2">
+                    @csrf
+                    <label class="field">
+                        <span>Current password</span>
+                        <input type="password" name="current_password" required autocomplete="current-password" @error('current_password', 'twoFactor') aria-invalid="true" @enderror>
+                        @error('current_password', 'twoFactor') <p class="field-error">{{ $message }}</p> @enderror
+                    </label>
+                    <div><button type="submit" class="btn">Set up two-step sign-in</button></div>
+                </form>
+            @endif
+        </div>
+    </section>
+
     <section class="card settings-section" aria-labelledby="emergency-title">
         <div class="settings-intro">
             <h3 id="emergency-title" class="sub-title">Emergency contacts</h3>

@@ -8,9 +8,11 @@ use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
 use App\Http\Controllers\DefaultDashboardController;
 use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TagController;
+use App\Http\Controllers\TwoFactorController;
 use App\Http\Middleware\EnsureCurrentUser;
 use Illuminate\Support\Facades\Route;
 
@@ -28,6 +30,8 @@ Route::prefix('tags')->group(function () {
     Route::put('/people/{person}', [PersonController::class, 'update'])->middleware('can:people.edit')->name('people.update');
     Route::post('/people/{person}/deactivate', [AccountStatusController::class, 'deactivate'])->middleware('can:people.edit')->name('people.deactivate');
     Route::post('/people/{person}/reactivate', [AccountStatusController::class, 'reactivate'])->middleware('can:people.edit')->name('people.reactivate');
+    Route::post('/people/{person}/invite', [InvitationController::class, 'resend'])->middleware('can:people.edit')->name('people.invite');
+    Route::post('/people/{person}/two-factor/reset', [TwoFactorController::class, 'reset'])->middleware('can:people.edit')->name('people.two-factor.reset');
     Route::get('/people.csv', [PersonController::class, 'export'])->middleware('can:people.view')->name('people.export');
 
     Route::get('/', [TagController::class, 'index'])->middleware('can:tags-page')->name('tags.index');
@@ -68,6 +72,10 @@ Route::prefix('{user:username}')
         Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::put('/settings/password', [SettingsController::class, 'updatePassword'])->name('settings.password');
+        Route::post('/settings/two-factor', [TwoFactorController::class, 'start'])->name('two-factor.start');
+        Route::post('/settings/two-factor/confirm', [TwoFactorController::class, 'confirm'])->middleware('throttle:10,1')->name('two-factor.confirm');
+        Route::post('/settings/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])->name('two-factor.recovery-codes');
+        Route::delete('/settings/two-factor', [TwoFactorController::class, 'destroy'])->name('two-factor.destroy');
 
         Route::get('/actions', [ActionController::class, 'index'])->middleware('can:actions-page')->name('actions.index');
         Route::get('/actions/create', [ActionController::class, 'create'])->middleware('can:actions.create')->name('actions.create');

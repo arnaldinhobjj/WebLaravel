@@ -16,6 +16,7 @@
 
     <form method="POST" action="{{ route('login') }}" class="login-form">
         @csrf
+        @if (session('status')) <p class="notice" role="status">{{ session('status') }}</p> @endif
         <label class="field">
             <span>Email</span>
             <input type="email" name="email" value="{{ old('email') }}" autocomplete="username" required autofocus @error('email') aria-invalid="true" @enderror>
@@ -27,6 +28,7 @@
         </label>
         <label class="check"><input type="checkbox" name="remember" value="1"> Keep me signed in</label>
         <button type="submit" class="btn btn-primary">Sign in</button>
+        <p class="muted small"><a href="{{ route('password.request') }}">Forgot your password?</a></p>
     </form>
 </main>
 </body>

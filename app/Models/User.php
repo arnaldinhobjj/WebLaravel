@@ -18,7 +18,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 #[Fillable(['name', 'username', 'email', 'job_title', 'started_on', 'department_id', 'manager_id', 'theme', 'email_preferences', 'password'])]
-#[Hidden(['password', 'remember_token', 'calendar_token'])]
+#[Hidden(['password', 'remember_token', 'calendar_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -30,7 +30,7 @@ class User extends Authenticatable
     /**
      * Usernames that would clash with top-level routes such as /ticket.
      */
-    public const RESERVED_USERNAMES = ['ticket', 'favorites', 'actions', 'mentions', 'profile', 'settings', 'up', 'storage', 'css', 'js', 'login', 'logout', 'tags', 'email', 'files', 'my-files', 'workspace', 'workspace-files', 'ai', 'mcp', 'dashboard', 'materials', 'directory', 'visitors', 'shifts', 'calendar', 'training', 'incidents', 'maintenance', 'activity', 'buildings', 'work-orders', 'teams', 'patrols', 'access', 'utilities', 'suppliers', 'purchase-orders', 'shipments', 'reports', 'notifications'];
+    public const RESERVED_USERNAMES = ['ticket', 'favorites', 'actions', 'mentions', 'profile', 'settings', 'up', 'storage', 'css', 'js', 'login', 'logout', 'tags', 'email', 'files', 'my-files', 'workspace', 'workspace-files', 'ai', 'mcp', 'dashboard', 'materials', 'directory', 'visitors', 'shifts', 'calendar', 'training', 'incidents', 'maintenance', 'activity', 'buildings', 'work-orders', 'teams', 'patrols', 'access', 'utilities', 'suppliers', 'purchase-orders', 'shipments', 'reports', 'notifications', 'forgot-password', 'reset-password', 'two-factor-challenge', 'invite'];
 
     /**
      * Always the people connection (MySQL by default), even when loaded through
@@ -85,6 +85,10 @@ class User extends Authenticatable
             'manager_id' => 'integer',
             'deactivated_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
+            'two_factor_last_step' => 'integer',
         ];
     }
 
@@ -124,6 +128,90 @@ class User extends Authenticatable
     public function deactivate(): void
     {
         $this->forceFill(['deactivated_at' => now(), 'remember_token' => Str::random(60)])->save();
+    }
+
+    /**
+     * Whether signing in also needs a code from an authenticator app.
+     */
+    public function hasTwoFactor(): bool
+    {
+        return $this->two_factor_confirmed_at !== null && $this->two_factor_secret !== null;
+    }
+
+    /**
+     * Turns two-step sign-in on with a confirmed secret, and returns the new
+     * recovery codes to show once.
+     *
+     * @return list<string>
+     */
+    public function enableTwoFactor(string $secret, int $usedStep): array
+    {
+        $codes = self::newRecoveryCodes();
+        $this->forceFill([
+            'two_factor_secret' => $secret,
+            'two_factor_recovery_codes' => array_map(fn (string $code): string => hash('sha256', $code), $codes),
+            'two_factor_confirmed_at' => now(),
+            'two_factor_last_step' => $usedStep,
+        ])->save();
+
+        return $codes;
+    }
+
+    public function disableTwoFactor(): void
+    {
+        $this->forceFill([
+            'two_factor_secret' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at' => null,
+            'two_factor_last_step' => null,
+        ])->save();
+    }
+
+    /**
+     * Replaces the recovery codes, and returns the new ones to show once.
+     *
+     * @return list<string>
+     */
+    public function regenerateRecoveryCodes(): array
+    {
+        $codes = self::newRecoveryCodes();
+        $this->forceFill(['two_factor_recovery_codes' => array_map(fn (string $code): string => hash('sha256', $code), $codes)])->save();
+
+        return $codes;
+    }
+
+    /**
+     * Uses up a recovery code if it is one of theirs.
+     */
+    public function useRecoveryCode(string $code): bool
+    {
+        $hash = hash('sha256', strtolower(preg_replace('/\s+/', '', $code)));
+
+        // Locked, so two sign-ins at once can't both use the same code.
+        return $this->getConnection()->transaction(function () use ($hash): bool {
+            $fresh = static::whereKey($this->getKey())->lockForUpdate()->firstOrFail();
+            $remaining = $fresh->two_factor_recovery_codes ?? [];
+            $index = array_search($hash, $remaining, true);
+            if ($index === false) {
+                return false;
+            }
+
+            array_splice($remaining, $index, 1);
+            $fresh->forceFill(['two_factor_recovery_codes' => $remaining])->save();
+            $this->setRawAttributes($fresh->getAttributes(), true);
+
+            return true;
+        });
+    }
+
+    /**
+     * Ten codes like "k3j9x-p2m7q", for when the phone is lost.
+     *
+     * @return list<string>
+     */
+    private static function newRecoveryCodes(): array
+    {
+        return array_map(fn (): string => strtolower(Str::random(5).'-'.Str::random(5)), range(1, 10));
     }
 
     public function reactivate(): void
