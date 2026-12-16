@@ -10,6 +10,7 @@ use App\Http\Controllers\ExportController;
 use App\Http\Controllers\QrLabelController;
 use App\Http\Controllers\RegisterExportController;
 use App\Http\Controllers\SafetyWeekReportController;
+use App\Http\Controllers\SatisfactionReportController;
 use App\Http\Controllers\SpaceReportController;
 use App\Http\Controllers\TrainingGapsController;
 use Illuminate\Support\Facades\Route;
@@ -61,6 +62,7 @@ Route::prefix('reports')->name('reports.')->middleware('can:expiring-soon')->con
 });
 
 // Reports: a week of health and safety at a glance.
+Route::get('/reports/satisfaction', [SatisfactionReportController::class, 'index'])->middleware('can:tickets.view_all')->name('reports.satisfaction');
 Route::get('/reports/safety-week', [SafetyWeekReportController::class, 'index'])->middleware('can:safety-week')->name('reports.safety-week');
 
 // Reports: how much of the office is used, desks, rooms and days in.
