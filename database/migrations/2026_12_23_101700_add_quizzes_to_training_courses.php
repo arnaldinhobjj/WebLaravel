@@ -32,7 +32,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('score');
             $table->boolean('passed');
             $table->timestamps();
-            $table->index(['user_id', 'training_course_id', 'created_at']);
+            $table->index(['user_id', 'training_course_id', 'created_at'], 'quiz_attempts_user_course_index');
         });
     }
 
