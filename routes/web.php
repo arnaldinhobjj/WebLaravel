@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\CalendarFeedController;
+use App\Http\Controllers\IncidentReportPointController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\PasswordResetController;
@@ -40,6 +41,10 @@ Route::prefix('kiosk/{token}')->where(['token' => '[A-Za-z0-9]{48}'])->middlewar
 
 // The screen outside a meeting room. The secret link is the key, so no sign-in; it reloads every minute.
 Route::get('/room-display/{token}', [RoomDisplayController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:120,1')->name('rooms.display');
+
+// QR posters: report a near miss or hazard without signing in. The secret link is the key.
+Route::get('/report/{token}', [IncidentReportPointController::class, 'form'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:30,1')->name('report.show');
+Route::post('/report/{token}', [IncidentReportPointController::class, 'submit'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:5,1')->name('report.submit');
 
 // A visitor's pass from their invite email. The code in the link is the key, so no sign-in.
 Route::get('/visit/{code}', [VisitorPassController::class, 'show'])->where('code', '[A-Za-z0-9]{10}')->middleware('throttle:30,1')->name('visitor-pass.show');

@@ -2864,3 +2864,14 @@ td .inline-add input { min-width: 160px; }
 textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 .inspection-items li.is-follow-up { padding-left: 28px; background: var(--surface-2, transparent); }
 .calendar-head { margin-top: 24px; margin-bottom: 0; align-items: center; }
+
+/* Near-miss QR poster, printed. */
+.report-poster { max-width: 560px; text-align: center; padding: 32px; }
+.report-poster h2 { font-size: 30px; margin: 0 0 8px; }
+.report-poster-lead { font-size: 18px; margin: 0 0 16px; }
+.report-poster-qr { display: inline-block; padding: 12px; background: #fff; border-radius: 8px; }
+.report-poster-qr svg { width: 320px; height: 320px; }
+.report-poster-where { font-size: 20px; font-weight: 600; margin: 12px 0 4px; }
+.report-poster-link { word-break: break-all; }
+.public-report { width: min(460px, 100%); }
+@media print { .report-poster { border: 0; box-shadow: none; max-width: none; } }

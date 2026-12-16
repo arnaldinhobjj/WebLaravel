@@ -9,6 +9,7 @@ use App\Http\Controllers\EventController;
 use App\Http\Controllers\FridgeController;
 use App\Http\Controllers\GrittingController;
 use App\Http\Controllers\IncidentController;
+use App\Http\Controllers\IncidentReportPointController;
 use App\Http\Controllers\KnowledgeBaseController;
 use App\Http\Controllers\LiftingEquipmentController;
 use App\Http\Controllers\LoneWorkingController;
@@ -30,6 +31,10 @@ Route::get('/activity', [ActivityController::class, 'index'])->name('activity.in
 Route::prefix('incidents')->name('incidents.')->middleware('can:incidents.view')->controller(IncidentController::class)->group(function () {
     Route::get('/', 'index')->name('index');
     Route::get('/report', 'create')->middleware('can:incidents.create')->name('create');
+    Route::get('/posters', [IncidentReportPointController::class, 'index'])->middleware('can:incidents.edit')->name('posters');
+    Route::post('/posters', [IncidentReportPointController::class, 'store'])->middleware('can:incidents.edit')->name('posters.store');
+    Route::get('/posters/{point}', [IncidentReportPointController::class, 'show'])->whereNumber('point')->middleware('can:incidents.edit')->name('posters.show');
+    Route::delete('/posters/{point}', [IncidentReportPointController::class, 'destroy'])->whereNumber('point')->middleware('can:incidents.edit')->name('posters.destroy');
     Route::post('/', 'store')->middleware('can:incidents.create')->name('store');
     Route::get('/{incident}', 'show')->whereNumber('incident')->name('show');
     Route::patch('/{incident}', 'update')->whereNumber('incident')->middleware('can:incidents.edit')->name('update');
