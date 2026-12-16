@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Files\FileStore;
 use App\Support\CurrentUser;
 use App\Support\Like;
+use App\Support\UrgentAlerts;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -82,6 +83,10 @@ class IncidentController extends Controller
         $incident = Incident::create($data + ['reported_by_id' => $me->id, 'status' => 'open']);
         foreach ($photos as $photo) {
             app(FileStore::class)->attach($me, 'incident', (string) $incident->id, $photo);
+        }
+        // Only the number and severity leave Fort Vale; the details stay behind the incident's own access.
+        if (in_array($incident->severity, ['high', 'critical'], true)) {
+            app(UrgentAlerts::class)->send('incident', "{$incident->severityLabel()} incident #{$incident->id} reported.", route('incidents.show', $incident, false));
         }
 
         return redirect()->route('incidents.show', $incident)->with('status', "Incident #{$incident->id} reported. Thank you.");
