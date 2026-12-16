@@ -74,8 +74,14 @@ class Inspection extends Model
             'inspection_template_id' => $template->id, 'title' => $template->name, 'user_id' => $inspector->id,
             'building_id' => $where['building_id'] ?? null, 'location' => $where['location'] ?? null,
         ]);
-        foreach (array_values($template->items) as $position => $question) {
-            $inspection->items()->create(['position' => $position + 1, 'question' => $question]);
+        $parent = null;
+        foreach (array_values($template->items) as $position => $line) {
+            ['question' => $question, 'show_when' => $showWhen] = InspectionTemplate::parseItem($line);
+            $item = $inspection->items()->create([
+                'position' => $position + 1, 'question' => $question,
+                'parent_id' => $showWhen === null ? null : $parent?->id, 'show_when' => $parent === null ? null : $showWhen,
+            ]);
+            $parent = $showWhen === null ? $item : $parent;
         }
 
         return $inspection;

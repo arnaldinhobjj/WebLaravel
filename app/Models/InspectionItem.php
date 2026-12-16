@@ -6,11 +6,12 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 /**
  * One line of an inspection and how it went.
  */
-#[Fillable(['inspection_id', 'position', 'question', 'result', 'note'])]
+#[Fillable(['inspection_id', 'position', 'question', 'result', 'note', 'parent_id', 'show_when'])]
 class InspectionItem extends Model
 {
     public const PASS = 'pass';
@@ -32,7 +33,7 @@ class InspectionItem extends Model
      */
     protected function casts(): array
     {
-        return ['inspection_id' => 'integer', 'position' => 'integer'];
+        return ['inspection_id' => 'integer', 'position' => 'integer', 'parent_id' => 'integer'];
     }
 
     /**
@@ -49,6 +50,22 @@ class InspectionItem extends Model
     public function correctiveActions(): HasMany
     {
         return $this->hasMany(CorrectiveAction::class);
+    }
+
+    public function isFollowUp(): bool
+    {
+        return $this->parent_id !== null;
+    }
+
+    /**
+     * Whether the item is part of the inspection: main items always, a
+     * follow-up when the item it follows got the answer that asks it.
+     *
+     * @param  Collection<int, InspectionItem>  $items  the inspection's items, by id
+     */
+    public function isAsked(Collection $items): bool
+    {
+        return ! $this->isFollowUp() || $items->get($this->parent_id)?->result === $this->show_when;
     }
 
     public function failed(): bool

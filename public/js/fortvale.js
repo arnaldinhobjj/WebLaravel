@@ -442,6 +442,15 @@
 
     document.querySelectorAll('[data-toast]').forEach(dismissLater);
 
+    // Inspection follow-ups: shown only while the item they follow has the answer that asks them.
+    document.addEventListener('change', (event) => {
+        const match = event.target.name?.match(/^items\[(\d+)\]\[result\]$/);
+        if (!match) return;
+        document.querySelectorAll(`[data-follow-up-of="${match[1]}"]`).forEach((followUp) => {
+            followUp.hidden = event.target.value !== followUp.dataset.showWhen;
+        });
+    });
+
     // For page scripts (e.g. the AI chat): FortValeToast('Saved', { position: 'top' }).
     window.FortValeToast = toast;
 })();

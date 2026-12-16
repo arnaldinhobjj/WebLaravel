@@ -2862,3 +2862,4 @@ td .inline-add input { min-width: 160px; }
 .quiz-result p { margin: 0 0 6px; }
 .quiz-score { font-size: 32px; font-weight: 700; }
 textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.inspection-items li.is-follow-up { padding-left: 28px; background: var(--surface-2, transparent); }

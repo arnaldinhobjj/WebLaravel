@@ -34,15 +34,23 @@
             @method('PUT')
     @endif
 
+    @php $itemsById = $inspection->items->keyBy('id'); $number = 0; @endphp
     <ol class="card plain-list inspection-items">
         @foreach ($inspection->items as $item)
-            <li id="item-{{ $item->id }}" @class(['is-failed' => $item->failed()])>
+            @continue(! $canAnswer && ! $item->isAsked($itemsById))
+            <li id="item-{{ $item->id }}" @class(['is-failed' => $item->failed(), 'is-follow-up' => $item->isFollowUp()])
+                @if ($item->isFollowUp()) data-follow-up-of="{{ $item->parent_id }}" data-show-when="{{ $item->show_when }}" @if (! $item->isAsked($itemsById)) hidden @endif @endif>
                 <div class="inspection-question">
-                    <span class="muted">{{ $item->position }}.</span> {{ $item->question }}
+                    @if ($item->isFollowUp())
+                        <span class="muted" aria-hidden="true">↳</span> <span class="sr-only">Follow-up:</span>
+                    @else
+                        <span class="muted">{{ ++$number }}.</span>
+                    @endif
+                    {{ $item->question }}
                 </div>
                 @if ($canAnswer)
                     <div class="inspection-answer">
-                        <div class="segmented" role="radiogroup" aria-label="Result for item {{ $item->position }}">
+                        <div class="segmented" role="radiogroup" aria-label="Result for: {{ Str::limit($item->question, 80) }}">
                             @foreach (\App\Models\InspectionItem::RESULTS as $value => $label)
                                 <label @class(['segment', "segment-{$value}"])>
                                     <input type="radio" name="items[{{ $item->id }}][result]" value="{{ $value }}" @checked(old("items.{$item->id}.result", $item->result) === $value)>
@@ -50,7 +58,7 @@
                                 </label>
                             @endforeach
                         </div>
-                        <input type="text" name="items[{{ $item->id }}][note]" maxlength="200" value="{{ old("items.{$item->id}.note", $item->note) }}" placeholder="Note" aria-label="Note for item {{ $item->position }}">
+                        <input type="text" name="items[{{ $item->id }}][note]" maxlength="200" value="{{ old("items.{$item->id}.note", $item->note) }}" placeholder="Note" aria-label="Note for: {{ Str::limit($item->question, 80) }}">
                     </div>
                     @error("items.{$item->id}.result") <p class="field-error">{{ $message }}</p> @enderror
                     @error("items.{$item->id}.note") <p class="field-error">{{ $message }}</p> @enderror
