@@ -370,7 +370,12 @@ class Ticket extends Model
             }
 
             if ($this->isDirty('status')) {
-                $this->resolved_at = $this->status->isActive() ? null : ($this->resolved_at ?? now());
+                // Resolving (again) starts the auto-close wait from now; closing keeps the resolved time.
+                $this->resolved_at = match (true) {
+                    $this->status->isActive() => null,
+                    $this->status === TicketStatus::Resolved => now(),
+                    default => $this->resolved_at ?? now(),
+                };
             }
 
             // Only a waiting ticket waits until a date.
@@ -450,11 +455,11 @@ class Ticket extends Model
 
         if ($reopen && $author->id === $this->requester_id) {
             $this->getConnection()->transaction(function () use ($author) {
-                // Read the status again under a lock, so a ticket closed meanwhile stays closed.
-                $current = self::whereKey($this->id)->lockForUpdate()->first(['id', 'status'])?->status;
-                if (in_array($current, [TicketStatus::Resolved, TicketStatus::Waiting], true)) {
-                    $this->status = $current;
-                    $this->syncOriginalAttribute('status');
+                // Read the ticket again under a lock, so one closed meanwhile stays closed and a
+                // reopened one loses the resolved and waiting dates it has now, not the ones loaded earlier.
+                $current = self::whereKey($this->id)->lockForUpdate()->first();
+                if ($current !== null && in_array($current->status, [TicketStatus::Resolved, TicketStatus::Waiting], true)) {
+                    $this->setRawAttributes($current->getAttributes(), true);
                     $this->applyChanges(['status' => TicketStatus::Open->value], $author);
                 }
             });

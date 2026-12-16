@@ -171,6 +171,28 @@ class TicketHelpdeskTest extends TestCase
         $this->assertSame(TicketStatus::Closed, $ticket->fresh()->status);
     }
 
+    public function test_a_requester_reply_on_a_ticket_resolved_meanwhile_clears_its_resolved_time(): void
+    {
+        $ticket = Ticket::factory()->create(['requester_id' => $this->requester->id]);
+        $this->meanwhileOnceLoaded(Ticket::class, fn () => Ticket::whereKey($ticket->id)->update(['status' => TicketStatus::Resolved->value, 'resolved_at' => now()->subDays(10)]));
+
+        $this->actingAs($this->requester)->post(route('tickets.comment', $ticket), ['body' => 'Not fixed.'])->assertRedirect();
+
+        $this->assertSame(TicketStatus::Open, $ticket->fresh()->status);
+        $this->assertNull($ticket->fresh()->resolved_at);
+    }
+
+    public function test_setting_a_closed_ticket_back_to_resolved_restarts_the_auto_close_wait(): void
+    {
+        $ticket = Ticket::factory()->create(['status' => TicketStatus::Closed, 'resolved_at' => now()->subDays(30)]);
+
+        $this->actingAs($this->agent)->patch(route('tickets.update', $ticket), ['status' => 'resolved'])->assertSessionHasNoErrors();
+        $this->artisan('tickets:housekeeping');
+
+        $this->assertSame(TicketStatus::Resolved, $ticket->fresh()->status);
+        $this->assertTrue($ticket->fresh()->resolved_at->isSameDay(now()));
+    }
+
     public function test_housekeeping_reopens_waiting_tickets_whose_day_has_come_and_tells_the_assignee(): void
     {
         $due = Ticket::factory()->create(['subject' => 'Printer part', 'status' => TicketStatus::Waiting, 'waiting_until' => '2026-12-10', 'assignee_id' => $this->agent->id]);
