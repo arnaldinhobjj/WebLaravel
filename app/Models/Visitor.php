@@ -45,6 +45,8 @@ class Visitor extends Model
             'arrived_at' => 'datetime',
             'left_at' => 'datetime',
             'invited_at' => 'datetime',
+            'agreed_at' => 'datetime',
+            'agreement_version' => 'integer',
         ];
     }
 

@@ -21,18 +21,29 @@
         <p class="notice kiosk-message" role="status">{{ session('status') }}</p>
     @endif
 
+    @if ($agreement)
+        <section class="card kiosk-rules" aria-labelledby="kiosk-rules-title">
+            <h2 class="sub-title" id="kiosk-rules-title">{{ $agreement['title'] }}</h2>
+            <div class="kiosk-rules-text" tabindex="0">{{ $agreement['text'] }}</div>
+        </section>
+    @endif
+
     <form method="POST" action="{{ route('kiosk.pass', $token) }}" class="card login-form" data-scan="submit">
         @csrf
         <h2 class="sub-title">Have a pass?</h2>
         <div class="kiosk-pass">
             <label class="field">
                 <span>Scan the QR code from your email, or type the code</span>
-                <input type="text" name="code" maxlength="40" autocomplete="off" autocapitalize="characters" data-scan-field @error('code', 'pass') aria-invalid="true" @enderror>
+                <input type="text" name="code" maxlength="40" autocomplete="off" value="{{ old('code') }}" autocapitalize="characters" data-scan-field @error('code', 'pass') aria-invalid="true" @enderror>
             </label>
             <button type="button" class="btn" data-scan-camera>Scan with camera</button>
             <button type="submit" class="btn btn-primary">Sign in with pass</button>
         </div>
         @error('code', 'pass') <p class="field-error">{{ $message }}</p> @enderror
+        @if ($agreement)
+            <label class="check kiosk-agree"><input type="checkbox" name="agree" value="1" required> I’ve read and agree to the {{ $agreement['title'] }} above</label>
+            @error('agree', 'pass') <p class="field-error">{{ $message }}</p> @enderror
+        @endif
         <video hidden playsinline muted></video>
         <p class="scan-message" data-scan-message aria-live="polite"></p>
     </form>
@@ -60,6 +71,10 @@
                 </datalist>
                 @error('host') <p class="field-error">{{ $message }}</p> @enderror
             </label>
+            @if ($agreement)
+                <label class="check kiosk-agree"><input type="checkbox" name="agree" value="1" required @checked(old('agree'))> I’ve read and agree to the {{ $agreement['title'] }} above</label>
+                @error('agree') <p class="field-error">{{ $message }}</p> @enderror
+            @endif
             <button type="submit" class="btn btn-primary">Sign in</button>
         </form>
 

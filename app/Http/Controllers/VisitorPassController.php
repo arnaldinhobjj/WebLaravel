@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Visitor;
 use App\Support\QrCode;
+use App\Support\VisitorAgreement;
 use Illuminate\View\View;
 
 /**
@@ -18,6 +19,7 @@ class VisitorPassController extends Controller
 
         return view('visitors.pass', [
             'visitor' => $visitor,
+            'agreement' => VisitorAgreement::current(),
             'qr' => $visitor->hasLeft() ? null : QrCode::svg($visitor->pass_code, 220),
         ]);
     }

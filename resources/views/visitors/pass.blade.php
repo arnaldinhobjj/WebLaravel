@@ -39,6 +39,12 @@
                     When you arrive, scan this on the reception tablet or show it at the desk.
                 @endif
             </p>
+            @if ($agreement && ! $visitor->agreed_at)
+                <details class="visitor-pass-rules">
+                    <summary>{{ $agreement['title'] }}: you’ll agree to these when you sign in</summary>
+                    <div class="kiosk-rules-text">{{ $agreement['text'] }}</div>
+                </details>
+            @endif
         @else
             <p class="notice">This visit is over. Thanks for coming.</p>
         @endif

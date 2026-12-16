@@ -8,9 +8,12 @@ use App\Models\Visitor;
 use App\Notifications\DueDateReminder;
 use App\Services\Email\Mailer;
 use App\Support\AppUrl;
+use App\Support\VisitorAgreement;
 use App\Support\VisitorKiosk;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -28,6 +31,7 @@ class VisitorKioskController extends Controller
         return view('visitors.kiosk', [
             'token' => $token,
             'hosts' => User::active()->orderBy('name')->pluck('name')->unique()->values(),
+            'agreement' => VisitorAgreement::current(),
         ]);
     }
 
@@ -38,7 +42,8 @@ class VisitorKioskController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'company' => ['nullable', 'string', 'max:120'],
             'host' => ['required', 'string', 'max:120'],
-        ], [], ['host' => 'who you are visiting']);
+            ...$this->agreementRule(),
+        ], ['agree.accepted' => 'Please read and agree to the site rules.'], ['host' => 'who you are visiting']);
 
         $hosts = User::active()->whereRaw('lower(name) = ?', [mb_strtolower(trim($data['host']))])->get();
         if ($hosts->count() !== 1) {
@@ -50,9 +55,10 @@ class VisitorKioskController extends Controller
         $visitor = Visitor::whereNull('arrived_at')->where('host_id', $host->id)->whereDate('expected_at', today())
             ->whereRaw('lower(name) = ?', [mb_strtolower(trim($data['name']))])->first();
         if ($visitor !== null) {
-            Visitor::whereKey($visitor->id)->whereNull('arrived_at')->update(['arrived_at' => now(), 'updated_at' => now()]);
+            Visitor::whereKey($visitor->id)->whereNull('arrived_at')->update(['arrived_at' => now(), 'updated_at' => now(), ...$this->agreed()]);
         } else {
             $visitor = Visitor::create(['name' => trim($data['name']), 'company' => $data['company'] ?? null, 'host_id' => $host->id, 'purpose' => 'Signed in at reception', 'arrived_at' => now()]);
+            $visitor->forceFill($this->agreed())->save();
         }
 
         $this->tellHost($visitor, $host, $mailer);
@@ -66,7 +72,7 @@ class VisitorKioskController extends Controller
     public function signInWithPass(Request $request, string $token, Mailer $mailer): RedirectResponse
     {
         abort_unless(VisitorKiosk::accepts($token), 404);
-        $data = $request->validate(['code' => ['required', 'string', 'max:40']]);
+        $data = Validator::make($request->all(), ['code' => ['required', 'string', 'max:40'], ...$this->agreementRule()], ['agree.accepted' => 'Please read and agree to the site rules.'])->validateWithBag('pass');
 
         $visitor = Visitor::with('host')->where('pass_code', Visitor::normalisePassCode($data['code']))->first();
         if ($visitor === null || $visitor->hasLeft()) {
@@ -75,7 +81,7 @@ class VisitorKioskController extends Controller
         if ($visitor->isOnSite()) {
             return redirect()->route('kiosk.show', $token)->with('status', "Welcome back, {$visitor->name}. You’re already signed in.");
         }
-        if (Visitor::whereKey($visitor->id)->whereNull('arrived_at')->update(['arrived_at' => now(), 'updated_at' => now()]) > 0 && $visitor->host !== null && $visitor->host->isActive()) {
+        if (Visitor::whereKey($visitor->id)->whereNull('arrived_at')->update(['arrived_at' => now(), 'updated_at' => now(), ...$this->agreed()]) > 0 && $visitor->host !== null && $visitor->host->isActive()) {
             $this->tellHost($visitor, $visitor->host, $mailer);
         }
 
@@ -111,6 +117,38 @@ class VisitorKioskController extends Controller
         VisitorKiosk::forget();
 
         return redirect()->route('visitors.index')->with('status', 'The reception tablet link no longer works.');
+    }
+
+    /**
+     * Saves the site rules (or NDA) visitors agree to on the tablet. Empty: they aren't asked.
+     */
+    public function saveAgreement(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'agreement_title' => ['nullable', 'string', 'max:80'],
+            'agreement_text' => ['nullable', 'string', 'max:'.VisitorAgreement::MAX_TEXT],
+        ]);
+        VisitorAgreement::save(trim($data['agreement_title'] ?? '') ?: 'Site rules', (string) ($data['agreement_text'] ?? ''));
+
+        return redirect()->route('visitors.index')->with('status', VisitorAgreement::current() ? 'Saved. Visitors agree to these rules when they sign in on the tablet.' : 'Visitors are no longer asked to agree to rules.');
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private function agreementRule(): array
+    {
+        return VisitorAgreement::current() ? ['agree' => ['accepted']] : [];
+    }
+
+    /**
+     * @return array{agreed_at?: Carbon, agreement_version?: int}
+     */
+    private function agreed(): array
+    {
+        $agreement = VisitorAgreement::current();
+
+        return $agreement ? ['agreed_at' => now(), 'agreement_version' => $agreement['version']] : [];
     }
 
     /**

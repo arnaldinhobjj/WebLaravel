@@ -19,7 +19,8 @@
         if (!code) return;
         if (box.dataset.scan === 'submit') {
             box.querySelector('[data-scan-field]').value = code;
-            box.submit();
+            // requestSubmit checks the form first, such as the agree box.
+            if (box.requestSubmit) { box.requestSubmit(); } else { box.submit(); }
             return;
         }
         if (box.dataset.scan === 'lookup') {

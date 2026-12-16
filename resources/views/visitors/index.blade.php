@@ -40,6 +40,23 @@
                         </form>
                     @endif
                 </div>
+                @php($agreement = \App\Support\VisitorAgreement::saved())
+                <form method="POST" action="{{ route('visitors.kiosk.agreement') }}" class="visitor-agreement">
+                    @csrf
+                    @method('PUT')
+                    <h3 class="sub-title">Site rules or NDA</h3>
+                    <p class="muted small">Visitors tick to agree before they can sign in on the tablet, and the log shows which version they agreed to. Leave the text empty and they aren’t asked.@if ($agreement['version'] > 0) This is version {{ $agreement['version'] }}.@endif</p>
+                    <label class="field">
+                        <span>Title</span>
+                        <input type="text" name="agreement_title" maxlength="80" value="{{ old('agreement_title', $agreement['title']) }}" placeholder="Site rules">
+                    </label>
+                    <label class="field">
+                        <span>What visitors agree to</span>
+                        <textarea name="agreement_text" rows="5" maxlength="{{ \App\Support\VisitorAgreement::MAX_TEXT }}" placeholder="e.g. Wear your badge at all times. Stay with your host. Photos only with permission.">{{ old('agreement_text', $agreement['text']) }}</textarea>
+                        @error('agreement_text') <p class="field-error">{{ $message }}</p> @enderror
+                    </label>
+                    <button type="submit" class="btn">Save rules</button>
+                </form>
             </div>
         </details>
     @endcan

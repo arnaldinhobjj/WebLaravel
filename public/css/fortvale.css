@@ -2793,3 +2793,8 @@ td .inline-add input { min-width: 160px; }
 .kiosk-pass { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
 .kiosk-pass .field { flex: 1 1 220px; margin: 0; }
 .kiosk-pass video { width: 100%; max-height: 260px; border-radius: 8px; background: #000; }
+.kiosk-rules-text { white-space: pre-line; max-height: 220px; overflow-y: auto; font-size: 16px; line-height: 1.5; }
+.kiosk-agree { font-size: 16px; margin-top: 10px; }
+.visitor-agreement { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.visitor-pass-rules { margin-top: 12px; }
+.visitor-pass-rules summary { cursor: pointer; }

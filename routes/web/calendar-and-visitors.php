@@ -25,6 +25,7 @@ Route::prefix('visitors')->name('visitors.')->middleware('can:visitors.view')->g
     Route::post('/', [VisitorController::class, 'store'])->middleware('can:visitors.create')->name('store');
     Route::post('/kiosk', [VisitorKioskController::class, 'setUp'])->middleware('can:visitors.edit')->name('kiosk.set-up');
     Route::delete('/kiosk', [VisitorKioskController::class, 'turnOff'])->middleware('can:visitors.edit')->name('kiosk.turn-off');
+    Route::put('/kiosk/agreement', [VisitorKioskController::class, 'saveAgreement'])->middleware('can:visitors.edit')->name('kiosk.agreement');
     Route::get('/export', [VisitorController::class, 'export'])->name('export');
     Route::prefix('{visitor}')->whereNumber('visitor')->group(function () {
         Route::get('/edit', [VisitorController::class, 'edit'])->middleware('can:visitors.edit')->name('edit');
