@@ -6,6 +6,7 @@ use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Events\TicketChanged;
 use App\Support\Like;
+use App\Support\TicketAssignment;
 use App\Support\TicketTargets;
 use Database\Factories\TicketFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -337,9 +338,20 @@ class Ticket extends Model
     /** Creates a ticket and records who opened it. */
     public static function open(array $attributes, User $requester): self
     {
-        $ticket = (new self)->getConnection()->transaction(function () use ($attributes, $requester) {
+        // Nobody chosen: the category's assignment rule may pick someone.
+        $automatic = empty($attributes['assignee_id']) ? TicketAssignment::pick((string) ($attributes['category'] ?? 'general')) : null;
+        if ($automatic !== null && $automatic->id !== $requester->id) {
+            $attributes['assignee_id'] = $automatic->id;
+        } else {
+            $automatic = null;
+        }
+
+        $ticket = (new self)->getConnection()->transaction(function () use ($attributes, $requester, $automatic) {
             $ticket = self::create($attributes + ['requester_id' => $requester->id]);
             $ticket->activities()->create(['type' => 'created', 'user_id' => $requester->id]);
+            if ($automatic !== null) {
+                $ticket->activities()->create(['type' => 'auto_assigned', 'user_id' => null, 'from_label' => $ticket->categoryLabel(), 'to_label' => $automatic->name]);
+            }
 
             return $ticket;
         });

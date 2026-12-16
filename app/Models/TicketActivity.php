@@ -11,7 +11,7 @@ class TicketActivity extends Model
     protected $fillable = ['type', 'user_id', 'body', 'from_label', 'to_label', 'edited_at'];
 
     /** Timeline entries made by the daily housekeeping run rather than a person. */
-    public const AUTOMATIC = ['auto_closed', 'wait_over'];
+    public const AUTOMATIC = ['auto_closed', 'wait_over', 'auto_assigned'];
 
     /** Timeline entries only people who edit tickets see: internal notes and the requester's rating. */
     public const EDITORS_ONLY = ['note', 'rated'];
@@ -166,6 +166,7 @@ class TicketActivity extends Model
             'linked' => "linked this to {$this->to_label}",
             'unlinked' => "removed the link to {$this->from_label}",
             'auto_closed' => 'closed this automatically, as it stayed resolved with no reply',
+            'auto_assigned' => "assigned this to {$this->to_label} by the {$this->from_label} rule",
             'wait_over' => 'reopened this, as the date it was waiting for has come',
             'note' => 'added an internal note',
             'comment' => 'replied',

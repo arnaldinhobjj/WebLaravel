@@ -93,7 +93,7 @@ class TicketTargetsTest extends TestCase
 
     public function test_only_people_allowed_can_change_the_targets(): void
     {
-        $this->actingAs($this->agent)->get(route('tickets.targets.edit'))->assertOk()->assertSee('Response targets');
+        $this->actingAs($this->agent)->get(route('tickets.targets.edit'))->assertOk()->assertSee('Response targets and assignment');
         $this->put(route('tickets.targets.update'), ['targets' => ['urgent' => ['respond' => 2, 'resolve' => 8]]])->assertForbidden();
 
         $admin = User::factory()->withPermissions('tickets.view', 'tickets.targets')->create();

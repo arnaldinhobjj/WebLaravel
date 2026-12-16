@@ -41,6 +41,7 @@ Route::prefix('ticket')->name('tickets.')->controller(TicketController::class)->
     });
     Route::get('/targets', [TicketTargetController::class, 'edit'])->middleware('can:tickets.view')->name('targets.edit');
     Route::put('/targets', [TicketTargetController::class, 'update'])->middleware('can:tickets.targets')->name('targets.update');
+    Route::put('/targets/assignment', [TicketTargetController::class, 'updateAssignment'])->middleware('can:tickets.targets')->name('targets.assignment');
     Route::get('/create', 'create')->middleware('can:tickets.create')->name('create');
     Route::post('/', 'store')->middleware('can:tickets.create')->name('store');
     Route::get('/{ticket}', 'show')->whereNumber('ticket')->middleware('can:tickets.view')->name('show');

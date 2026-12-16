@@ -21,7 +21,7 @@ class PagePermissions
         'tickets' => [
             'label' => 'Tickets',
             'abilities' => ['view', 'create', 'edit'],
-            'extras' => ['reply' => 'Reply', 'assign' => 'Assign people', 'view_all' => 'See everyone’s tickets', 'targets' => 'Set response targets', 'catalogue' => 'Manage the request catalogue'],
+            'extras' => ['reply' => 'Reply', 'assign' => 'Assign people', 'view_all' => 'See everyone’s tickets', 'targets' => 'Set response targets and assignment rules', 'catalogue' => 'Manage the request catalogue'],
         ],
         'actions' => [
             'label' => 'My actions',
