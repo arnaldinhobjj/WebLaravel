@@ -141,6 +141,14 @@
         </label>
 
         <label class="field-inline">
+            <span>Replies</span>
+            <select name="replied">
+                <option value="">Any</option>
+                <option value="none" @selected(($filters['replied'] ?? '') === 'none')>No reply yet</option>
+            </select>
+        </label>
+
+        <label class="field-inline">
             <span>Sort</span>
             <select name="sort">
                 <option value="updated" @selected(($filters['sort'] ?? 'updated') === 'updated')>Recently updated</option>

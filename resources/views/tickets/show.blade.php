@@ -65,15 +65,34 @@
             <ol class="timeline">
                 @foreach ($ticket->activities as $activity)
                     @continue($activity->type === 'created')
-                    <li @class(['timeline-item', 'is-comment' => $activity->type === 'comment']) @if ($loop->last) id="latest" @elseif ($activity->type === 'comment') id="reply-{{ $activity->id }}" @endif>
-                        @if ($activity->type === 'comment')
-                            <div class="card comment">
+                    <li @class(['timeline-item', 'is-comment' => $activity->isWritten()]) @if ($loop->last) id="latest" @elseif ($activity->isWritten()) id="reply-{{ $activity->id }}" @endif>
+                        @if ($activity->isWritten())
+                            <div @class(['card', 'comment', 'is-note' => $activity->type === 'note'])>
                                 <div class="comment-head">
                                     <span class="avatar-initials avatar-sm">{{ $activity->user?->initials() ?? '?' }}</span>
                                     <strong>{{ $activity->user?->name ?? 'Someone' }}</strong>
+                                    @if ($activity->type === 'note')
+                                        <span class="note-badge" title="Only people who edit tickets see this">Internal note</span>
+                                    @endif
                                     <time class="muted" datetime="{{ $activity->created_at->toIso8601String() }}" title="{{ $activity->created_at->format('j M Y, H:i') }}">{{ $activity->created_at->diffForHumans() }}</time>
+                                    @if ($activity->edited_at)
+                                        <span class="muted small" title="Edited {{ $activity->edited_at->format('j M Y, H:i') }}">(edited)</span>
+                                    @endif
                                 </div>
                                 <div class="prose">{!! $activity->bodyHtml($mentionNames) !!}</div>
+                                @if ($activity->isEditableBy($me))
+                                    <details class="edit-reply">
+                                        <summary class="link-btn">Edit</summary>
+                                        <form method="POST" action="{{ route('tickets.comment.update', [$ticket, $activity]) }}">
+                                            @csrf
+                                            @method('PATCH')
+                                            <label class="sr-only" for="edit-{{ $activity->id }}">Change your {{ $activity->type === 'note' ? 'note' : 'reply' }}</label>
+                                            <textarea id="edit-{{ $activity->id }}" name="body" rows="3" required maxlength="10000">{{ $activity->body }}</textarea>
+                                            <button type="submit" class="btn">Save</button>
+                                            <span class="muted small">You can change it for {{ \App\Models\Ticket::REPLY_EDIT_MINUTES }} minutes after posting.</span>
+                                        </form>
+                                    </details>
+                                @endif
                                 @if ($replyFiles->has((string) $activity->id))
                                     <p class="reply-files">
                                         @foreach ($replyFiles[(string) $activity->id] as $file)
@@ -85,7 +104,7 @@
                         @else
                             <p class="event">
                                 <x-icon name="clock" :size="14" />
-                                <span><strong>{{ $activity->user?->name ?? 'Someone' }}</strong> {{ $activity->summary() }}</span>
+                                <span><strong>{{ $activity->actorName() }}</strong> {{ $activity->summary() }}</span>
                                 <time class="muted" datetime="{{ $activity->created_at->toIso8601String() }}" title="{{ $activity->created_at->format('j M Y, H:i') }}">{{ $activity->created_at->diffForHumans() }}</time>
                             </p>
                         @endif
@@ -124,6 +143,10 @@
                 @error('files.*') <p class="field-error">{{ $message }}</p> @enderror
                 <div class="reply-actions">
                     @can('tickets.edit')
+                    <label class="field-inline internal-toggle" title="Only people who edit tickets see an internal note. Nobody else is emailed, except people you @mention who edit tickets.">
+                        <input type="checkbox" name="internal" value="1" @checked(old('internal'))>
+                        <span>Internal note</span>
+                    </label>
                     <label class="field-inline">
                         <span>and set status to</span>
                         <select name="status">
@@ -175,7 +198,7 @@
                         <select name="assignee_id">
                             <option value="">Unassigned</option>
                             @foreach ($users as $user)
-                                <option value="{{ $user->id }}" @selected($ticket->assignee_id === $user->id)>{{ $user->name }}</option>
+                                <option value="{{ $user->id }}" @selected($ticket->assignee_id === $user->id)>{{ $user->name }}@if ($workload[$user->id] ?? 0) ({{ $workload[$user->id] }} active)@endif</option>
                             @endforeach
                         </select>
                     </label>
@@ -195,6 +218,12 @@
                         <span>Due date</span>
                         <input type="date" name="due_on" value="{{ old('due_on', $ticket->due_on?->toDateString()) }}" @error('due_on') aria-invalid="true" @enderror>
                         @error('due_on') <p class="field-error">{{ $message }}</p> @enderror
+                    </label>
+
+                    <label class="field">
+                        <span>Waiting until <span class="muted small">(Waiting only)</span></span>
+                        <input type="date" name="waiting_until" min="{{ today()->addDay()->toDateString() }}" value="{{ old('waiting_until', $ticket->waiting_until?->toDateString()) }}" @error('waiting_until') aria-invalid="true" @enderror>
+                        @error('waiting_until') <p class="field-error">{{ $message }}</p> @enderror
                     </label>
                     @endcan
 
@@ -272,6 +301,70 @@
                 </div>
             @endcan
 
+            @if ($related->isNotEmpty() || $me->can('tickets.edit'))
+                <div class="card related-card">
+                    <h3 class="sub-title">Related tickets</h3>
+                    @if ($related->isNotEmpty())
+                        <ul class="related-list">
+                            @foreach ($related as $other)
+                                <li>
+                                    <a href="{{ route('tickets.show', $other) }}"><strong>#{{ $other->id }}</strong> {{ $other->subject }}</a>
+                                    <x-status-pill :status="$other->status" />
+                                    @can('tickets.edit')
+                                        <form method="POST" action="{{ route('tickets.links.destroy', [$ticket, $other]) }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="view-chip-delete" aria-label="Remove the link to #{{ $other->id }}" title="Remove the link"><x-icon name="x" :size="13" /></button>
+                                        </form>
+                                    @endcan
+                                </li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <p class="muted small">None yet.</p>
+                    @endif
+                    @can('tickets.edit')
+                        <form method="POST" action="{{ route('tickets.links.store', $ticket) }}" class="time-form">
+                            @csrf
+                            <label class="sr-only" for="related-ticket">Related ticket number</label>
+                            <input id="related-ticket" type="text" name="related" inputmode="numeric" maxlength="20" required placeholder="#37941" value="{{ old('related') }}" @error('related') aria-invalid="true" @enderror>
+                            <button type="submit" class="btn">Link</button>
+                        </form>
+                        @error('related') <p class="field-error">{{ $message }}</p> @enderror
+                    @endcan
+                </div>
+            @endif
+
+            @if ($canRate || ($ticket->satisfaction && ($me->can('tickets.edit') || $ticket->requester_id === $me->id)))
+                <div class="card rating-card" id="rating">
+                    <h3 class="sub-title">How was the help?</h3>
+                    @if ($ticket->satisfaction)
+                        <p>
+                            <span @class(['rating-pill', 'is-good' => $ticket->satisfaction === 'good', 'is-poor' => $ticket->satisfaction === 'poor'])>{{ $ticket->satisfactionLabel() }}</span>
+                            <span class="muted small">{{ $ticket->requester_id === $me->id ? 'You rated it' : ($ticket->requester?->name ?? 'The requester').' rated it' }} {{ $ticket->rated_at?->diffForHumans() }}</span>
+                        </p>
+                        @if ($ticket->satisfaction_note)
+                            <p class="small">“{{ $ticket->satisfaction_note }}”</p>
+                        @endif
+                    @endif
+                    @if ($canRate)
+                        <form method="POST" action="{{ route('tickets.rate', $ticket) }}" class="rating-form">
+                            @csrf
+                            <fieldset>
+                                <legend class="muted small">{{ $ticket->satisfaction ? 'Change your rating' : 'Tell the team how they did' }}</legend>
+                                @foreach (\App\Models\Ticket::SATISFACTION as $value => $label)
+                                    <label class="field-inline"><input type="radio" name="satisfaction" value="{{ $value }}" required @checked(old('satisfaction', $ticket->satisfaction) === $value)> {{ $label }}</label>
+                                @endforeach
+                            </fieldset>
+                            <label class="sr-only" for="satisfaction-note">Comment</label>
+                            <input id="satisfaction-note" type="text" name="satisfaction_note" maxlength="500" placeholder="Anything to add? (optional)" value="{{ old('satisfaction_note', $ticket->satisfaction_note) }}">
+                            @error('satisfaction') <p class="field-error">{{ $message }}</p> @enderror
+                            <button type="submit" class="btn btn-block">Send rating</button>
+                        </form>
+                    @endif
+                </div>
+            @endif
+
             <div class="card follow-card">
                 <form method="POST" action="{{ route($following ? 'tickets.unfollow' : 'tickets.follow', $ticket) }}">
                     @csrf
@@ -300,6 +393,10 @@
                 @if ($ticket->due_on)
                     <div><dt>Due</dt><dd>{{ $ticket->due_on->format('j M Y') }}</dd></div>
                 @endif
+                <div><dt>First reply</dt><dd>{{ $ticket->first_replied_at ? $ticket->first_replied_at->diffForHumans($ticket->created_at, ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2]).' after opening' : 'None yet' }}</dd></div>
+                @if ($ticket->waiting_until)
+                    <div><dt>Waiting until</dt><dd>{{ $ticket->waiting_until->format('j M Y') }}</dd></div>
+                @endif
                 <div><dt>Last update</dt><dd>{{ $ticket->updated_at->diffForHumans() }}</dd></div>
                 @if ($duplicates->isNotEmpty())
                     <div>
@@ -315,6 +412,12 @@
                     <div><dt>{{ $ticket->status->label() }}</dt><dd>{{ $ticket->resolved_at->format('j M Y, H:i') }}</dd></div>
                 @endif
             </dl>
+
+            @can('tickets.create')
+                <a href="{{ route('tickets.create', ['subject' => $ticket->subject, 'category' => $ticket->category, 'priority' => $ticket->priority->value]) }}" class="link-btn similar-ticket">
+                    <x-icon name="copy" :size="14" /> Open a similar ticket
+                </a>
+            @endcan
         </aside>
     </div>
 @endsection

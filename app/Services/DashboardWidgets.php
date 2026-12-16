@@ -276,6 +276,7 @@ class DashboardWidgets
 
         $activities = TicketActivity::query()
             ->whereIn('ticket_id', $tickets)
+            ->visibleTo($this->viewer)
             ->with(['ticket', 'user'])
             ->latest()
             ->latest('id')

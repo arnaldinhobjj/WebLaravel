@@ -120,8 +120,8 @@ class TicketMentionsAndTimeTest extends TestCase
         TicketTimeEntry::factory()->create(['ticket_id' => $ticket->id, 'minutes' => 40]);
         TicketTimeEntry::factory()->create(['ticket_id' => $ticket->id, 'minutes' => 20]);
 
-        $this->assertStringContainsString(',Resolved,"Time spent (min)",Link', $this->get('/ticket/export')->streamedContent());
-        $this->assertStringContainsString(',60,http', $this->get('/ticket/export')->streamedContent());
+        $this->assertStringContainsString(',Resolved,"Time spent (min)",Rating,"Rating comment",Link', $this->get('/ticket/export')->streamedContent());
+        $this->assertStringContainsString(',60,,,http', $this->get('/ticket/export')->streamedContent());
         $this->assertStringNotContainsString('Time spent', $this->actingAs($requester)->get('/ticket/export')->streamedContent());
     }
 

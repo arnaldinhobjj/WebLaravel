@@ -40,6 +40,12 @@ class SendTicketEmails
 
     public function send(Ticket $ticket, string $type, User $actor): void
     {
+        if ($type === 'noted') {
+            $this->sendNoteMentions($ticket, $actor);
+
+            return;
+        }
+
         $template = EmailTemplate::where('key', EmailTemplate::TICKET_EVENTS[$type] ?? null)->first();
         if ($template === null) {
             return;
@@ -97,6 +103,36 @@ class SendTicketEmails
         if ($mentionTemplate !== null) {
             $this->mailer->send($mentioned, $mentionTemplate->subject, $mentionTemplate->body, $values, 'ticket', $actor, route('tickets.show', $ticket), Mailer::templateAttachments($mentionTemplate));
         }
+    }
+
+    /**
+     * An internal note only emails the people it @mentions who edit tickets,
+     * with the mention email.
+     */
+    private function sendNoteMentions(Ticket $ticket, User $actor): void
+    {
+        $note = $ticket->activities()->where('type', 'note')->reorder()->latest('id')->first();
+        $template = EmailTemplate::where('key', EmailTemplate::TICKET_EVENTS['mentioned'])->first();
+        if ($note === null || $template === null) {
+            return;
+        }
+
+        $mentioned = [];
+        foreach (TicketActivity::mentionedPeople((string) $note->body, $ticket, $actor) as $person) {
+            if ($person->can('tickets.edit') && $person->wantsEmail('mentioned')) {
+                $mentioned[strtolower($person->email)] = $person->name;
+            }
+        }
+        if ($mentioned === []) {
+            return;
+        }
+
+        $values = [
+            'ticket' => Mailer::ticketValues($ticket),
+            'actor' => ['name' => $actor->name, 'username' => $actor->username],
+            'reply' => ['body' => (string) $note->body],
+        ];
+        $this->mailer->send($mentioned, $template->subject, $template->body, $values, 'ticket', $actor, route('tickets.show', $ticket), Mailer::templateAttachments($template));
     }
 
     /**

@@ -25,6 +25,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Tickets
+    |--------------------------------------------------------------------------
+    |
+    | Resolved tickets close by themselves after this many days without being
+    | reopened (the daily tickets:housekeeping run). 0 turns it off.
+    |
+    */
+
+    'tickets' => [
+        'auto_close_days' => (int) env('TICKETS_AUTO_CLOSE_DAYS', 7),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Currency
     |--------------------------------------------------------------------------
     |

@@ -29,7 +29,7 @@ class TicketReplyStep extends BaseStep
         $ticket = $context->targetTicket($with['ticket'] ?? null);
         $person = $context->person($with['as'] ?? null);
         $context->ensureAllowed($person, ['tickets.view', 'tickets.reply'], $ticket);
-        $ticket->addComment($body, $person);
+        $ticket->addComment($body, $person, reopen: false);
 
         return ['ticket' => $ticket->id];
     }

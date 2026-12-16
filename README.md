@@ -20,7 +20,17 @@ A Laravel 13 app that recreates the Fort Vale home screen sketch (a window with 
   - **Close as a duplicate** (needs ticket editing): closes the ticket and links it to the original, with a note on both timelines and the duplicates listed on the original. *Not a duplicate* (or reopening it) removes the link.
   - **@mentions**: write `@username` in a reply to bring someone in. If they can see the ticket, they start following it and get a *You were mentioned* email instead of the reply email (switch it off under *Settings*). Mentions are highlighted in the timeline.
   - **Time spent** (needs ticket editing): log time on a ticket as `45m`, `1h 30m`, `1.5h` or `1:30`, with an optional note. The ticket shows the total and each entry; you can remove your own. The CSV export adds a *Time spent (min)* column for the same people.
-  - **Export CSV** downloads the list as a spreadsheet, with the same tab, filters and order and only the tickets you may see.
+  - **Export CSV** downloads the list as a spreadsheet, with the same tab, filters and order and only the tickets you may see. It includes when each ticket first got a reply and, for people who edit tickets, the requester's rating.
+  - **Internal notes** (needs ticket editing): tick *Internal note* in the reply box to post something only people who edit tickets see. Notes are not replies: no reply emails, no ticket actions, no files, never shown to the AI, and they don't count as the first reply. Only people you @mention who edit tickets are brought in and emailed.
+  - **Requester replies reopen**: when the person who opened a ticket replies while it is *Resolved* or *Waiting*, it goes back to *Open* (a closed ticket stays closed).
+  - **Waiting until**: a *Waiting* ticket can wait until a date (on the ticket page). The daily `tickets:housekeeping` run (06:30) opens it again on that day and puts a note in the assignee's bell. The date goes when the ticket leaves *Waiting*.
+  - **Auto-close**: the same run closes tickets that have stayed *Resolved* for 7 days (`TICKETS_AUTO_CLOSE_DAYS`; 0 turns it off). The timeline shows these changes as made by *Fort Vale*, and no emails go out.
+  - **First reply**: the ticket records when someone other than the requester first replied, shows how long that took, and the list filters by *Replies: No reply yet*.
+  - **Rating**: once a ticket is resolved or closed, the requester can rate the help *Good* or *Poor* with a comment, and change it later. People who edit tickets see the rating on the ticket and in the CSV.
+  - **Related tickets** (needs ticket editing): link a ticket to another by its number; the link shows on both (each only to people who may see the other) and can be removed. At most 20 per ticket.
+  - **Edit a reply**: whoever posted a reply or note can change it for 15 minutes; it is then marked *(edited)* and no new emails go out.
+  - The assignee pickers show how many active tickets each person already has, and **Open a similar ticket** starts a new ticket with the same subject, category and priority.
+  - **Overdue reminder**: the day after an active ticket's due date, its assignee gets one reminder in the bell (`reminders:send`).
   - Mention ticket numbers on the home screen link to their tickets, and **Request printer support** opens a prefilled new ticket.
 - **Favorites and Actions carousels** – page back and forth with the arrow buttons (or the arrow keys when the row has focus).
 - **Sign in** with email and password. Replies and changes are recorded under the person who is signed in.

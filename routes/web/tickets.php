@@ -5,6 +5,7 @@ use App\Http\Controllers\SavedTicketViewController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketDuplicateController;
 use App\Http\Controllers\TicketFollowController;
+use App\Http\Controllers\TicketLinkController;
 use App\Http\Controllers\TicketTimeEntryController;
 use Illuminate\Support\Facades\Route;
 
@@ -14,6 +15,10 @@ Route::prefix('ticket')->name('tickets.')->controller(TicketController::class)->
     Route::patch('/bulk', 'bulkUpdate')->middleware('can:tickets.view')->name('bulk');
     Route::post('/{ticket}/duplicate', [TicketDuplicateController::class, 'store'])->whereNumber('ticket')->middleware('can:tickets.edit')->name('duplicate');
     Route::delete('/{ticket}/duplicate', [TicketDuplicateController::class, 'destroy'])->whereNumber('ticket')->middleware('can:tickets.edit')->name('duplicate.destroy');
+    Route::post('/{ticket}/links', [TicketLinkController::class, 'store'])->whereNumber('ticket')->middleware('can:tickets.edit')->name('links.store');
+    Route::delete('/{ticket}/links/{related}', [TicketLinkController::class, 'destroy'])->whereNumber(['ticket', 'related'])->middleware('can:tickets.edit')->name('links.destroy');
+    Route::post('/{ticket}/rating', 'rate')->whereNumber('ticket')->middleware('can:tickets.view')->name('rate');
+    Route::patch('/{ticket}/comments/{activity}', 'editComment')->whereNumber(['ticket', 'activity'])->middleware('can:tickets.reply')->name('comment.update');
     Route::post('/{ticket}/time', [TicketTimeEntryController::class, 'store'])->whereNumber('ticket')->middleware('can:tickets.edit')->name('time.store');
     Route::delete('/{ticket}/time/{entry}', [TicketTimeEntryController::class, 'destroy'])->whereNumber(['ticket', 'entry'])->middleware('can:tickets.edit')->name('time.destroy');
     Route::post('/{ticket}/follow', [TicketFollowController::class, 'store'])->whereNumber('ticket')->middleware('can:tickets.view')->name('follow');

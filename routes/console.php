@@ -34,6 +34,9 @@ Schedule::command('reminders:send --fridges')->dailyAt('11:00')->name('fortvale-
 // Lone workers who miss a check-in can't wait for the morning run.
 Schedule::command('reminders:send --lone-working')->everyFiveMinutes()->name('fortvale-lone-working-reminders')->withoutOverlapping();
 
+// Closes tickets left resolved for TICKETS_AUTO_CLOSE_DAYS, and reopens waiting tickets whose date has come.
+Schedule::command('tickets:housekeeping')->dailyAt('06:30')->name('fortvale-ticket-housekeeping')->withoutOverlapping();
+
 // Old bell notifications, reminder notes, AI call records and action run history.
 Schedule::command('model:prune', ['--model' => [BellNotification::class, SentReminder::class, AiTokenCall::class, ActionRun::class]])
     ->dailyAt('03:00')->name('fortvale-prune-old-records')->withoutOverlapping();
