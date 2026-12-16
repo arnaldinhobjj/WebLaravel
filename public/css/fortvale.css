@@ -2887,3 +2887,9 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 /* Export links: CSV, Excel and PDF together */
 .export-links { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .export-links-label { display: inline-flex; align-items: center; gap: 4px; margin-right: 2px; color: var(--text-muted); font-size: 14px; }
+
+/* API tokens */
+.token-reveal { word-break: break-all; user-select: all; }
+.api-docs pre { overflow-x: auto; padding: 10px 12px; border-radius: 6px; background: var(--surface-muted, rgba(127, 127, 127, .1)); }
+.api-docs table { margin-top: 12px; }
+.api-token-list { margin-top: 16px; }

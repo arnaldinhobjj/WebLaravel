@@ -321,6 +321,18 @@
         </div>
     </section>
 
+    @can('api.connect')
+        <section class="card settings-section" aria-labelledby="api-title">
+            <div class="settings-intro">
+                <h3 id="api-title" class="sub-title">API tokens</h3>
+            </div>
+            <div class="settings-fields settings-row">
+                <p>Let your own scripts and tools read Fort Vale as you.</p>
+                <a href="{{ route('api-tokens.index') }}" class="btn">API tokens</a>
+            </div>
+        </section>
+    @endcan
+
     <section class="card settings-section" aria-labelledby="emergency-title">
         <div class="settings-intro">
             <h3 id="emergency-title" class="sub-title">Emergency contacts</h3>

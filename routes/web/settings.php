@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountStatusController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\ActionRunController;
+use App\Http\Controllers\ApiTokenController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
@@ -63,6 +64,13 @@ Route::prefix('dashboard')->name('dashboards.')->middleware('can:dashboards.view
         Route::patch('/widgets/{widget}', [DashboardWidgetController::class, 'update'])->whereNumber('widget')->name('widgets.update');
         Route::delete('/widgets/{widget}', [DashboardWidgetController::class, 'destroy'])->whereNumber('widget')->name('widgets.destroy');
     });
+});
+
+// My API tokens, for reading Fort Vale from my own scripts.
+Route::prefix('settings/api-tokens')->name('api-tokens.')->middleware('can:api.connect')->controller(ApiTokenController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::post('/', 'store')->name('store');
+    Route::delete('/{token}', 'destroy')->whereNumber('token')->name('destroy');
 });
 
 // Personal pages: /{username}/settings and /{username}/actions.
