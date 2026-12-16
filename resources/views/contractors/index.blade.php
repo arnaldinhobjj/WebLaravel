@@ -26,6 +26,23 @@
         </div>
     </div>
 
+    @can('contractors.edit')
+        @php $requiredDocuments = \App\Support\ContractorDocuments::required(); @endphp
+        <details class="card visitor-register" @if ($errors->has('documents*')) open @endif>
+            <summary><x-icon name="shield" :size="16" /> Documents needed to sign in @if ($requiredDocuments)<span class="muted small">({{ count($requiredDocuments) }})</span>@endif</summary>
+            <form method="POST" action="{{ route('contractors.documents') }}" class="settings-fields">
+                @csrf
+                @method('PUT')
+                <p class="muted small">Nobody from a supplier can be signed in while any certificate ticked here has run out or isn’t on the supplier’s record. Contractors who aren’t from a supplier still need their insurance seen at reception.</p>
+                @foreach (\App\Models\SupplierCertificate::TYPES as $type => $label)
+                    <label class="check"><input type="checkbox" name="documents[]" value="{{ $type }}" @checked(in_array($type, $requiredDocuments, true))> {{ $label }}</label>
+                @endforeach
+                @error('documents.*') <p class="field-error">{{ $message }}</p> @enderror
+                <div class="form-actions"><button type="submit" class="btn">Save</button></div>
+            </form>
+        </details>
+    @endcan
+
     <nav class="tabs" aria-label="Contractors">
         @foreach (\App\Models\ContractorVisit::TABS as $key => $label)
             <a href="{{ route('contractors.index', ['tab' => $key]) }}" @class(['tab', 'is-active' => $tab === $key]) @if ($tab === $key) aria-current="page" @endif>{{ $label }}</a>

@@ -8,6 +8,7 @@ use App\Models\Supplier;
 use App\Models\SupplierCertificate;
 use App\Models\User;
 use App\Notifications\DueDateReminder;
+use App\Support\ContractorDocuments;
 use App\Support\CurrentUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -48,11 +49,15 @@ class ContractorVisitController extends Controller
      * Signs a contractor in. Their risk assessment and method statement must
      * have been checked, they need an in-date site induction on record or to
      * have been inducted just now, and in-date public liability insurance on
-     * record or a certificate seen at reception.
+     * record or a certificate seen at reception. A supplier missing any
+     * certificate the site requires can't be signed in at all.
      */
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
+        if ($data['supplier_id'] !== null && $problems = ContractorDocuments::problems($data['supplier_id'], $this->isSubcontractor($data))) {
+            throw ValidationException::withMessages(['supplier_id' => "{$data['company']} can’t be signed in until this is sorted: ".implode('; ', $problems).'.']);
+        }
         $onRecord = ContractorVisit::validInductions()->has(ContractorVisit::inductionKey($data['contact_name'], $data['company']));
         $insuredUntil = $this->insuredUntil($data);
         $request->validate([
@@ -138,9 +143,32 @@ class ContractorVisitController extends Controller
         if ($data['supplier_id'] === null) {
             return null;
         }
-        $subcontractor = mb_strtolower($data['company']) !== mb_strtolower((string) Supplier::whereKey($data['supplier_id'])->value('name'));
 
-        return SupplierCertificate::inDateUntil($data['supplier_id'], 'public_liability', forSubcontractor: $subcontractor);
+        return SupplierCertificate::inDateUntil($data['supplier_id'], 'public_liability', forSubcontractor: $this->isSubcontractor($data));
+    }
+
+    /**
+     * Whether the company typed in isn't the supplier picked.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function isSubcontractor(array $data): bool
+    {
+        return mb_strtolower($data['company']) !== mb_strtolower((string) Supplier::whereKey($data['supplier_id'])->value('name'));
+    }
+
+    /**
+     * Chooses the certificates a supplier must have in date before anyone
+     * from it can be signed in.
+     */
+    public function saveDocuments(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['documents' => ['nullable', 'array'], 'documents.*' => [Rule::in(array_keys(SupplierCertificate::TYPES))]]);
+        ContractorDocuments::save($data['documents'] ?? []);
+
+        return back()->with('status', ContractorDocuments::required() === []
+            ? 'Contractors are signed in whatever certificates their supplier has.'
+            : 'Contractors from a supplier can only be signed in while these are in date.');
     }
 
     private function others(int $headcount): string

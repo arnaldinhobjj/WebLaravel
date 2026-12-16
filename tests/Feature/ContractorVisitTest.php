@@ -9,6 +9,7 @@ use App\Models\Supplier;
 use App\Models\SupplierCertificate;
 use App\Models\Tag;
 use App\Models\User;
+use App\Support\ContractorDocuments;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -161,5 +162,38 @@ class ContractorVisitTest extends TestCase
         $this->travelTo('2027-04-01 08:00:00');
         $this->post(route('contractors.store'), [...$visit, 'contact_name' => 'Ray Ng'])
             ->assertSessionHasErrors(['insurance_seen' => 'There’s no in-date public liability insurance on record for Ace Flues, so see their certificate first.']);
+    }
+
+    public function test_a_supplier_missing_a_required_certificate_cant_be_signed_in(): void
+    {
+        $this->travelTo('2026-12-10 08:00:00');
+        $manager = User::factory()->withPermissions('contractors.view', 'contractors.create', 'contractors.edit')->create();
+        $supplier = Supplier::factory()->create(['name' => 'Northgate Heating']);
+        SiteInduction::create(['contractor_name' => 'Jo Price', 'company' => 'Northgate Heating', 'inducted_on' => '2026-06-01', 'expires_on' => '2027-06-01']);
+        SupplierCertificate::create(['supplier_id' => $supplier->id, 'type' => 'public_liability', 'expires_on' => '2026-11-03']);
+        SupplierCertificate::create(['supplier_id' => $supplier->id, 'type' => 'employers_liability', 'expires_on' => '2027-03-31']);
+        $visit = ['supplier_id' => $supplier->id, 'contact_name' => 'Jo Price', 'headcount' => 1, 'work' => 'Boilers', 'host_id' => $manager->id, 'rams_checked' => 1, 'insurance_seen' => 1];
+
+        $this->actingAs($manager)->put(route('contractors.documents'), ['documents' => ['public_liability', 'employers_liability', 'iso_45001', 'made_up']])
+            ->assertSessionHasErrors('documents.3');
+        $this->put(route('contractors.documents'), ['documents' => ['public_liability', 'iso_45001']])
+            ->assertSessionHas('status', 'Contractors from a supplier can only be signed in while these are in date.');
+        $this->get(route('contractors.create'))->assertSee('Suppliers need these in date: Public liability insurance, ISO 45001 (health and safety).');
+
+        // Seeing their insurance at reception no longer stands in for a lapsed certificate on record.
+        $this->post(route('contractors.store'), $visit)->assertSessionHasErrors([
+            'supplier_id' => 'Northgate Heating can’t be signed in until this is sorted: Public liability insurance ran out on 3 Nov 2026; ISO 45001 (health and safety) isn’t on record.',
+        ]);
+        SupplierCertificate::where('type', 'public_liability')->update(['expires_on' => '2027-03-31']);
+        SupplierCertificate::create(['supplier_id' => $supplier->id, 'type' => 'iso_45001', 'expires_on' => '2027-03-31']);
+        $this->post(route('contractors.store'), $visit)->assertSessionHasNoErrors();
+        // A subcontractor needs the supplier's cover extended to it.
+        $this->post(route('contractors.store'), [...$visit, 'company' => 'Cowboy Roofing', 'inducted' => 1])
+            ->assertSessionHasErrors(['supplier_id' => 'Cowboy Roofing can’t be signed in until this is sorted: Public liability insurance doesn’t cover subcontractors.']);
+        // Contractors not from a supplier are checked at reception as before.
+        $this->post(route('contractors.store'), [...$visit, 'supplier_id' => '', 'company' => 'Bright Sparks Ltd', 'contact_name' => 'Lee Ward', 'inducted' => 1])->assertSessionHasNoErrors();
+
+        $this->put(route('contractors.documents'), [])->assertSessionHas('status', 'Contractors are signed in whatever certificates their supplier has.');
+        $this->assertSame([], ContractorDocuments::required());
     }
 }

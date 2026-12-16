@@ -157,6 +157,7 @@ Route::prefix('contractors')->name('contractors.')->middleware('can:contractors.
     Route::get('/', 'index')->name('index');
     Route::get('/sign-in', 'create')->middleware('can:contractors.create')->name('create');
     Route::post('/', 'store')->middleware('can:contractors.create')->name('store');
+    Route::put('/documents', 'saveDocuments')->middleware('can:contractors.edit')->name('documents');
     Route::prefix('{contractorVisit}')->whereNumber('contractorVisit')->group(function () {
         Route::post('/sign-out', 'signOut')->middleware('can:contractors.create')->name('sign-out');
         Route::get('/edit', 'edit')->middleware('can:contractors.edit')->name('edit');
