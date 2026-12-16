@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * A safety, security or environmental incident (or near miss): reported
  * by anyone, investigated and closed by people who may edit incidents.
  */
-#[Fillable(['title', 'type', 'severity', 'status', 'location', 'occurred_at', 'description', 'outcome', 'reported_by_id', 'owner_id', 'closed_at', 'building_id'])]
+#[Fillable(['title', 'type', 'severity', 'status', 'location', 'occurred_at', 'description', 'outcome', 'reported_by_id', 'owner_id', 'closed_at', 'building_id', 'root_cause_analysis'])]
 class Incident extends Model
 {
     /** @use HasFactory<IncidentFactory> */
@@ -31,6 +31,19 @@ class Incident extends Model
     ];
 
     public const SEVERITIES = ['low' => 'Low', 'medium' => 'Medium', 'high' => 'High', 'critical' => 'Critical'];
+
+    /** The fishbone's branches: where a contributing factor came from. */
+    public const FISHBONE = [
+        'people' => 'People',
+        'methods' => 'Methods and procedures',
+        'equipment' => 'Equipment',
+        'materials' => 'Materials',
+        'environment' => 'Environment',
+        'management' => 'Management and supervision',
+    ];
+
+    /** How many "why?" steps the 5 whys has. */
+    public const WHYS = 5;
 
     public const STATUSES = ['open' => 'Open', 'investigating' => 'Investigating', 'closed' => 'Closed'];
 
@@ -53,7 +66,31 @@ class Incident extends Model
             'building_id' => 'integer',
             'occurred_at' => 'datetime',
             'closed_at' => 'datetime',
+            'root_cause_analysis' => 'array',
         ];
+    }
+
+    /**
+     * The root-cause analysis with every part present, empty where not filled in.
+     *
+     * @return array{whys: list<string>, fishbone: array<string, string>, root_cause: string}
+     */
+    public function rootCause(): array
+    {
+        $saved = $this->root_cause_analysis ?? [];
+
+        return [
+            'whys' => array_map(fn (int $step): string => (string) ($saved['whys'][$step] ?? ''), range(0, self::WHYS - 1)),
+            'fishbone' => collect(self::FISHBONE)->map(fn (string $label, string $branch): string => (string) ($saved['fishbone'][$branch] ?? ''))->all(),
+            'root_cause' => (string) ($saved['root_cause'] ?? ''),
+        ];
+    }
+
+    public function hasRootCause(): bool
+    {
+        $analysis = $this->rootCause();
+
+        return $analysis['root_cause'] !== '' || array_filter($analysis['whys']) !== [] || array_filter($analysis['fishbone']) !== [];
     }
 
     /**

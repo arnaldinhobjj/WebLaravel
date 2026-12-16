@@ -34,6 +34,7 @@ Route::prefix('incidents')->name('incidents.')->middleware('can:incidents.view')
     Route::get('/{incident}', 'show')->whereNumber('incident')->name('show');
     Route::patch('/{incident}', 'update')->whereNumber('incident')->middleware('can:incidents.edit')->name('update');
     Route::post('/{incident}/notes', 'storeNote')->whereNumber('incident')->name('notes.store');
+    Route::put('/{incident}/root-cause', 'updateRootCause')->whereNumber('incident')->middleware('can:incidents.edit')->name('root-cause.update');
 });
 
 // Corrective actions: follow-up work from incidents and risks, with an owner and a due date.

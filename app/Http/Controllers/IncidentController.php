@@ -137,6 +137,37 @@ class IncidentController extends Controller
     }
 
     /**
+     * The guided root-cause analysis: 5 whys, fishbone factors, and the root cause.
+     */
+    public function updateRootCause(Request $request, Incident $incident): RedirectResponse
+    {
+        $me = CurrentUser::get();
+        abort_unless($incident->isVisibleTo($me), 404);
+
+        $data = $request->validate([
+            'whys' => ['nullable', 'array', 'max:'.Incident::WHYS],
+            'whys.*' => ['nullable', 'string', 'max:500'],
+            'fishbone' => ['nullable', 'array'],
+            'fishbone.*' => ['nullable', 'string', 'max:1000'],
+            'root_cause' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $analysis = [
+            'whys' => array_map(fn (int $step): string => trim((string) ($data['whys'][$step] ?? '')), range(0, Incident::WHYS - 1)),
+            'fishbone' => collect(Incident::FISHBONE)->map(fn (string $label, string $branch): string => trim((string) ($data['fishbone'][$branch] ?? '')))->all(),
+            'root_cause' => trim((string) ($data['root_cause'] ?? '')),
+        ];
+        if ($analysis === $incident->rootCause()) {
+            return redirect()->to(route('incidents.show', $incident).'#root-cause')->with('status', 'Nothing changed.');
+        }
+
+        $incident->update(['root_cause_analysis' => $analysis]);
+        $incident->notes()->create(['user_id' => $me->id, 'change' => 'updated the root-cause analysis']);
+
+        return redirect()->to(route('incidents.show', $incident).'#root-cause')->with('status', 'Root-cause analysis saved.');
+    }
+
+    /**
      * A note on the timeline, from an investigator or the person who reported it.
      */
     public function storeNote(Request $request, Incident $incident): RedirectResponse

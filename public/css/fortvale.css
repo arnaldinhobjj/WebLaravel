@@ -2837,3 +2837,12 @@ td .inline-add input { min-width: 160px; }
 .room-display-next ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: clamp(16px, 2.2vw, 28px); }
 .room-display-next li span { font-variant-numeric: tabular-nums; opacity: .85; margin-right: 12px; }
 .room-display-next p { margin: 0; font-size: clamp(16px, 2.2vw, 28px); }
+
+/* Incident root cause: 5 whys and fishbone. */
+.root-cause details { margin-bottom: 12px; }
+.root-cause summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+.root-cause summary small { font-weight: 400; }
+.root-cause-whys { margin: 0; padding-left: 22px; display: grid; gap: 4px; }
+.root-cause-whys .field { margin: 0; }
+.root-cause-fishbone { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 12px; }
+.root-cause-fishbone .field { margin: 0; }
