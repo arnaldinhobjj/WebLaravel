@@ -2810,3 +2810,14 @@ td .inline-add input { min-width: 160px; }
     .desk-qr { border: 0; box-shadow: none; }
 }
 .desk-checkin-form { display: inline; }
+
+/* Heat maps (space use report): the darker the cell, the busier. */
+.heat-map { border-collapse: separate; border-spacing: 3px; font-size: 12px; }
+.heat-map th { font-weight: 500; color: var(--text-muted); text-align: left; padding: 2px 8px 2px 0; white-space: nowrap; }
+.heat-map thead th { text-align: center; padding: 0 0 2px; }
+.heat-map td { min-width: 36px; height: 28px; text-align: center; border-radius: 4px; font-variant-numeric: tabular-nums;
+    background: color-mix(in srgb, var(--accent) calc(var(--heat, 0) * 100%), var(--surface)); border: 1px solid var(--border);
+    color: var(--text); }
+.heat-map td.is-hot { color: #fff; }
+.heat-card { padding: 16px; }
+.heat-card p { margin: 8px 0 0; }

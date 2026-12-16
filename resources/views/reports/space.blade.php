@@ -63,6 +63,48 @@
         <p class="muted small">Desks booked on an average day. People who said they’d be in the office: {{ $byWeekday->map(fn ($row) => Str::substr($row['label'], 0, 3).' '.rtrim(rtrim(number_format($row['people'], 1), '0'), '.'))->implode(', ') }}.</p>
     </div>
 
+    @if ($rooms->isNotEmpty())
+        <h3 class="sub-title">When rooms are busy</h3>
+        <div class="card table-scroll heat-card" id="room-heat">
+            <table class="heat-map">
+                <caption class="sr-only">Share of meeting-room time booked, by weekday and hour</caption>
+                <thead><tr><th scope="col"><span class="sr-only">Weekday</span></th>@foreach (range(\App\Http\Controllers\SpaceReportController::DAY_STARTS, \App\Http\Controllers\SpaceReportController::DAY_ENDS - 1) as $hour)<th scope="col">{{ sprintf('%02d', $hour) }}</th>@endforeach</tr></thead>
+                <tbody>
+                    @foreach ($roomHeat as $iso => $byHour)
+                        <tr>
+                            <th scope="row">{{ Str::substr(\App\Http\Controllers\SpaceReportController::WEEKDAYS[$iso], 0, 3) }}</th>
+                            @foreach ($byHour as $hour => $percent)
+                                <td @class(['is-hot' => $percent >= 60]) style="--heat: {{ min(100, $percent) / 100 }}" title="{{ \App\Http\Controllers\SpaceReportController::WEEKDAYS[$iso] }} {{ sprintf('%02d:00', $hour) }}: {{ $percent }}% booked">{{ $percent }}</td>
+                            @endforeach
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+            <p class="muted small">Percent of meeting-room time booked, on average, for each hour of each weekday.</p>
+        </div>
+    @endif
+
+    @if ($deskHeat->isNotEmpty())
+        <h3 class="sub-title">Which desks are used on which days</h3>
+        <div class="card table-scroll heat-card" id="desk-heat">
+            <table class="heat-map">
+                <caption class="sr-only">Share of each weekday each desk was booked</caption>
+                <thead><tr><th scope="col">Desk</th>@foreach (\App\Http\Controllers\SpaceReportController::WEEKDAYS as $label)<th scope="col">{{ Str::substr($label, 0, 3) }}</th>@endforeach</tr></thead>
+                <tbody>
+                    @foreach ($deskHeat as $row)
+                        <tr>
+                            <th scope="row">{{ $row['desk']->code }}@if ($row['desk']->building) <span class="muted small">{{ $row['desk']->building->name }}</span>@endif</th>
+                            @foreach ($row['cells'] as $iso => $percent)
+                                <td @class(['is-hot' => $percent >= 60]) style="--heat: {{ min(100, $percent) / 100 }}" title="{{ $row['desk']->code }} on {{ \App\Http\Controllers\SpaceReportController::WEEKDAYS[$iso] }}s: booked {{ $percent }}% of the time">{{ $percent }}</td>
+                            @endforeach
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+            <p class="muted small">Percent of each weekday in the period that the desk was booked.</p>
+        </div>
+    @endif
+
     <h3 class="sub-title">Desks by building</h3>
     @if ($desksByBuilding->isEmpty())
         <div class="empty-state"><p><strong>No desks to book.</strong></p></div>
