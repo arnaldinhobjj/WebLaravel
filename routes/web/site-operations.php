@@ -18,6 +18,7 @@ use App\Http\Controllers\PenaltyChargeController;
 use App\Http\Controllers\PoolVehicleController;
 use App\Http\Controllers\RollCallController;
 use App\Http\Controllers\RoomController;
+use App\Http\Controllers\RoomDisplayController;
 use App\Http\Controllers\SupplierReturnController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\VehicleCheckController;
@@ -70,6 +71,8 @@ Route::prefix('rooms')->name('rooms.')->middleware('can:rooms.view')->controller
     Route::get('/{room}/edit', 'edit')->whereNumber('room')->middleware('can:rooms.edit')->name('edit');
     Route::put('/{room}', 'update')->whereNumber('room')->middleware('can:rooms.edit')->name('update');
     Route::delete('/{room}', 'destroy')->whereNumber('room')->middleware('can:rooms.delete')->name('destroy');
+    Route::post('/{room}/display', [RoomDisplayController::class, 'setUp'])->whereNumber('room')->middleware('can:rooms.edit')->name('display.set-up');
+    Route::delete('/{room}/display', [RoomDisplayController::class, 'turnOff'])->whereNumber('room')->middleware('can:rooms.edit')->name('display.turn-off');
 });
 
 Route::prefix('equipment')->name('equipment.')->middleware('can:equipment.view')->controller(EquipmentController::class)->group(function () {

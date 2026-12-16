@@ -4,6 +4,7 @@ use App\Http\Controllers\CalendarFeedController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\RoomDisplayController;
 use App\Http\Controllers\SocialLoginController;
 use App\Http\Controllers\TwoFactorChallengeController;
 use App\Http\Controllers\VisitorKioskController;
@@ -36,6 +37,9 @@ Route::prefix('kiosk/{token}')->where(['token' => '[A-Za-z0-9]{48}'])->middlewar
     Route::post('/pass', 'signInWithPass')->middleware('throttle:20,1')->name('pass');
     Route::post('/sign-out', 'signOut')->middleware('throttle:20,1')->name('sign-out');
 });
+
+// The screen outside a meeting room. The secret link is the key, so no sign-in; it reloads every minute.
+Route::get('/room-display/{token}', [RoomDisplayController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:120,1')->name('rooms.display');
 
 // A visitor's pass from their invite email. The code in the link is the key, so no sign-in.
 Route::get('/visit/{code}', [VisitorPassController::class, 'show'])->where('code', '[A-Za-z0-9]{10}')->middleware('throttle:30,1')->name('visitor-pass.show');

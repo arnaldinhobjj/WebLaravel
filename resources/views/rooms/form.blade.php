@@ -48,6 +48,26 @@
         </div>
     </form>
     @if ($room->exists)
+        <div class="card narrow-form room-display-settings">
+            <h3 class="sub-title">Screen outside the room</h3>
+            <p class="muted small">A tablet or screen by the door shows whether {{ $room->name }} is free, until when, and what’s next today, by booking title. It needs no sign-in: its secret link is the key, so open it only on that screen.</p>
+            @if (session('display_link'))
+                <p class="notice" role="status">Open this on the screen now. It won’t be shown again: <code>{{ session('display_link') }}</code></p>
+            @endif
+            <div class="form-actions">
+                <form method="POST" action="{{ route('rooms.display.set-up', $room) }}">
+                    @csrf
+                    <button type="submit" class="btn">{{ $room->display_token ? 'Make a new link (the old one stops working)' : 'Set up a screen' }}</button>
+                </form>
+                @if ($room->display_token)
+                    <form method="POST" action="{{ route('rooms.display.turn-off', $room) }}">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="link-btn danger">Turn the screen off</button>
+                    </form>
+                @endif
+            </div>
+        </div>
         @can('rooms.delete')
             <form method="POST" action="{{ route('rooms.destroy', $room) }}" data-confirm="Remove {{ $room->name }} and its past bookings?" class="narrow-form">
                 @csrf

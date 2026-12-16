@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\RoomFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * A meeting or training room people can book.
  */
 #[Fillable(['name', 'building_id', 'capacity', 'features'])]
+#[Hidden(['display_token'])]
 class Room extends Model
 {
     /** @use HasFactory<RoomFactory> */
