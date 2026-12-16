@@ -59,6 +59,7 @@ class Workspace
             ['label' => 'Email templates', 'route' => 'email-templates.index', 'can' => 'email_templates.view'],
             ['label' => 'Email settings', 'route' => 'email-settings.edit', 'can' => 'email_settings.view'],
             ['label' => 'Webhooks', 'route' => 'webhooks.index', 'can' => 'webhooks.manage'],
+            ['label' => 'Recycle bin', 'route' => 'recycle-bin.index', 'active' => 'recycle-bin.*', 'can' => 'recycle_bin.manage'],
             ['label' => 'Tags', 'route' => 'tags.index', 'can' => 'tags-page'],
         ]],
     ];

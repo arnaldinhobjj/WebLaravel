@@ -3,6 +3,7 @@
 use App\Models\ActionRun;
 use App\Models\AiTokenCall;
 use App\Models\BellNotification;
+use App\Models\DeletedRecord;
 use App\Models\SentReminder;
 use App\Services\Workflows\WorkflowScheduler;
 use Illuminate\Foundation\Inspiring;
@@ -50,5 +51,5 @@ Schedule::command('reports:send-scheduled')->dailyAt('06:45')->name('fortvale-sc
 Schedule::command('tickets:housekeeping')->dailyAt('06:30')->name('fortvale-ticket-housekeeping')->withoutOverlapping();
 
 // Old bell notifications, reminder notes, AI call records and action run history.
-Schedule::command('model:prune', ['--model' => [BellNotification::class, SentReminder::class, AiTokenCall::class, ActionRun::class]])
+Schedule::command('model:prune', ['--model' => [BellNotification::class, SentReminder::class, AiTokenCall::class, ActionRun::class, DeletedRecord::class]])
     ->dailyAt('03:00')->name('fortvale-prune-old-records')->withoutOverlapping();

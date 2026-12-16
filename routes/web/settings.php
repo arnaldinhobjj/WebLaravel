@@ -11,6 +11,7 @@ use App\Http\Controllers\DefaultDashboardController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\PersonController;
+use App\Http\Controllers\RecycleBinController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SignedInDeviceController;
 use App\Http\Controllers\TagController;
@@ -81,6 +82,13 @@ Route::prefix('settings/webhooks')->name('webhooks.')->middleware('can:webhooks.
     Route::put('/{webhook}', 'update')->whereNumber('webhook')->name('update');
     Route::post('/{webhook}/test', 'test')->whereNumber('webhook')->middleware('throttle:10,1')->name('test');
     Route::delete('/{webhook}', 'destroy')->whereNumber('webhook')->name('destroy');
+});
+
+// Recycle bin: put back records deleted in the last 30 days.
+Route::prefix('recycle-bin')->name('recycle-bin.')->middleware('can:recycle_bin.manage')->controller(RecycleBinController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::post('/{record}/restore', 'restore')->whereNumber('record')->name('restore');
+    Route::delete('/{record}', 'destroy')->whereNumber('record')->name('destroy');
 });
 
 // Personal pages: /{username}/settings and /{username}/actions.

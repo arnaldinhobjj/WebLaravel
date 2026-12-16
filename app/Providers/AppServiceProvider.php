@@ -22,10 +22,12 @@ use App\Support\CurrentUser;
 use App\Support\Exports;
 use App\Support\PagePermissions;
 use App\Support\QrLabels;
+use App\Support\RecycleBin;
 use App\Support\Webhooks;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
@@ -45,6 +47,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::defaultView('partials.pagination');
+
+        // Recycle bin: a copy of every deleted record, to put back within 30 days.
+        Event::listen('eloquent.deleting: *', fn (string $event, array $models) => RecycleBin::deleting($models[0]));
+        Event::listen('eloquent.deleted: *', fn (string $event, array $models) => RecycleBin::deleted($models[0]));
 
         // Outgoing webhooks (Settings → Webhooks).
         Incident::created(fn (Incident $incident) => app(Webhooks::class)->incident('incident.reported', $incident));
