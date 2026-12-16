@@ -12,6 +12,7 @@ use App\Http\Controllers\VisitorKioskController;
 use App\Http\Controllers\VisitorPassController;
 use App\Http\Middleware\ConvertCsvExport;
 use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Middleware\SetLocale;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -55,7 +56,7 @@ Route::get('/visit/{code}', [VisitorPassController::class, 'show'])->where('code
 // catch-all, so it must stay last. auth.session signs a person out everywhere
 // else when their password changes; deactivated accounts are signed out too.
 // Any CSV download among them can also come as Excel or PDF (?format=xlsx|pdf).
-Route::middleware(['auth', 'auth.session', EnsureAccountIsActive::class, ConvertCsvExport::class])->group(function () {
+Route::middleware(['auth', 'auth.session', EnsureAccountIsActive::class, SetLocale::class, ConvertCsvExport::class])->group(function () {
     require __DIR__.'/web/home.php';
     require __DIR__.'/web/tickets.php';
     require __DIR__.'/web/email.php';

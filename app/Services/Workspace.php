@@ -86,10 +86,18 @@ class Workspace
                 if (! is_array($item) || ! isset($item['route']) || (isset($item['can']) && ! $me->can($item['can']))) {
                     continue;
                 }
-                $label = mb_strtolower($item['label']);
-                if (str_contains($label, $term) || str_contains(mb_strtolower($section['label']), $term)) {
-                    // Names that start with the term come first.
-                    $pages[] = ['rank' => str_starts_with($label, $term) ? 0 : (str_contains($label, $term) ? 1 : 2), 'title' => $item['label'], 'detail' => $section['label'], 'url' => route($item['route'], $item['params'] ?? [])];
+                // Match the name in the person's language and in English.
+                $title = __($item['label']);
+                $names = array_unique([mb_strtolower($title), mb_strtolower($item['label'])]);
+                $sections = mb_strtolower(__($section['label']).' '.$section['label']);
+                $rank = match (true) {
+                    collect($names)->contains(fn (string $name): bool => str_starts_with($name, $term)) => 0,
+                    collect($names)->contains(fn (string $name): bool => str_contains($name, $term)) => 1,
+                    str_contains($sections, $term) => 2,
+                    default => null,
+                };
+                if ($rank !== null) {
+                    $pages[] = ['rank' => $rank, 'title' => $title, 'detail' => __($section['label']), 'url' => route($item['route'], $item['params'] ?? [])];
                 }
             }
         }

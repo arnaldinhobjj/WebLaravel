@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\PasskeyAuthenticatable;
 
-#[Fillable(['name', 'username', 'email', 'job_title', 'started_on', 'department_id', 'manager_id', 'theme', 'email_preferences', 'digest_frequency', 'bell_areas', 'password'])]
+#[Fillable(['name', 'username', 'email', 'job_title', 'started_on', 'department_id', 'manager_id', 'theme', 'locale', 'email_preferences', 'digest_frequency', 'bell_areas', 'password'])]
 #[Hidden(['password', 'remember_token', 'calendar_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -29,6 +29,13 @@ class User extends Authenticatable implements PasskeyUser
 
     /** Theme choices on the settings page. */
     public const THEMES = ['system' => 'Match system', 'light' => 'Light', 'dark' => 'Dark'];
+
+    /**
+     * Languages the menus and page frame come in, each named in itself.
+     *
+     * @var array<string, string>
+     */
+    public const LOCALES = ['en' => 'English', 'pl' => 'Polski', 'pt' => 'Português', 'es' => 'Español'];
 
     /**
      * Usernames that would clash with top-level routes such as /ticket.

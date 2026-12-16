@@ -21,7 +21,7 @@ class FindController extends Controller
 
         $me = CurrentUser::get();
         $pages = Workspace::pagesFor($me, $term, $request->wantsJson() ? 6 : 20);
-        $pagesGroup = $pages === [] ? [] : [['label' => 'Pages', 'more' => null, 'items' => $pages]];
+        $pagesGroup = $pages === [] ? [] : [['label' => __('Pages'), 'more' => null, 'items' => $pages]];
 
         if ($request->wantsJson()) {
             return response()->json(['groups' => [...$pagesGroup, ...GlobalSearch::for($me, $term, 4)]]);

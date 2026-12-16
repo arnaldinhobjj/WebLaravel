@@ -57,20 +57,32 @@
 
         <section class="card settings-section" aria-labelledby="appearance-title">
             <div class="settings-intro">
-                <h3 id="appearance-title" class="sub-title">Appearance</h3>
-                <p class="muted">Saved to your profile, so it follows you to any computer.</p>
+                <h3 id="appearance-title" class="sub-title">{{ __('Appearance') }}</h3>
+                <p class="muted">{{ __('Saved to your profile, so it follows you to any computer.') }}</p>
             </div>
-            <fieldset class="settings-fields theme-options">
-                <legend class="sr-only">Theme</legend>
-                @foreach (\App\Models\User::THEMES as $value => $label)
-                    <label class="theme-option">
-                        <input type="radio" name="theme" value="{{ $value }}" @checked(old('theme', $user->theme) === $value)>
-                        <span class="theme-swatch theme-swatch-{{ $value }}" aria-hidden="true"></span>
-                        <span>{{ $label }}</span>
-                    </label>
-                @endforeach
-                @error('theme') <p class="field-error">{{ $message }}</p> @enderror
-            </fieldset>
+            <div class="settings-fields">
+                <fieldset class="settings-fields theme-options">
+                    <legend class="sr-only">Theme</legend>
+                    @foreach (\App\Models\User::THEMES as $value => $label)
+                        <label class="theme-option">
+                            <input type="radio" name="theme" value="{{ $value }}" @checked(old('theme', $user->theme) === $value)>
+                            <span class="theme-swatch theme-swatch-{{ $value }}" aria-hidden="true"></span>
+                            <span>{{ __($label) }}</span>
+                        </label>
+                    @endforeach
+                    @error('theme') <p class="field-error">{{ $message }}</p> @enderror
+                </fieldset>
+                <label class="field">
+                    <span>{{ __('Language') }}</span>
+                    <select name="locale">
+                        @foreach (\App\Models\User::LOCALES as $value => $label)
+                            <option value="{{ $value }}" lang="{{ $value }}" @selected(old('locale', $user->locale ?? 'en') === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <small class="muted">{{ __('Changes the menus and page frame. Records and most forms stay in English for now.') }}</small>
+                    @error('locale') <p class="field-error">{{ $message }}</p> @enderror
+                </label>
+            </div>
         </section>
 
         <section class="card settings-section" aria-labelledby="email-prefs-title">

@@ -123,7 +123,7 @@ class AppServiceProvider extends ServiceProvider
             $paramsMatch = collect($params)->every(fn ($value, $key) => $request->query($key) === $value);
 
             return [
-                'label' => $item['label'],
+                'label' => __($item['label']),
                 'url' => isset($item['route']) ? route($item['route'], $params) : '#',
                 'badge' => isset($item['badge']) ? ($badges[$item['badge']] ?: null) : null,
                 // More specific links (with matching query parameters) win over plain ones.
@@ -139,6 +139,6 @@ class AppServiceProvider extends ServiceProvider
 
         $open = ($group['open'] ?? false) || collect($items)->contains('active', true);
 
-        return ['label' => $group['label'], 'open' => $open, 'items' => $items];
+        return ['label' => __($group['label']), 'open' => $open, 'items' => $items];
     }
 }
