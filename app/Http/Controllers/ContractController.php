@@ -7,6 +7,7 @@ use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Support\CurrentUser;
+use App\Support\CustomFields;
 use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -69,6 +70,7 @@ class ContractController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $contract = Contract::create($this->validated($request));
+        CustomFields::save('contracts', $contract, $request->input('custom', []));
 
         return redirect()->route('contracts.show', $contract)->with('status', "Added {$contract->title}.");
     }
@@ -86,6 +88,7 @@ class ContractController extends Controller
     public function update(Request $request, Contract $contract): RedirectResponse
     {
         $contract->update($this->validated($request));
+        CustomFields::save('contracts', $contract, $request->input('custom', []));
 
         return redirect()->route('contracts.show', $contract)->with('status', 'Saved.');
     }
@@ -126,7 +129,9 @@ class ContractController extends Controller
             'annual_value' => ['nullable', 'string', 'max:20', 'regex:'.PurchaseOrder::PRICE_PATTERN],
             'owner_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')],
             'notes' => ['nullable', 'string', 'max:5000'],
-        ], ['ends_on.required_if_accepted' => 'A contract that renews by itself needs an end date to renew from.']);
+            ...CustomFields::rules('contracts'),
+        ], ['ends_on.required_if_accepted' => 'A contract that renews by itself needs an end date to renew from.'], CustomFields::attributes('contracts'));
+        unset($data['custom']);
 
         $data['auto_renews'] = (bool) ($data['auto_renews'] ?? false);
         $data['annual_value_cents'] = ($data['annual_value'] ?? '') === '' ? null : PurchaseOrder::parseCents($data['annual_value']);

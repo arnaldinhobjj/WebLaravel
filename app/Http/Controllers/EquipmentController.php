@@ -9,6 +9,7 @@ use App\Models\StoredFile;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Support\CurrentUser;
+use App\Support\CustomFields;
 use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -63,6 +64,7 @@ class EquipmentController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $equipment = Equipment::create($this->validated($request, null));
+        CustomFields::save('equipment', $equipment, $request->input('custom', []));
 
         return redirect()->route('equipment.show', $equipment)->with('status', "Added {$equipment->label()}.");
     }
@@ -123,6 +125,7 @@ class EquipmentController extends Controller
     public function update(Request $request, Equipment $equipment): RedirectResponse
     {
         $equipment->update($this->validated($request, $equipment));
+        CustomFields::save('equipment', $equipment, $request->input('custom', []));
 
         return redirect()->route('equipment.show', $equipment)->with('status', 'Saved.');
     }
@@ -181,12 +184,14 @@ class EquipmentController extends Controller
             'disposed_on' => ['nullable', 'date', 'before_or_equal:today', 'after_or_equal:purchased_on', 'prohibited_unless:status,retired', 'required_with:disposal_proceeds'],
             'disposal_proceeds' => ['nullable', 'string', 'max:20', 'regex:'.PurchaseOrder::PRICE_PATTERN],
             'notes' => ['nullable', 'string', 'max:5000'],
+            ...CustomFields::rules('equipment'),
         ], [
             'asset_tag.unique' => 'Another piece of equipment has this asset tag.',
             'asset_tag.regex' => 'Use letters, numbers and dashes only.',
             'disposed_on.prohibited_unless' => 'Only retired equipment can be disposed of: set the status to Retired.',
             'disposed_on.required_with' => 'Say when it was sold.',
-        ]);
+        ], CustomFields::attributes('equipment'));
+        unset($data['custom']);
 
         foreach (['purchase_cost' => 'purchase_cost_cents', 'residual' => 'residual_cents', 'disposal_proceeds' => 'disposal_cents'] as $field => $column) {
             $data[$column] = ($data[$field] ?? '') === '' ? null : PurchaseOrder::parseCents($data[$field]);

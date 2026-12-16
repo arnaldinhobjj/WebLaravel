@@ -2939,3 +2939,12 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 .tour-tip .small { margin: 0; }
 .tour-actions { display: flex; justify-content: flex-end; gap: 8px; }
 @media (prefers-reduced-motion: reduce) { .tour-ring { transition: none; } }
+
+/* ---------- Custom fields ---------- */
+.custom-field-area { margin-top: 24px; }
+.custom-field-area .sub-title { margin-bottom: 8px; }
+.custom-field-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.custom-field-edit input[type="text"] { min-width: 180px; }
+.custom-field-edit textarea { flex-basis: 100%; }
+.icon.rotate-90 { transform: rotate(90deg); }
+fieldset.custom-fields legend { float: left; width: 100%; margin: 0; padding: 0; }

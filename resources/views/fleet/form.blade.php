@@ -69,6 +69,7 @@
                 <textarea name="notes" rows="3" maxlength="2000">{{ old('notes', $vehicle->notes) }}</textarea>
             </label>
         </div>
+        <x-custom-fields area="vehicles" :record="$vehicle" />
         <div class="form-actions">
             <a href="{{ $vehicle->exists ? route('fleet.show', $vehicle) : route('fleet.index') }}" class="btn">Cancel</a>
             <button type="submit" class="btn btn-primary">{{ $vehicle->exists ? 'Save' : 'Add vehicle' }}</button>

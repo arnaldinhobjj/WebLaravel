@@ -290,6 +290,7 @@
                     <p><button type="submit" class="link-btn danger">Remove this supplier</button></p>
                 </form>
             @endcan
+            <x-custom-field-values area="suppliers" :record="$supplier" />
         </aside>
     </div>
 @endsection

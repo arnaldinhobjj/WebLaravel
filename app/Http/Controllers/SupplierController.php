@@ -9,11 +9,13 @@ use App\Models\SupplierCertificate;
 use App\Models\SupplierRating;
 use App\Models\SupplierReturn;
 use App\Support\CurrentUser;
+use App\Support\CustomFields;
 use App\Support\Like;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -56,7 +58,8 @@ class SupplierController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $supplier = Supplier::create($request->validate($this->rules()));
+        $supplier = Supplier::create(Arr::except($request->validate([...$this->rules(), ...CustomFields::rules('suppliers')], [], CustomFields::attributes('suppliers')), 'custom'));
+        CustomFields::save('suppliers', $supplier, $request->input('custom', []));
 
         return redirect()->route('suppliers.show', $supplier)->with('status', "Added {$supplier->name}.");
     }
@@ -156,7 +159,8 @@ class SupplierController extends Controller
 
     public function update(Request $request, Supplier $supplier): RedirectResponse
     {
-        $supplier->update($request->validate($this->rules($supplier)));
+        $supplier->update(Arr::except($request->validate([...$this->rules($supplier), ...CustomFields::rules('suppliers')], [], CustomFields::attributes('suppliers')), 'custom'));
+        CustomFields::save('suppliers', $supplier, $request->input('custom', []));
 
         return redirect()->route('suppliers.show', $supplier)->with('status', 'Saved.');
     }

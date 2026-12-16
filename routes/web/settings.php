@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountStatusController;
 use App\Http\Controllers\ActionController;
 use App\Http\Controllers\ActionRunController;
 use App\Http\Controllers\ApiTokenController;
+use App\Http\Controllers\CustomFieldController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardCopyController;
 use App\Http\Controllers\DashboardWidgetController;
@@ -82,6 +83,15 @@ Route::prefix('settings/webhooks')->name('webhooks.')->middleware('can:webhooks.
     Route::put('/{webhook}', 'update')->whereNumber('webhook')->name('update');
     Route::post('/{webhook}/test', 'test')->whereNumber('webhook')->middleware('throttle:10,1')->name('test');
     Route::delete('/{webhook}', 'destroy')->whereNumber('webhook')->name('destroy');
+});
+
+// Custom fields: extra fields admins add to some kinds of record.
+Route::prefix('settings/custom-fields')->name('custom-fields.')->middleware('can:custom_fields.manage')->controller(CustomFieldController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::post('/', 'store')->name('store');
+    Route::put('/{field}', 'update')->whereNumber('field')->name('update');
+    Route::post('/{field}/move', 'move')->whereNumber('field')->name('move');
+    Route::delete('/{field}', 'destroy')->whereNumber('field')->name('destroy');
 });
 
 // Recycle bin: put back records deleted in the last 30 days.

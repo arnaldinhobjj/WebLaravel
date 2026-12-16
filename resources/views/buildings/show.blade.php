@@ -147,6 +147,7 @@
                     <p><button type="submit" class="link-btn danger">Remove this building</button></p>
                 </form>
             @endcan
+            <x-custom-field-values area="buildings" :record="$building" />
         </aside>
     </div>
 @endsection

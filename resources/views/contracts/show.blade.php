@@ -64,6 +64,7 @@
                     <p><button type="submit" class="link-btn danger">Remove this contract</button></p>
                 </form>
             @endcan
+            <x-custom-field-values area="contracts" :record="$contract" />
         </aside>
     </div>
 @endsection
