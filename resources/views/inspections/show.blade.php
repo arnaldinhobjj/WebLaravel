@@ -29,7 +29,7 @@
     </div>
 
     @if ($canAnswer)
-        <form method="POST" action="{{ route('inspections.update', $inspection) }}" id="answers">
+        <form method="POST" action="{{ route('inspections.update', $inspection) }}" id="answers" data-offline-form="{{ $inspection->template?->name ?? 'Inspection' }} answers">
             @csrf
             @method('PUT')
     @endif
