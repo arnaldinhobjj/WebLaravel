@@ -2774,3 +2774,10 @@ td .inline-add input { min-width: 160px; }
 .floor-pin.is-off { background: var(--text-muted); opacity: .7; }
 .floor-pin.is-room { background: #6b4fbb; }
 .floor-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; line-height: 1.6; }
+
+/* Reception tablet */
+.kiosk { width: min(920px, 100% - 32px); margin: 40px auto; display: flex; flex-direction: column; gap: 20px; }
+.kiosk-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; align-items: start; }
+.kiosk-page .login-form .btn { font-size: 17px; padding: 12px 18px; }
+.kiosk-page .field input { font-size: 17px; padding: 12px; }
+.kiosk-message { font-size: 18px; }

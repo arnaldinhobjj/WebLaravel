@@ -19,6 +19,31 @@
         </div>
     </div>
 
+    @can('visitors.edit')
+        <details class="card visitor-register" @if (session('kiosk_link')) open @endif>
+            <summary><x-icon name="key" :size="16" /> Reception tablet</summary>
+            <div class="settings-fields">
+                <p class="muted small">Visitors sign themselves in and out on a tablet at reception, and their host is told. The tablet needs no sign-in: its secret link is the key, so open it only on the tablet.</p>
+                @if (session('kiosk_link'))
+                    <p class="notice" role="status">Open this on the tablet now. It won’t be shown again: <code>{{ session('kiosk_link') }}</code></p>
+                @endif
+                <div class="form-actions">
+                    <form method="POST" action="{{ route('visitors.kiosk.set-up') }}">
+                        @csrf
+                        <button type="submit" class="btn">{{ \App\Support\VisitorKiosk::isSetUp() ? 'Make a new link (the old one stops working)' : 'Set up a reception tablet' }}</button>
+                    </form>
+                    @if (\App\Support\VisitorKiosk::isSetUp())
+                        <form method="POST" action="{{ route('visitors.kiosk.turn-off') }}">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="link-btn danger">Turn the tablet off</button>
+                        </form>
+                    @endif
+                </div>
+            </div>
+        </details>
+    @endcan
+
     @can('visitors.create')
         <details class="card visitor-register" @if ($errors->any()) open @endif>
             <summary><x-icon name="plus" :size="16" /> Register a visitor</summary>

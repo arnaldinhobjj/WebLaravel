@@ -6,6 +6,7 @@ use App\Http\Controllers\LoginController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\SocialLoginController;
 use App\Http\Controllers\TwoFactorChallengeController;
+use App\Http\Controllers\VisitorKioskController;
 use App\Http\Middleware\EnsureAccountIsActive;
 use Illuminate\Support\Facades\Route;
 
@@ -26,6 +27,13 @@ Route::middleware('guest')->group(function () {
 
 // A person's private calendar subscription: the secret link is the key, so no sign-in.
 Route::get('/calendar/feed/{token}.ics', [CalendarFeedController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:60,1')->name('calendar.feed');
+
+// The reception tablet: visitors sign themselves in and out. The secret link is the key, so no sign-in.
+Route::prefix('kiosk/{token}')->where(['token' => '[A-Za-z0-9]{48}'])->middleware('throttle:60,1')->name('kiosk.')->controller(VisitorKioskController::class)->group(function () {
+    Route::get('/', 'show')->name('show');
+    Route::post('/sign-in', 'signIn')->middleware('throttle:20,1')->name('sign-in');
+    Route::post('/sign-out', 'signOut')->middleware('throttle:20,1')->name('sign-out');
+});
 
 // Signed-in pages, one file per area in routes/web/. They load in this order,
 // which route matching depends on: settings.php ends with the /{username}
