@@ -6,6 +6,7 @@ use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Events\TicketChanged;
 use App\Support\Like;
+use App\Support\TicketTargets;
 use Database\Factories\TicketFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -46,6 +47,18 @@ class Ticket extends Model
     ];
 
     /**
+     * New tickets, and tickets whose priority changes, get response targets for their priority.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Ticket $ticket): void {
+            if (! $ticket->exists || $ticket->isDirty('priority')) {
+                TicketTargets::stamp($ticket);
+            }
+        });
+    }
+
+    /**
      * Tickets live on their own connection (Oracle by default), see config/fortvale.php.
      */
     public function getConnectionName(): ?string
@@ -63,6 +76,8 @@ class Ticket extends Model
             'waiting_until' => 'date',
             'first_replied_at' => 'datetime',
             'rated_at' => 'datetime',
+            'respond_by' => 'datetime',
+            'resolve_by' => 'datetime',
             // Oracle's driver returns numbers as strings; keep ids comparable everywhere.
             'requester_id' => 'integer',
             'assignee_id' => 'integer',
@@ -257,6 +272,13 @@ class Ticket extends Model
 
         if (($filters['replied'] ?? null) === 'none') {
             $query->whereNull('first_replied_at');
+        }
+
+        // Missed or about to miss a response target.
+        if (($filters['targets'] ?? null) === 'overdue') {
+            $query->active()->where(fn (Builder $late) => $late
+                ->where(fn (Builder $reply) => $reply->whereNull('first_replied_at')->where('respond_by', '<', now()))
+                ->orWhere('resolve_by', '<', now()));
         }
 
         match ((string) ($filters['due'] ?? '')) {

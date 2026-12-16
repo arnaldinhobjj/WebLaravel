@@ -6,6 +6,7 @@ use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketDuplicateController;
 use App\Http\Controllers\TicketFollowController;
 use App\Http\Controllers\TicketLinkController;
+use App\Http\Controllers\TicketTargetController;
 use App\Http\Controllers\TicketTimeEntryController;
 use Illuminate\Support\Facades\Route;
 
@@ -31,6 +32,8 @@ Route::prefix('ticket')->name('tickets.')->controller(TicketController::class)->
     });
     Route::post('/views', [SavedTicketViewController::class, 'store'])->middleware('can:tickets.view')->name('views.store');
     Route::delete('/views/{view}', [SavedTicketViewController::class, 'destroy'])->whereNumber('view')->middleware('can:tickets.view')->name('views.destroy');
+    Route::get('/targets', [TicketTargetController::class, 'edit'])->middleware('can:tickets.view')->name('targets.edit');
+    Route::put('/targets', [TicketTargetController::class, 'update'])->middleware('can:tickets.targets')->name('targets.update');
     Route::get('/create', 'create')->middleware('can:tickets.create')->name('create');
     Route::post('/', 'store')->middleware('can:tickets.create')->name('store');
     Route::get('/{ticket}', 'show')->whereNumber('ticket')->middleware('can:tickets.view')->name('show');

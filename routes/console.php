@@ -34,6 +34,9 @@ Schedule::command('notifications:digest')->dailyAt('07:30')->name('fortvale-noti
 // Fridges should be read by late morning; chase the ones that weren't.
 Schedule::command('reminders:send --fridges')->dailyAt('11:00')->name('fortvale-fridge-reminders')->withoutOverlapping();
 
+// Tickets close to or past their response targets.
+Schedule::command('reminders:send --ticket-targets')->everyFifteenMinutes()->name('fortvale-ticket-target-reminders')->withoutOverlapping();
+
 // Lone workers who miss a check-in can't wait for the morning run.
 Schedule::command('reminders:send --lone-working')->everyFiveMinutes()->name('fortvale-lone-working-reminders')->withoutOverlapping();
 

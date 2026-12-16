@@ -345,7 +345,7 @@ class TicketController extends Controller
     private const MAX_BULK = 100;
 
     /** The query string of the ticket list, also used by its CSV export. */
-    public const FILTERS = ['q', 'status', 'priority', 'category', 'assignee', 'requester', 'following', 'due', 'replied', 'resolved_within', 'sort'];
+    public const FILTERS = ['q', 'status', 'priority', 'category', 'assignee', 'requester', 'following', 'due', 'replied', 'targets', 'resolved_within', 'sort'];
 
     /** Optional files on a new ticket or a reply. */
     private const FILE_RULES = [
