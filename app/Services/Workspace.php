@@ -56,6 +56,7 @@ class Workspace
             ['label' => 'Email', 'route' => 'emails.create', 'can' => 'emails.view'],
             ['label' => 'Email templates', 'route' => 'email-templates.index', 'can' => 'email_templates.view'],
             ['label' => 'Email settings', 'route' => 'email-settings.edit', 'can' => 'email_settings.view'],
+            ['label' => 'Webhooks', 'route' => 'webhooks.index', 'can' => 'webhooks.manage'],
             ['label' => 'Tags', 'route' => 'tags.index', 'can' => 'tags-page'],
         ]],
     ];

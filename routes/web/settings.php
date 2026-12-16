@@ -15,6 +15,7 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SignedInDeviceController;
 use App\Http\Controllers\TagController;
 use App\Http\Controllers\TwoFactorController;
+use App\Http\Controllers\WebhookController;
 use App\Http\Middleware\EnsureCurrentUser;
 use Illuminate\Support\Facades\Route;
 
@@ -71,6 +72,15 @@ Route::prefix('settings/api-tokens')->name('api-tokens.')->middleware('can:api.c
     Route::get('/', 'index')->name('index');
     Route::post('/', 'store')->name('store');
     Route::delete('/{token}', 'destroy')->whereNumber('token')->name('destroy');
+});
+
+// Webhooks: telling other systems when things happen here.
+Route::prefix('settings/webhooks')->name('webhooks.')->middleware('can:webhooks.manage')->controller(WebhookController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::post('/', 'store')->name('store');
+    Route::put('/{webhook}', 'update')->whereNumber('webhook')->name('update');
+    Route::post('/{webhook}/test', 'test')->whereNumber('webhook')->middleware('throttle:10,1')->name('test');
+    Route::delete('/{webhook}', 'destroy')->whereNumber('webhook')->name('destroy');
 });
 
 // Personal pages: /{username}/settings and /{username}/actions.

@@ -193,6 +193,7 @@ class PagePermissions
         'file_settings' => ['label' => 'File settings', 'abilities' => ['view', 'edit']],
         'risks' => ['label' => 'Risks', 'abilities' => ['view', 'create', 'edit', 'delete']],
         'reports' => ['label' => 'Reports', 'abilities' => [], 'extras' => ['compliance' => 'See the compliance report', 'assets' => 'See the asset report', 'space' => 'See the space use report', 'carbon' => 'See the carbon report']],
+        'webhooks' => ['label' => 'Webhooks', 'abilities' => [], 'extras' => ['manage' => 'Set up webhooks that tell other systems when things happen']],
         'api' => ['label' => 'API', 'abilities' => [], 'extras' => ['connect' => 'Read Fort Vale from my own scripts with an API token']],
         'ai' => ['label' => 'AI', 'abilities' => [], 'extras' => ['chat' => 'Chat with my AI', 'connect' => 'Connect my AI to Fort Vale', 'manage_skills' => 'Switch skills off for everyone', 'web' => 'Search and read the web']],
     ];

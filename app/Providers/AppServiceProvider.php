@@ -2,10 +2,12 @@
 
 namespace App\Providers;
 
+use App\Enums\TicketStatus;
 use App\Http\Responses\PasskeyDeletedResponse;
 use App\Http\Responses\PasskeyLoginResponse;
 use App\Models\Announcement;
 use App\Models\CorrectiveAction;
+use App\Models\Incident;
 use App\Models\PolicyDocument;
 use App\Models\Ticket;
 use App\Models\TrainingCourse;
@@ -19,6 +21,7 @@ use App\Support\CurrentUser;
 use App\Support\Exports;
 use App\Support\PagePermissions;
 use App\Support\QrLabels;
+use App\Support\Webhooks;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -41,6 +44,21 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::defaultView('partials.pagination');
+
+        // Outgoing webhooks (Settings → Webhooks).
+        Incident::created(fn (Incident $incident) => app(Webhooks::class)->incident('incident.reported', $incident));
+        Incident::updated(function (Incident $incident): void {
+            if ($incident->wasChanged('status') && $incident->status === 'closed') {
+                app(Webhooks::class)->incident('incident.closed', $incident);
+            }
+        });
+        Ticket::created(fn (Ticket $ticket) => app(Webhooks::class)->ticket('ticket.created', $ticket));
+        Ticket::updated(function (Ticket $ticket): void {
+            $done = [TicketStatus::Resolved->value, TicketStatus::Closed->value];
+            if ($ticket->wasChanged('status') && in_array($ticket->status->value, $done, true) && ! in_array($ticket->getPrevious()['status'] ?? null, $done, true)) {
+                app(Webhooks::class)->ticket('ticket.closed', $ticket);
+            }
+        });
 
         // Passkeys: only active accounts may sign in with one.
         Passkeys::authorizeLoginUsing(fn (Request $request, User $user): bool => $user->isActive());

@@ -2893,3 +2893,8 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 .api-docs pre { overflow-x: auto; padding: 10px 12px; border-radius: 6px; background: var(--surface-muted, rgba(127, 127, 127, .1)); }
 .api-docs table { margin-top: 12px; }
 .api-token-list { margin-top: 16px; }
+
+/* Webhooks */
+.webhook-card { margin-top: 16px; }
+.webhook-head { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+.webhook-events { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
