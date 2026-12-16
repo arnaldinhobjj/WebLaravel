@@ -87,9 +87,9 @@ class PenaltyChargeTest extends TestCase
     public function test_only_fleet_records_and_edits_charges(): void
     {
         Tag::everyone()->update(['permissions' => ['penalty_charges.view']]);
-        $charge = PenaltyCharge::create(['registration' => 'FV21ABC', 'kind' => 'council', 'issuer' => 'Council', 'reference' => 'X1', 'issued_on' => today(), 'offence' => 'Parking', 'amount_cents' => 7000, 'status' => 'open']);
+        $charge = PenaltyCharge::create(['registration' => 'FV21ABC', 'kind' => 'council', 'issuer' => 'Council', 'reference' => 'PCN-HIDDEN-REF', 'issued_on' => today(), 'offence' => 'Parking', 'amount_cents' => 7000, 'status' => 'open']);
 
-        $this->actingAs(User::factory()->create())->get(route('penalty-charges.index'))->assertOk()->assertDontSee('X1');
+        $this->actingAs(User::factory()->create())->get(route('penalty-charges.index'))->assertOk()->assertDontSee('PCN-HIDDEN-REF');
         $this->get(route('penalty-charges.create'))->assertForbidden();
         $this->get(route('penalty-charges.edit', $charge))->assertForbidden();
         $this->put(route('penalty-charges.update', $charge), ['status' => 'cancelled'])->assertForbidden();

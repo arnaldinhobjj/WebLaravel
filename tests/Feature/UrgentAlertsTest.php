@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AppSetting;
 use App\Models\Building;
+use App\Models\Incident;
 use App\Models\User;
 use App\Services\Workflows\HostResolver;
 use App\Support\UrgentAlerts;
@@ -104,7 +105,8 @@ class UrgentAlertsTest extends TestCase
 
         $this->post(route('incidents.store'), ['title' => 'Forklift crushed a foot', 'type' => 'injury', 'severity' => 'critical', 'occurred_at' => now()->subHour()->format('Y-m-d\TH:i'), 'description' => 'Ambulance called.']);
 
+        $incident = Incident::where('severity', 'critical')->sole();
         Http::assertSentCount(1);
-        Http::assertSent(fn (Request $request): bool => str_starts_with($request['text'], 'Critical incident #2 reported.') && ! str_contains($request['text'], 'Forklift'));
+        Http::assertSent(fn (Request $request): bool => str_starts_with($request['text'], "Critical incident #{$incident->id} reported.") && ! str_contains($request['text'], 'Forklift'));
     }
 }

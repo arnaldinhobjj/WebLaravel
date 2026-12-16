@@ -82,7 +82,7 @@ class TicketTargetsTest extends TestCase
         $this->artisan('reminders:send --ticket-targets')->assertSuccessful();
         $this->artisan('reminders:send --ticket-targets')->assertSuccessful();
         $titles = $this->agent->notifications()->pluck('data')->pluck('title')->sort()->values()->all();
-        $this->assertSame(["Ticket #{$ticket->id} first reply due by 11:00: Printer jammed", "Ticket #{$unassigned->id} first reply due by 11:00: Printer jammed"], $titles);
+        $this->assertSame(collect(["Ticket #{$ticket->id} first reply due by 11:00: Printer jammed", "Ticket #{$unassigned->id} first reply due by 11:00: Printer jammed"])->sort()->values()->all(), $titles);
 
         $this->travel(15)->minutes();
         $ticket->fresh()->addComment('On it.', $this->agent);

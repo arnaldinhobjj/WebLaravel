@@ -31,7 +31,7 @@ class BellAreasTest extends TestCase
         $person->notify(new DueDateReminder('Data request due', 'Reply by Friday', route('data-requests.show', 4, false)));
         $person->notify(new DueDateReminder('Fridge not read', 'Kitchen', route('fridges.index', [], false)));
 
-        $this->assertSame(['Contract notice due', 'Fridge not read'], $person->notifications()->oldest()->get()->pluck('data.title')->all());
+        $this->assertSame(['Contract notice due', 'Fridge not read'], $person->notifications()->get()->pluck('data.title')->sort()->values()->all());
         Mail::assertSentCount(1);
         Mail::assertSent(FortValeEmail::class, fn (FortValeEmail $mail): bool => $mail->hasTo('sam@fortvale.test')
             && $mail->emailSubject === 'Fort Vale: Contract notice due'
@@ -59,7 +59,9 @@ class BellAreasTest extends TestCase
 
         $this->put('/sam.lee/settings', $payload + ['bell_areas' => ['finance' => 'off', 'it' => 'email', 'made-up' => 'off']])
             ->assertRedirect('/sam.lee/settings');
-        $this->assertSame(['finance' => 'off', 'it' => 'email'], $person->fresh()->bell_areas);
+        $saved = $person->fresh()->bell_areas;
+        ksort($saved);
+        $this->assertSame(['finance' => 'off', 'it' => 'email'], $saved);
 
         $this->put('/sam.lee/settings', $payload + ['bell_areas' => ['finance' => 'sms']])
             ->assertSessionHasErrors('bell_areas.finance');
