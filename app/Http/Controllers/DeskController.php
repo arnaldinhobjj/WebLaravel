@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Building;
 use App\Models\Desk;
 use App\Models\DeskBooking;
+use App\Models\FloorPlan;
 use App\Support\CurrentUser;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -57,7 +58,11 @@ class DeskController extends Controller
             return back()->withErrors(['date' => "Someone has just booked {$desk->code} for that day."]);
         }
 
-        return redirect()->route('desks.index', ['date' => $day->toDateString()])->with('status', "Booked {$desk->code} for {$day->format('l j M')}.");
+        // Booked from a floor plan: back to the plan.
+        $plan = $request->integer('floor_plan') ? FloorPlan::find($request->integer('floor_plan')) : null;
+        $back = $plan ? route('floor-plans.show', ['floorPlan' => $plan, 'date' => $day->toDateString()]) : route('desks.index', ['date' => $day->toDateString()]);
+
+        return redirect($back)->with('status', "Booked {$desk->code} for {$day->format('l j M')}.");
     }
 
     /**

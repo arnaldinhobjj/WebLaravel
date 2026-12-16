@@ -327,6 +327,19 @@
     }
 
     // Knowledge base articles that may answer a ticket, under its subject, from the subject and description as they are typed.
+    // Floor plans: while pinning, a click on the plan places the chosen desk or room there.
+    document.querySelectorAll('[data-floor-plan-canvas]').forEach((canvas) => {
+        const form = document.querySelector('[data-floor-plan-pin]');
+        if (!form) return;
+        canvas.addEventListener('click', (event) => {
+            if (event.target.closest('.floor-pin')) return;
+            const box = canvas.getBoundingClientRect();
+            form.elements.x.value = Math.min(100, Math.max(0, ((event.clientX - box.left) / box.width) * 100)).toFixed(2);
+            form.elements.y.value = Math.min(100, Math.max(0, ((event.clientY - box.top) / box.height) * 100)).toFixed(2);
+            form.submit();
+        });
+    });
+
     document.querySelectorAll('[data-kb-suggest]').forEach((box) => {
         const form = box.closest('form');
         const subject = form?.querySelector('input[name="subject"]');

@@ -8,6 +8,9 @@
             <h2 class="section-title">Desks <x-icon name="key" :size="26" class="title-icon" /></h2>
             <p class="page-sub">Book a hot desk for the day, up to {{ \App\Models\Desk::BOOK_AHEAD_DAYS }} days ahead. One desk per person per day.</p>
         </div>
+        <div class="page-head-actions">
+            <a href="{{ route('floor-plans.index') }}" class="btn">Book from a floor plan</a>
+        </div>
     </div>
 
     <nav class="tabs desk-days" aria-label="Day">

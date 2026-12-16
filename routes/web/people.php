@@ -6,6 +6,7 @@ use App\Http\Controllers\DrivingLicenceController;
 use App\Http\Controllers\DseController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\FirstAidController;
+use App\Http\Controllers\FloorPlanController;
 use App\Http\Controllers\HealthSurveillanceController;
 use App\Http\Controllers\InductionController;
 use App\Http\Controllers\LeaverController;
@@ -140,6 +141,15 @@ Route::prefix('desks')->name('desks.')->middleware('can:desks.view')->controller
     Route::post('/{desk}/book', 'book')->whereNumber('desk')->middleware('can:desks.book')->name('book');
     Route::post('/{desk}/toggle', 'toggle')->whereNumber('desk')->middleware('can:desks.edit')->name('toggle');
     Route::delete('/bookings/{booking}', 'cancel')->whereNumber('booking')->name('cancel');
+});
+
+// Floor plans: desks and rooms on a map of each floor, to book from.
+Route::prefix('floor-plans')->name('floor-plans.')->middleware('can:desks.view')->controller(FloorPlanController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::post('/', 'store')->middleware('can:desks.edit')->name('store');
+    Route::get('/{floorPlan}', 'show')->whereNumber('floorPlan')->name('show');
+    Route::post('/{floorPlan}/place', 'place')->whereNumber('floorPlan')->middleware('can:desks.edit')->name('place');
+    Route::delete('/{floorPlan}', 'destroy')->whereNumber('floorPlan')->middleware('can:desks.edit')->name('destroy');
 });
 
 // Lockers: banks of lockers and who has each one.

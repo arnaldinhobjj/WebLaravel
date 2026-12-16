@@ -2758,3 +2758,19 @@ td .inline-add input { min-width: 160px; }
 .request-catalogue { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .request-type { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; color: inherit; text-decoration: none; }
 .request-type:hover, .request-type:focus-visible { border-color: var(--accent, currentColor); }
+
+/* Floor plans: desks and rooms pinned on a picture of the floor */
+.floor-plan-card { overflow-x: auto; }
+.floor-plan { position: relative; display: inline-block; min-width: 600px; max-width: 100%; line-height: 0; }
+.floor-plan img { display: block; width: 100%; height: auto; border-radius: 6px; }
+.floor-plan[data-floor-plan-canvas] { cursor: crosshair; }
+.floor-plan .floor-pin { position: absolute; transform: translate(-50%, -50%); }
+.floor-plan form.floor-pin { margin: 0; padding: 0; }
+.floor-pin, .floor-plan form.floor-pin button { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 12px; line-height: 1.5; font-weight: 600; border: 2px solid #fff; color: #fff; background: var(--text-muted); text-decoration: none; white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.floor-plan form.floor-pin button { cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; background: var(--success); }
+.floor-pin.is-free { background: var(--success); }
+.floor-pin.is-mine { background: var(--accent); }
+.floor-pin.is-taken { background: var(--danger); }
+.floor-pin.is-off { background: var(--text-muted); opacity: .7; }
+.floor-pin.is-room { background: #6b4fbb; }
+.floor-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; line-height: 1.6; }
