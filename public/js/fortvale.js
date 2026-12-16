@@ -111,8 +111,9 @@
         });
     });
 
-    // SOS: add the phone's position if it gives one within a few seconds, then send either way.
-    document.querySelectorAll('form[data-sos-form]').forEach((form) => {
+    // SOS, lone working check-ins and patrol checkpoints: add the phone's position
+    // if it gives one within a few seconds, then send either way.
+    document.querySelectorAll('form[data-geo-form]').forEach((form) => {
         form.addEventListener('submit', (event) => {
             if (event.defaultPrevented || !navigator.geolocation) return;
             event.preventDefault();

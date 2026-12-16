@@ -33,7 +33,7 @@
                 <div class="patrol-body">
                     <strong>{{ $checkpoint->name }}</strong>
                     @if ($check)
-                        <span class="muted small">{{ $check->checked_at->format('H:i') }}</span>
+                        <span class="muted small">{{ $check->checked_at->format('H:i') }}@if ($check->mapUrl()) · <a href="{{ $check->mapUrl() }}" target="_blank" rel="noopener noreferrer">where</a>@endif</span>
                         @if ($check->problem) <span class="pill pill-fail">Problem</span> @endif
                         @if ($check->note) <p class="patrol-note">{{ $check->note }}</p> @endif
                         @if ($check->problem)
@@ -44,9 +44,10 @@
                     @elseif ($patrol->finished_at)
                         <span class="pill pill-fail">Missed</span>
                     @elseif ($canWalk)
-                        <form method="POST" action="{{ route('patrols.check', $patrol) }}" class="patrol-form">
+                        <form method="POST" action="{{ route('patrols.check', $patrol) }}" class="patrol-form" data-geo-form>
                             @csrf
                             <input type="hidden" name="checkpoint_id" value="{{ $checkpoint->id }}">
+                            <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy">
                             <label class="sr-only" for="note-{{ $checkpoint->id }}">Note for {{ $checkpoint->name }}</label>
                             <input id="note-{{ $checkpoint->id }}" type="text" name="note" maxlength="500" placeholder="Note (optional)" value="{{ (string) old('checkpoint_id') === (string) $checkpoint->id ? old('note') : '' }}">
                             <label class="check"><input type="checkbox" name="problem" value="1" @checked((string) old('checkpoint_id') === (string) $checkpoint->id && old('problem'))> <span>Something’s wrong</span></label>

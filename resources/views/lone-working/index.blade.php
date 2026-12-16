@@ -52,7 +52,7 @@
                     </form>
                 </div>
             @else
-                <form method="POST" action="{{ route('sos.store') }}" class="card sos-card" data-sos-form data-confirm="Send an SOS? Whoever is on call and the lone working monitors are alerted at once.">
+                <form method="POST" action="{{ route('sos.store') }}" class="card sos-card" data-geo-form data-confirm="Send an SOS? Whoever is on call and the lone working monitors are alerted at once.">
                     @csrf
                     <input type="hidden" name="latitude">
                     <input type="hidden" name="longitude">
@@ -75,8 +75,9 @@
                         @endif
                     </p>
                     <div class="row-actions">
-                        <form method="POST" action="{{ route('lone-working.check-in', $mine) }}">
+                        <form method="POST" action="{{ route('lone-working.check-in', $mine) }}" data-geo-form>
                             @csrf
+                            <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy">
                             <button type="submit" class="btn btn-primary">I’m OK – check in</button>
                         </form>
                         <form method="POST" action="{{ route('lone-working.finish', $mine) }}">
@@ -86,8 +87,9 @@
                     </div>
                 </div>
             @elseif (auth()->user()->can('lone_working.create'))
-                <form method="POST" action="{{ route('lone-working.start') }}" class="card">
+                <form method="POST" action="{{ route('lone-working.start') }}" class="card" data-geo-form>
                     @csrf
+                    <input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy">
                     <h3 class="sub-title">Start working alone</h3>
                     <div class="field-row field-row-2">
                         <label class="field">
@@ -141,6 +143,7 @@
                                                 {{ $session->nextCheckInDue()->format('H:i') }}
                                             @endif
                                             <br><small class="muted">finishing {{ $session->expected_end_at->format('H:i') }}</small>
+                                            <br><small class="muted">last check-in {{ $session->last_check_in_at->format('H:i') }}@if ($session->checkInMapUrl()) · <a href="{{ $session->checkInMapUrl() }}" target="_blank" rel="noopener noreferrer">where</a>@endif</small>
                                         </td>
                                         <td class="nowrap">
                                             @if ($session->user_id !== auth()->id())

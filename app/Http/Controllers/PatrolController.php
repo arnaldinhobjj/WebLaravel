@@ -7,6 +7,7 @@ use App\Models\Patrol;
 use App\Models\PatrolCheckpoint;
 use App\Models\PatrolRoute;
 use App\Support\CurrentUser;
+use App\Support\Geo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -117,6 +118,7 @@ class PatrolController extends Controller
             'note' => ['nullable', 'string', 'max:500'],
             'problem' => ['nullable', 'boolean'],
         ]);
+        $position = Geo::fromRequest($request);
 
         $checkpoint = PatrolCheckpoint::where('patrol_route_id', $patrol->patrol_route_id)->find($data['checkpoint_id']);
         abort_if($checkpoint === null, 404);
@@ -134,7 +136,7 @@ class PatrolController extends Controller
             'checked_at' => now(),
             'note' => $data['note'] ?? null,
             'problem' => (bool) ($data['problem'] ?? false),
-        ]);
+        ] + $position);
 
         return redirect()->to(route('patrols.show', $patrol).'#checkpoint-'.$checkpoint->id);
     }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\LoneWorkSession;
 use App\Models\SosAlert;
 use App\Support\CurrentUser;
+use App\Support\Geo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -51,6 +52,7 @@ class LoneWorkingController extends Controller
             'check_every_minutes' => ['required', 'integer', Rule::in(LoneWorkSession::CHECK_INTERVALS)],
             'finish_at' => ['required', 'date_format:H:i'],
         ], ['location.required' => 'Say where you will be working.']);
+        $position = Geo::fromRequest($request);
 
         $finish = Carbon::today()->setTimeFromTimeString($data['finish_at']);
         if ($finish->lte(now())) {
@@ -61,7 +63,7 @@ class LoneWorkingController extends Controller
         }
 
         // Locking the person's row makes two starts at once queue, so only one session is opened.
-        $started = DB::connection((new LoneWorkSession)->getConnectionName())->transaction(function () use ($me, $data, $finish): bool {
+        $started = DB::connection((new LoneWorkSession)->getConnectionName())->transaction(function () use ($me, $data, $finish, $position): bool {
             $me->newQuery()->whereKey($me->id)->lockForUpdate()->first();
             if (LoneWorkSession::active()->where('user_id', $me->id)->exists()) {
                 return false;
@@ -70,6 +72,7 @@ class LoneWorkingController extends Controller
             LoneWorkSession::create([
                 'user_id' => $me->id, 'location' => $data['location'], 'activity' => $data['activity'] ?? null, 'phone' => $data['phone'] ?? null,
                 'check_every_minutes' => (int) $data['check_every_minutes'], 'started_at' => now(), 'expected_end_at' => $finish, 'last_check_in_at' => now(),
+                'check_in_latitude' => $position['latitude'], 'check_in_longitude' => $position['longitude'], 'check_in_accuracy_metres' => $position['accuracy_metres'],
             ]);
 
             return true;
@@ -81,10 +84,14 @@ class LoneWorkingController extends Controller
         return redirect()->route('lone-working.index')->with('status', "Stay safe. Check in by {$this->nextDue($me->id)}.");
     }
 
-    public function checkIn(LoneWorkSession $session): RedirectResponse
+    public function checkIn(Request $request, LoneWorkSession $session): RedirectResponse
     {
         abort_unless($session->user_id === CurrentUser::get()->id, 403);
-        $updated = LoneWorkSession::whereKey($session->id)->whereNull('ended_at')->update(['last_check_in_at' => now(), 'updated_at' => now()]);
+        $position = Geo::fromRequest($request);
+        $updated = LoneWorkSession::whereKey($session->id)->whereNull('ended_at')->update([
+            'last_check_in_at' => now(), 'updated_at' => now(),
+            'check_in_latitude' => $position['latitude'], 'check_in_longitude' => $position['longitude'], 'check_in_accuracy_metres' => $position['accuracy_metres'],
+        ]);
         abort_if($updated === 0, 422, 'This session has already finished.');
 
         return back()->with('status', "Checked in. Next check-in by {$this->nextDue($session->user_id)}.");

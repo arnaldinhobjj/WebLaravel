@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Geo;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -77,9 +78,7 @@ class SosAlert extends Model
      */
     public function mapUrl(): ?string
     {
-        return $this->latitude !== null && $this->longitude !== null
-            ? 'https://www.openstreetmap.org/?mlat='.round($this->latitude, 6).'&mlon='.round($this->longitude, 6).'#map=18/'.round($this->latitude, 6).'/'.round($this->longitude, 6)
-            : null;
+        return Geo::mapUrl($this->latitude, $this->longitude);
     }
 
     /**
