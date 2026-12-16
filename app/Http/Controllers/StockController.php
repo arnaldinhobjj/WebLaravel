@@ -27,8 +27,16 @@ class StockController extends Controller
     /** @var array<string, string> */
     public const TABS = ['all' => 'All items', 'low' => 'Low stock'];
 
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
+        // A scanned code that is exactly one item's SKU opens that item.
+        if ($request->boolean('scan') && filled($code = trim((string) $request->string('q')))) {
+            $matches = StockItem::whereRaw('lower(sku) = ?', [mb_strtolower($code)])->limit(2)->get(['id']);
+            if ($matches->count() === 1) {
+                return redirect()->route('stock.show', $matches->first());
+            }
+        }
+
         $tab = array_key_exists($chosen = (string) $request->string('tab'), self::TABS) ? $chosen : 'all';
         $filters = $this->filters($request);
         $warehouseId = $filters['warehouse'] === '' ? null : (int) $filters['warehouse'];
@@ -42,6 +50,14 @@ class StockController extends Controller
             'filters' => $filters,
             'warehouses' => Warehouse::orderBy('name')->get(['id', 'name', 'code']),
         ]);
+    }
+
+    /**
+     * Shelf labels: each item's SKU as a QR code, for scanning at stocktakes.
+     */
+    public function labels(): View
+    {
+        return view('stock.labels', ['items' => StockItem::orderBy('name')->limit(500)->get(['id', 'sku', 'name', 'unit'])]);
     }
 
     public function create(): View

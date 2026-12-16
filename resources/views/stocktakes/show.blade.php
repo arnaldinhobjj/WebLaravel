@@ -2,6 +2,10 @@
 
 @section('title', $stocktake->reference())
 
+@push('head')
+    <script src="{{ asset('js/barcode-scan.js') }}?v={{ filemtime(public_path('js/barcode-scan.js')) }}" defer></script>
+@endpush
+
 @section('content')
     <a href="{{ route('stock.stocktakes.index') }}" class="back-link"><x-icon name="arrow-left" :size="16" /> Stocktakes</a>
 
@@ -34,6 +38,18 @@
     <p class="muted">{{ $counted->count() }} of {{ $lines->count() }} items counted · {{ $differences->count() }} with a difference. Leave a box empty for anything not counted; it stays as it is.</p>
     @error('counted') <p class="notice notice-warning">{{ $message }}</p> @enderror
 
+    @if ($canCount)
+        <div class="card scan-bar" data-scan="count">
+            <label class="field">
+                <span>Scan or type a SKU to add one to its count</span>
+                <input type="text" data-scan-field autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="SKU, then Enter">
+            </label>
+            <button type="button" class="btn" data-scan-camera>Scan with camera</button>
+            <video hidden playsinline muted class="scan-video"></video>
+            <p class="scan-message" data-scan-message aria-live="polite"></p>
+        </div>
+    @endif
+
     <form method="POST" action="{{ route('stock.stocktakes.update', $stocktake) }}">
         @csrf
         @method('PUT')
@@ -54,7 +70,7 @@
                             <td class="num">{{ $line->expected }} <small class="muted">{{ $line->item->unit }}</small></td>
                             <td class="num">
                                 @if ($canCount)
-                                    <input type="number" name="counted[{{ $line->id }}]" min="0" step="1" inputmode="numeric" value="{{ old('counted.'.$line->id, $line->counted) }}" class="count-input" aria-label="Counted {{ $line->item->name }}">
+                                    <input type="number" name="counted[{{ $line->id }}]" min="0" step="1" inputmode="numeric" value="{{ old('counted.'.$line->id, $line->counted) }}" class="count-input" data-sku="{{ $line->item->sku }}" aria-label="Counted {{ $line->item->name }}">
                                     @error('counted.'.$line->id) <p class="field-error">{{ $message }}</p> @enderror
                                 @else
                                     {{ $line->counted ?? '—' }}

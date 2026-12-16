@@ -2705,3 +2705,14 @@ td .inline-add input { min-width: 160px; }
 .qr-label small { color: #444; }
 .scan-card .scan-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 @media print { .qr-labels { grid-template-columns: repeat(3, 1fr); gap: 4mm; } }
+
+/* Barcode scanning (stock) */
+.scan-bar { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: end; margin-bottom: 12px; }
+.scan-bar .scan-video, .scan-bar .scan-message { grid-column: 1 / -1; }
+.scan-video { width: 100%; max-width: 420px; border-radius: 8px; background: #000; }
+.scan-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.scan-inline .scan-video { flex-basis: 100%; }
+.scan-message:empty { display: none; }
+.scan-message.is-error { color: var(--danger, #c62828); }
+@keyframes scan-hit { from { background: rgba(36, 86, 214, .25); } to { background: transparent; } }
+.scan-hit td { animation: scan-hit 1.6s ease-out; }

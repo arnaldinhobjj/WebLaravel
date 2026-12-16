@@ -8,7 +8,7 @@
             <h2 class="section-title">QR labels: {{ $label }}</h2>
             <p class="page-sub">{{ $items->count() }} {{ str('label')->plural($items->count()) }}. Print on A4 sticker sheets, then stick each on its item.</p>
         </div>
-        <div class="page-actions">
+        <div class="page-head-actions">
             <a href="{{ route('qr.labels.index') }}" class="btn">All registers</a>
             <button type="button" class="btn btn-primary" onclick="window.print()">Print</button>
         </div>
