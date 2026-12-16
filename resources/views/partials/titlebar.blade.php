@@ -5,7 +5,7 @@
     </div>
 
     <div class="titlebar-tools">
-        <a class="tool-btn" href="{{ $unreadNotificationCount > 0 ? route('notifications.index') : route('dashboard').'#mentions' }}" title="{{ __('Reminders and mentions') }}">
+        <a class="tool-btn" href="{{ $unreadNotificationCount > 0 ? route('notifications.index') : route('dashboard').'#mentions' }}" title="{{ __('Reminders and mentions') }}" data-tour="bell">
             <x-icon name="bell" />
             @if ($openMentionCount + $unreadNotificationCount)
                 <span class="badge">{{ $openMentionCount + $unreadNotificationCount }}</span>
@@ -15,7 +15,7 @@
 
         {{-- Profile --}}
         <details class="menu dropdown">
-            <summary class="tool-btn avatar" title="{{ __('Account') }}">
+            <summary class="tool-btn avatar" title="{{ __('Account') }}" data-tour="account">
                 <span class="avatar-initials">{{ $currentUser->initials() }}</span>
                 <span class="sr-only">{{ __('Account') }}: {{ $currentUser->name }}</span>
             </summary>
@@ -70,7 +70,7 @@
     @hasSection('search')
         @yield('search')
     @else
-        <form method="GET" action="{{ route('find') }}" class="search-form" role="search">
+        <form method="GET" action="{{ route('find') }}" class="search-form" role="search" data-tour="search">
             <label class="search">
                 <x-icon name="search" :size="16" />
                 <span class="sr-only">{{ __('Search') }}</span>
@@ -80,4 +80,9 @@
             <div class="find-results" id="find-results" role="listbox" hidden></div>
         </form>
     @endif
+
+    <button type="button" class="tool-btn help-btn" data-help-open aria-haspopup="dialog" title="{{ __('Help for this page') }}" data-tour="help">
+        <span aria-hidden="true">?</span>
+        <span class="sr-only">{{ __('Help for this page') }}</span>
+    </button>
 </div>

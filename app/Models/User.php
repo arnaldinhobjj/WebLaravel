@@ -88,6 +88,7 @@ class User extends Authenticatable implements PasskeyUser
     {
         return [
             'email_verified_at' => 'datetime',
+            'tour_completed_at' => 'datetime',
             'password' => 'hashed',
             'email_preferences' => 'array',
             'bell_areas' => 'array',

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use Illuminate\Contracts\Session\Session;
+use Illuminate\Support\Str;
 
 /**
  * Holds the data shown on the Fort Vale home screen and the per-user state
@@ -104,6 +105,46 @@ class Workspace
         usort($pages, fn (array $a, array $b): int => [$a['rank'], $a['title']] <=> [$b['rank'], $b['title']]);
 
         return array_map(fn (array $page): array => ['title' => $page['title'], 'detail' => $page['detail'], 'url' => $page['url']], array_slice($pages, 0, $limit));
+    }
+
+    /**
+     * Areas of Fort Vale that can have in-page help: each sidebar page,
+     * keyed by the start of its route names, like "visitors".
+     *
+     * @return array<string, string>
+     */
+    public static function helpAreas(): array
+    {
+        $areas = [];
+        foreach ([...self::NAVIGATION, self::FOOTER_NAVIGATION] as $section) {
+            foreach ($section['items'] as $item) {
+                if (is_array($item) && isset($item['active']) && str_ends_with($item['active'], '.*')) {
+                    $areas[substr($item['active'], 0, -2)] ??= $section['label'].' · '.$item['label'];
+                }
+            }
+        }
+        asort($areas);
+
+        return $areas;
+    }
+
+    /**
+     * The help area a route belongs to, such as "visitors" for
+     * "visitors.show".
+     *
+     * @return array{key: string, label: string}|null
+     */
+    public static function helpAreaFor(?string $routeName): ?array
+    {
+        foreach ([...self::NAVIGATION, self::FOOTER_NAVIGATION] as $section) {
+            foreach ($section['items'] as $item) {
+                if (is_array($item) && $routeName !== null && isset($item['active']) && str_ends_with($item['active'], '.*') && Str::is($item['active'], $routeName)) {
+                    return ['key' => substr($item['active'], 0, -2), 'label' => __($item['label'])];
+                }
+            }
+        }
+
+        return null;
     }
 
     /** @return list<string> */

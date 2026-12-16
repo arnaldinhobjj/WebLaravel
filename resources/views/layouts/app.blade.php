@@ -53,6 +53,41 @@
     </div>
 </dialog>
 
+{{-- The ? button: help for the area this page belongs to. --}}
+<dialog class="help-panel" data-help-panel aria-labelledby="help-panel-title">
+    <header class="help-panel-head">
+        <h2 id="help-panel-title" class="sub-title">{{ $helpArea ? __('Help: :area', ['area' => $helpArea['label']]) : __('Help') }}</h2>
+        <button type="button" class="tool-btn" data-help-close title="{{ __('Close') }}"><x-icon name="x" :size="16" /><span class="sr-only">{{ __('Close') }}</span></button>
+    </header>
+    @if ($helpArticles->isNotEmpty())
+        <ul class="help-articles">
+            @foreach ($helpArticles as $article)
+                <li><a href="{{ route('kb.show', $article) }}">{{ $article->title }}</a>@if ($article->summary) <small class="muted">{{ $article->summary }}</small>@endif</li>
+            @endforeach
+        </ul>
+    @elseif ($helpArea)
+        <p class="muted small">{{ __('No help articles for this page yet.') }}@can('knowledge_base.create') <a href="{{ route('kb.create') }}">{{ __('Write one') }}</a>@endcan</p>
+    @endif
+    <dl class="help-keys">
+        <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>{{ __('Go to any page or record') }}</dd>
+        <dt><kbd>[</kbd></dt><dd>{{ __('Show or hide sidebar') }}</dd>
+    </dl>
+    <div class="help-panel-actions">
+        <button type="button" class="btn" data-tour-start>{{ __('Take the tour') }}</button>
+        @can('knowledge_base.view')<a class="btn" href="{{ route('kb.index') }}">{{ __('Knowledge base') }}</a>@endcan
+        @can('tickets.create')<a class="btn" href="{{ route('tickets.create', ['category' => 'general']) }}">{{ __('Ask for help') }}</a>@endcan
+    </div>
+</dialog>
+
+{{-- First-run tour: one step per part of the page frame. --}}
+<template data-tour-steps data-done-url="{{ route('tour.complete') }}" data-skip="{{ __('Skip') }}" data-back="{{ __('Back') }}" data-next="{{ __('Next') }}" data-done="{{ __('Done') }}" @if ($startTour) data-autostart @endif>
+    <section data-target="menu"><h2>{{ __('Everything is in the menu') }}</h2><p>{{ __('Open a section to see its pages. You only see what your tags allow.') }}</p></section>
+    <section data-target="search"><h2>{{ __('Search and jump') }}</h2><p>{{ __('Search finds pages, people, tickets and records. Press Ctrl K (⌘ K on a Mac) from anywhere to jump straight there.') }}</p></section>
+    <section data-target="bell"><h2>{{ __('Reminders and mentions') }}</h2><p>{{ __('The bell gathers what needs you. Choose what each area sends you in Settings.') }}</p></section>
+    <section data-target="account"><h2>{{ __('Your menu') }}</h2><p>{{ __('Your tickets, your actions and Settings, where you can change the theme and language.') }}</p></section>
+    <section data-target="help"><h2>{{ __('Help on every page') }}</h2><p>{{ __('This button shows help for the page you are on. You can take this tour again from there.') }}</p></section>
+</template>
+
 <script src="{{ asset('js/photo-markup.js') }}?v={{ filemtime(public_path('js/photo-markup.js')) }}" defer></script>
 <script src="{{ asset('js/fortvale.js') }}?v={{ filemtime(public_path('js/fortvale.js')) }}" defer></script>
 <script src="{{ asset('js/offline-forms.js') }}?v={{ filemtime(public_path('js/offline-forms.js')) }}" defer></script>

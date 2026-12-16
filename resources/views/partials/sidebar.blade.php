@@ -4,7 +4,7 @@
         <span class="brand-name">Fort&nbsp;Vale</span>
     </a>
 
-    <nav class="nav">
+    <nav class="nav" data-tour="menu">
         @foreach ($navigation as $group)
             @include('partials.nav-group', ['group' => $group])
         @endforeach

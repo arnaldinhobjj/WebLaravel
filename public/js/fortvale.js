@@ -708,3 +708,91 @@ document.querySelectorAll('.table-scroll, pre').forEach((box) => {
         box.tabIndex = 0;
     }
 });
+
+// The ? button: help for this page, with the tour one click away.
+const helpPanel = document.querySelector('[data-help-panel]');
+if (helpPanel) {
+    document.querySelectorAll('[data-help-open]').forEach((button) => button.addEventListener('click', () => helpPanel.showModal()));
+    helpPanel.querySelector('[data-help-close]')?.addEventListener('click', () => helpPanel.close());
+    helpPanel.addEventListener('click', (event) => { if (event.target === helpPanel) helpPanel.close(); });
+}
+
+// First-run tour: a tip beside each part of the page frame in turn. Steps
+// whose part isn't on screen (a page with its own search, a hidden
+// sidebar) are left out. Finishing or skipping is saved so it starts once.
+const tourSteps = document.querySelector('[data-tour-steps]');
+if (tourSteps) {
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+    let tip = null;
+    let ring = null;
+    let returnFocus = null;
+
+    const visibleSteps = () => [...tourSteps.content.querySelectorAll('section')]
+        .map((step) => ({ step, target: document.querySelector(`[data-tour="${step.dataset.target}"]`) }))
+        .filter(({ target }) => target && target.getBoundingClientRect().width > 0);
+
+    const finish = () => {
+        tip?.remove();
+        ring?.remove();
+        tip = ring = null;
+        document.removeEventListener('keydown', onKey);
+        if (tourSteps.dataset.autostart !== undefined) {
+            delete tourSteps.dataset.autostart;
+            fetch(tourSteps.dataset.doneUrl, { method: 'POST', headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' } });
+        }
+        returnFocus?.focus();
+    };
+    const onKey = (event) => { if (event.key === 'Escape') { event.preventDefault(); finish(); } };
+
+    const show = (steps, index) => {
+        const { step, target } = steps[index];
+        target.scrollIntoView({ block: 'nearest' });
+        const box = target.getBoundingClientRect();
+
+        ring ??= document.body.appendChild(Object.assign(document.createElement('div'), { className: 'tour-ring' }));
+        Object.assign(ring.style, { top: `${box.top - 4}px`, left: `${box.left - 4}px`, width: `${box.width + 8}px`, height: `${box.height + 8}px` });
+
+        tip ??= document.body.appendChild(Object.assign(document.createElement('div'), { className: 'tour-tip' }));
+        tip.setAttribute('role', 'dialog');
+        tip.setAttribute('aria-labelledby', 'tour-tip-title');
+        tip.innerHTML = '';
+        const heading = step.querySelector('h2').cloneNode(true);
+        Object.assign(heading, { id: 'tour-tip-title', tabIndex: -1, className: 'sub-title' });
+        const progress = Object.assign(document.createElement('p'), { className: 'muted small', textContent: `${index + 1} / ${steps.length}` });
+        const actions = Object.assign(document.createElement('div'), { className: 'tour-actions' });
+        const button = (label, onClick, primary = false) => {
+            const element = Object.assign(document.createElement('button'), { type: 'button', className: primary ? 'btn btn-primary btn-sm' : 'btn btn-sm', textContent: label });
+            element.addEventListener('click', onClick);
+            return actions.appendChild(element);
+        };
+        const labels = tourSteps.dataset;
+        button(labels.skip ?? 'Skip', finish);
+        if (index > 0) button(labels.back ?? 'Back', () => show(steps, index - 1));
+        index < steps.length - 1
+            ? button(labels.next ?? 'Next', () => show(steps, index + 1), true)
+            : button(labels.done ?? 'Done', finish, true);
+        tip.append(progress, heading, step.querySelector('p').cloneNode(true), actions);
+
+        // Below the part if there's room, otherwise above; kept on screen.
+        const width = Math.min(320, window.innerWidth - 24);
+        const below = box.bottom + 12 + tip.offsetHeight < window.innerHeight;
+        tip.style.width = `${width}px`;
+        tip.style.left = `${Math.max(12, Math.min(box.left, window.innerWidth - width - 12))}px`;
+        tip.style.top = `${below ? box.bottom + 12 : Math.max(12, box.top - tip.offsetHeight - 12)}px`;
+        heading.focus();
+    };
+
+    const start = () => {
+        const steps = visibleSteps();
+        if (!steps.length) return;
+        returnFocus = document.activeElement;
+        document.addEventListener('keydown', onKey);
+        show(steps, 0);
+    };
+
+    document.querySelectorAll('[data-tour-start]').forEach((button) => button.addEventListener('click', () => {
+        helpPanel?.close();
+        start();
+    }));
+    if (tourSteps.dataset.autostart !== undefined) start();
+}

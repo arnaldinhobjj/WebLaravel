@@ -33,6 +33,17 @@
                 </label>
             </div>
             <label class="field">
+                <span>Show as help on <small class="muted">(optional)</small></span>
+                <select name="help_for" @error('help_for') aria-invalid="true" @enderror>
+                    <option value="">Not shown as page help</option>
+                    @foreach (\App\Services\Workspace::helpAreas() as $area => $areaLabel)
+                        <option value="{{ $area }}" @selected(old('help_for', $article->help_for) === $area)>{{ $areaLabel }}</option>
+                    @endforeach
+                </select>
+                <small class="muted">Published articles appear under the ? button on that page.</small>
+                @error('help_for') <p class="field-error">{{ $message }}</p> @enderror
+            </label>
+            <label class="field">
                 <span>Summary <small class="muted">(optional, shown in the list)</small></span>
                 <input type="text" name="summary" maxlength="300" value="{{ old('summary', $article->summary) }}" @error('summary') aria-invalid="true" @enderror>
                 @error('summary') <p class="field-error">{{ $message }}</p> @enderror

@@ -8,6 +8,7 @@ use App\Http\Responses\PasskeyLoginResponse;
 use App\Models\Announcement;
 use App\Models\CorrectiveAction;
 use App\Models\Incident;
+use App\Models\KbArticle;
 use App\Models\PolicyDocument;
 use App\Models\Ticket;
 use App\Models\TrainingCourse;
@@ -96,8 +97,15 @@ class AppServiceProvider extends ServiceProvider
                 'policies' => $me->can('policies.view') ? PolicyDocument::toConfirmBy($me)->count() : 0,
             ];
 
+            $helpArea = Workspace::helpAreaFor(request()->route()?->getName());
+
             $view->with([
                 'currentUser' => $me,
+                'helpArea' => $helpArea,
+                'helpArticles' => $helpArea !== null && $me->can('knowledge_base.view')
+                    ? KbArticle::published()->where('help_for', $helpArea['key'])->orderBy('title')->limit(5)->get(['id', 'title', 'summary'])
+                    : collect(),
+                'startTour' => $me->tour_completed_at === null,
                 'openMentionCount' => count((new Workspace(session()->driver()))->openMentions()),
                 'unreadNotificationCount' => $me->unreadNotifications()->count(),
                 'navigation' => array_map(fn ($group) => $this->buildGroup($group, $badges), Workspace::NAVIGATION),
