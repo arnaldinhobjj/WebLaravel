@@ -140,6 +140,9 @@ Route::prefix('desks')->name('desks.')->middleware('can:desks.view')->controller
     Route::post('/', 'store')->middleware('can:desks.edit')->name('store');
     Route::post('/{desk}/book', 'book')->whereNumber('desk')->middleware('can:desks.book')->name('book');
     Route::post('/{desk}/toggle', 'toggle')->whereNumber('desk')->middleware('can:desks.edit')->name('toggle');
+    Route::get('/{desk}/here', 'here')->whereNumber('desk')->name('here');
+    Route::post('/bookings/{booking}/check-in', 'checkIn')->whereNumber('booking')->name('check-in');
+    Route::put('/release', 'saveRelease')->middleware('can:desks.edit')->name('release');
     Route::delete('/bookings/{booking}', 'cancel')->whereNumber('booking')->name('cancel');
 });
 
