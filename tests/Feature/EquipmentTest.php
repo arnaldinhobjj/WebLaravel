@@ -30,8 +30,8 @@ class EquipmentTest extends TestCase
         $this->post(route('equipment.store'), ['asset_tag' => 'FV-1', 'name' => 'Drill', 'category' => 'tools', 'status' => 'in_use', 'purchased_on' => '2026-05-01', 'warranty_ends_on' => '2026-04-01'])
             ->assertSessionHasErrors('warranty_ends_on');
 
-        Equipment::factory()->create(['name' => 'Pallet truck', 'status' => 'in_repair']);
-        Equipment::factory()->create(['name' => 'Floor scrubber', 'status' => 'retired']);
+        Equipment::factory()->create(['asset_tag' => 'FV-0201', 'name' => 'Pallet truck', 'status' => 'in_repair']);
+        Equipment::factory()->create(['asset_tag' => 'FV-0202', 'name' => 'Floor scrubber', 'status' => 'retired']);
 
         $this->get(route('equipment.index'))->assertSee('Cordless drill')->assertSee('Pallet truck')->assertDontSee('Floor scrubber');
         $this->get(route('equipment.index', ['tab' => 'mine']))->assertSee('Cordless drill')->assertDontSee('Pallet truck');
