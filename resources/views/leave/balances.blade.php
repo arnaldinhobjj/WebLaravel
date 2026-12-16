@@ -15,7 +15,7 @@
             @if ($year < today()->year + 1)
                 <a href="{{ route('leave.balances', ['year' => $year + 1]) }}" class="btn" aria-label="{{ $year + 1 }}"><x-icon name="chevron-right" :size="16" /></a>
             @endif
-            <a href="{{ route('leave.balances.export', ['year' => $year]) }}" class="btn"><x-icon name="download" :size="16" /> Export CSV</a>
+            <x-export-links :url="route('leave.balances.export', ['year' => $year])" />
         </div>
     </div>
 

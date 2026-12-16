@@ -15,7 +15,7 @@
             <p class="page-sub">Who is expected, who is on site and who has left. Hosts get an email when their visitor signs in.</p>
         </div>
         <div class="page-head-actions">
-            <a href="{{ route('visitors.export', array_filter(['view' => $view, 'q' => $term])) }}" class="btn" title="Download this list as a spreadsheet (CSV)"><x-icon name="download" :size="16" /> Export CSV</a>
+            <x-export-links :url="route('visitors.export', array_filter(['view' => $view, 'q' => $term]))" />
         </div>
     </div>
 

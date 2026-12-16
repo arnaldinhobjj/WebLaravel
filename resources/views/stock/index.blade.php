@@ -25,7 +25,7 @@
             <a href="{{ route('stock.reorder.index') }}" class="btn"><x-icon name="package" :size="16" /> Reorder</a>
             <a href="{{ route('stock.batches.expiring') }}" class="btn"><x-icon name="clock" :size="16" /> Expiring</a>
             <a href="{{ route('stock.labels') }}" class="btn">Shelf labels</a>
-            <a href="{{ route('stock.export', array_filter($filters)) }}" class="btn"><x-icon name="download" :size="16" /> Export CSV</a>
+            <x-export-links :url="route('stock.export', array_filter($filters))" />
             @can('stock.create')
                 <a href="{{ route('stock.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> New item</a>
             @endcan

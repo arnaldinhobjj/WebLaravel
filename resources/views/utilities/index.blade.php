@@ -17,7 +17,7 @@
             </p>
         </div>
         <div class="page-head-actions">
-            <a href="{{ route('utilities.export', array_filter($filters)) }}" class="btn"><x-icon name="download" :size="16" /> Export CSV</a>
+            <x-export-links :url="route('utilities.export', array_filter($filters))" />
             @can('utilities.edit')
                 <a href="{{ route('utilities.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> New meter</a>
             @endcan

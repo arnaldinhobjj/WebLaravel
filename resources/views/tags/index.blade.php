@@ -115,7 +115,7 @@
         <div class="page-head">
             <h3 id="people-title" class="sub-title">People</h3>
             <div class="page-actions">
-                <a href="{{ route('people.export') }}" class="btn">Download CSV</a>
+                <x-export-links :url="route('people.export')" />
                 @can('people.create')
                     <a href="{{ route('imports.show', 'people') }}" class="btn">Import CSV</a>
                     <a href="{{ route('people.create') }}" class="btn"><x-icon name="plus" :size="16" /> Add person</a>

@@ -9,22 +9,25 @@ namespace App\Support;
  */
 class Pdf
 {
-    private const PAGE_WIDTH = 595;
+    private float $pageWidth = 595;
 
-    private const PAGE_HEIGHT = 842;
+    private float $pageHeight = 842;
 
     private const MARGIN = 50;
 
     /** Roughly how wide an average Helvetica character is, per point of size. */
     private const CHAR_WIDTH = 0.5;
 
-    /** @var list<list<array{font: string, size: float, y: float, text: string, grey: bool}>> */
+    /** @var list<list<array{font: string, size: float, x: float, y: float, text: string, grey: bool}>> */
     private array $pages = [];
 
     private float $y = 0;
 
-    public function __construct(private string $title)
+    public function __construct(private string $title, bool $landscape = false)
     {
+        if ($landscape) {
+            [$this->pageWidth, $this->pageHeight] = [$this->pageHeight, $this->pageWidth];
+        }
         $this->newPage();
     }
 
@@ -54,6 +57,37 @@ class Pdf
     }
 
     /**
+     * A table: each column as wide as its longest value allows, long values
+     * cut short, and the headings again at the top of each page.
+     *
+     * @param  list<string>  $headings
+     * @param  iterable<list<string|int|float|null>>  $rows
+     */
+    public function table(array $headings, iterable $rows, float $size = 7): self
+    {
+        $rows = collect($rows)->map(fn (array $row): array => array_map(fn ($cell): string => $this->encode((string) $cell), array_values($row)))->all();
+        $headings = array_map(fn (string $heading): string => $this->encode($heading), $headings);
+        $lengths = [];
+        foreach ($headings as $index => $heading) {
+            $longest = max(array_map(fn (array $row): int => strlen($row[$index] ?? ''), $rows ?: [[]]));
+            $lengths[$index] = max(4, min(40, max(strlen($heading), $longest)));
+        }
+        $space = $this->pageWidth - 2 * self::MARGIN;
+        $widths = array_map(fn (int $length): float => $space * $length / array_sum($lengths), $lengths);
+
+        $this->tableRow($headings, $widths, 'F2', $size);
+        foreach ($rows as $row) {
+            if ($this->y - $size * 1.4 < self::MARGIN) {
+                $this->newPage();
+                $this->tableRow($headings, $widths, 'F2', $size);
+            }
+            $this->tableRow($row, $widths, 'F1', $size);
+        }
+
+        return $this;
+    }
+
+    /**
      * The finished file.
      */
     public function render(): string
@@ -68,7 +102,7 @@ class Pdf
         $number = 6;
         foreach ($this->pages as $index => $lines) {
             $stream = $this->pageStream($lines, $index + 1);
-            $objects[$number] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '.self::PAGE_WIDTH.' '.self::PAGE_HEIGHT.'] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '.($number + 1).' 0 R >>';
+            $objects[$number] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '.$this->pageWidth.' '.$this->pageHeight.'] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '.($number + 1).' 0 R >>';
             $objects[$number + 1] = '<< /Length '.strlen($stream)." >>\nstream\n{$stream}\nendstream";
             $kids[] = "{$number} 0 R";
             $number += 2;
@@ -93,33 +127,50 @@ class Pdf
 
     private function write(string $text, string $font, float $size, bool $grey = false, float $gap = 0): self
     {
-        $perLine = max(10, (int) floor((self::PAGE_WIDTH - 2 * self::MARGIN) / ($size * self::CHAR_WIDTH * ($font === 'F2' ? 1.08 : 1))));
+        $perLine = max(10, (int) floor(($this->pageWidth - 2 * self::MARGIN) / ($size * self::CHAR_WIDTH * ($font === 'F2' ? 1.08 : 1))));
         foreach (explode("\n", wordwrap($this->encode($text), $perLine, "\n", true)) as $part) {
             if ($this->y - $size < self::MARGIN) {
                 $this->newPage();
             }
             $this->y -= $size * 1.25;
-            $this->pages[array_key_last($this->pages)][] = ['font' => $font, 'size' => $size, 'y' => $this->y, 'text' => $part, 'grey' => $grey];
+            $this->pages[array_key_last($this->pages)][] = ['font' => $font, 'size' => $size, 'x' => self::MARGIN, 'y' => $this->y, 'text' => $part, 'grey' => $grey];
         }
         $this->y -= $gap;
 
         return $this;
     }
 
+    /**
+     * @param  list<string>  $cells  already encoded
+     * @param  list<float>  $widths
+     */
+    private function tableRow(array $cells, array $widths, string $font, float $size): void
+    {
+        $this->y -= $size * 1.4;
+        $x = self::MARGIN;
+        foreach ($widths as $index => $width) {
+            $fits = max(1, (int) floor(($width - 4) / ($size * self::CHAR_WIDTH * ($font === 'F2' ? 1.08 : 1))));
+            $cell = $cells[$index] ?? '';
+            $text = strlen($cell) > $fits ? substr($cell, 0, max(1, $fits - 1))."\x85" : $cell;
+            $this->pages[array_key_last($this->pages)][] = ['font' => $font, 'size' => $size, 'x' => round($x, 1), 'y' => $this->y, 'text' => $text, 'grey' => false];
+            $x += $width;
+        }
+    }
+
     private function newPage(): void
     {
         $this->pages[] = [];
-        $this->y = self::PAGE_HEIGHT - self::MARGIN;
+        $this->y = $this->pageHeight - self::MARGIN;
     }
 
     /**
-     * @param  list<array{font: string, size: float, y: float, text: string, grey: bool}>  $lines
+     * @param  list<array{font: string, size: float, x: float, y: float, text: string, grey: bool}>  $lines
      */
     private function pageStream(array $lines, int $page): string
     {
         $stream = '';
         foreach ($lines as $line) {
-            $stream .= ($line['grey'] ? '0.4 g' : '0 g')." BT /{$line['font']} {$line['size']} Tf ".self::MARGIN." {$line['y']} Td ({$this->escapeEncoded($line['text'])}) Tj ET\n";
+            $stream .= ($line['grey'] ? '0.4 g' : '0 g')." BT /{$line['font']} {$line['size']} Tf {$line['x']} {$line['y']} Td ({$this->escapeEncoded($line['text'])}) Tj ET\n";
         }
         $footer = $this->encode("{$this->title} · page {$page} of ".count($this->pages));
 

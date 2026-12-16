@@ -9,7 +9,7 @@
             <p class="page-sub">{{ $from->format('j M') }} to {{ $to->format('j M Y') }}: {{ $workdays }} working days. Desks count a booking as a day’s use; rooms count the hours booked between {{ sprintf('%02d:00', \App\Http\Controllers\SpaceReportController::DAY_STARTS) }} and {{ sprintf('%02d:00', \App\Http\Controllers\SpaceReportController::DAY_ENDS) }}.</p>
         </div>
         <div class="page-head-actions">
-            <a href="{{ route('reports.space.export', ['weeks' => $weeks]) }}" class="btn"><x-icon name="download" :size="16" /> Export CSV</a>
+            <x-export-links :url="route('reports.space.export', ['weeks' => $weeks])" />
         </div>
     </div>
 

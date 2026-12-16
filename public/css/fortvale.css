@@ -2883,3 +2883,7 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 /* CSV imports */
 .import-problems { margin-bottom: 16px; border-left: 4px solid var(--danger); }
 .import-problems li { margin-bottom: 4px; }
+
+/* Export links: CSV, Excel and PDF together */
+.export-links { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.export-links-label { display: inline-flex; align-items: center; gap: 4px; margin-right: 2px; color: var(--text-muted); font-size: 14px; }

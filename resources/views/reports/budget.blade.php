@@ -27,7 +27,7 @@
                 </label>
                 <noscript><button type="submit" class="btn">Show</button></noscript>
             </form>
-            <a href="{{ route('reports.budget.export', ['year' => $year]) }}" class="btn"><x-icon name="download" :size="16" /> Export CSV</a>
+            <x-export-links :url="route('reports.budget.export', ['year' => $year])" />
         </div>
     </div>
 

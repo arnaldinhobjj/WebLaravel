@@ -10,7 +10,7 @@
         </div>
         <div class="page-head-actions">
             <a href="{{ route('reports.scheduled') }}" class="btn"><x-icon name="inbox" :size="16" /> Email me this</a>
-            <a href="{{ route('reports.expiring.export', array_filter(['days' => $days, 'source' => $source])) }}" class="btn"><x-icon name="download" :size="16" /> Export CSV</a>
+            <x-export-links :url="route('reports.expiring.export', array_filter(['days' => $days, 'source' => $source]))" />
         </div>
     </div>
 

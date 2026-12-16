@@ -39,7 +39,7 @@
         </div>
         <div class="page-head-actions">
             <a href="{{ route('tickets.targets.edit') }}" class="btn" title="How soon tickets should be answered and resolved">Targets and assignment</a>
-            <a href="{{ route('tickets.export', array_filter($filters, fn ($v) => $v !== null && $v !== '')) }}" class="btn" title="Download this list as a spreadsheet (CSV)"><x-icon name="download" :size="16" /> Export CSV</a>
+            <x-export-links :url="route('tickets.export', array_filter($filters, fn ($v) => $v !== null && $v !== ''))" />
             @can('tickets.create')
                 <a href="{{ route('tickets.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> New ticket</a>
             @endcan
