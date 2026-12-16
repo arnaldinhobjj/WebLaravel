@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 /**
  * Who a new ticket goes to when nobody chose an assignee: per category,
  * always one person, taking turns, or whoever has the fewest open tickets.
- * Only active people who can edit tickets are picked.
+ * Only active people who can edit tickets, and aren't out of office, are picked.
  */
 class TicketAssignment
 {
@@ -55,7 +55,7 @@ class TicketAssignment
         $order = array_flip($rule['people']);
         /** @var Collection<int, User> $people */
         $people = User::withPermissionsLoaded(User::active()->with(['tags', 'department.tags'])->whereKey($rule['people'])->get())
-            ->filter(fn (User $person): bool => $person->hasPermission('tickets.edit'))
+            ->filter(fn (User $person): bool => $person->hasPermission('tickets.edit') && ! $person->isAwayToday())
             ->sortBy(fn (User $person): int => $order[$person->id])
             ->values();
         if ($people->isEmpty()) {

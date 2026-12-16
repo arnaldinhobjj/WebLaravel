@@ -55,6 +55,9 @@ class TicketAssignmentTest extends TestCase
 
         $this->assertSame($this->ben->id, $this->open()->assignee_id);
 
+        $this->ben->forceFill(['away_from' => today(), 'away_until' => today()->addDay(), 'deputy_id' => $this->ana->id])->save();
+        $this->assertSame($this->ana->id, $this->open()->assignee_id);
+
         $this->ben->deactivate();
         $this->assertSame($this->ana->id, $this->open()->assignee_id);
 
