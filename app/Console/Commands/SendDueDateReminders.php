@@ -225,6 +225,21 @@ class SendDueDateReminders extends Command
     }
 
     /**
+     * Records that a reminder with this key went, for reminders sent some
+     * other way than sendOnce(). False if it already went.
+     */
+    private function markSent(string $key): bool
+    {
+        try {
+            DB::connection(config('fortvale.connections.people'))->table('sent_reminders')->insert(['reminder_key' => $key, 'sent_at' => now()]);
+        } catch (UniqueConstraintViolationException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * Sends the reminder unless one with the same key went out before. The key
      * is claimed before sending, so two runs at once can't both send it; if
      * sending fails the claim is let go, so the next run tries again. Keys

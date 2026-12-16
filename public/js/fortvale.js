@@ -111,6 +111,28 @@
         });
     });
 
+    // SOS: add the phone's position if it gives one within a few seconds, then send either way.
+    document.querySelectorAll('form[data-sos-form]').forEach((form) => {
+        form.addEventListener('submit', (event) => {
+            if (event.defaultPrevented || !navigator.geolocation) return;
+            event.preventDefault();
+            let sent = false;
+            const send = () => {
+                if (sent) return;
+                sent = true;
+                form.querySelector('button[type=submit]').disabled = true;
+                form.submit();
+            };
+            setTimeout(send, 5000);
+            navigator.geolocation.getCurrentPosition((position) => {
+                form.elements.latitude.value = position.coords.latitude;
+                form.elements.longitude.value = position.coords.longitude;
+                form.elements.accuracy.value = Math.round(position.coords.accuracy);
+                send();
+            }, send, { enableHighAccuracy: true, timeout: 4500, maximumAge: 60000 });
+        });
+    });
+
     // Only one dropdown open at a time.
     document.querySelectorAll('details.menu').forEach((menu) => {
         menu.addEventListener('toggle', () => {

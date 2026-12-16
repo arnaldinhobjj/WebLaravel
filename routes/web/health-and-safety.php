@@ -19,6 +19,7 @@ use App\Http\Controllers\PestControlController;
 use App\Http\Controllers\PolicyController;
 use App\Http\Controllers\PpeController;
 use App\Http\Controllers\SkillController;
+use App\Http\Controllers\SosController;
 use App\Http\Controllers\WaterHygieneController;
 use Illuminate\Support\Facades\Route;
 
@@ -226,4 +227,9 @@ Route::prefix('lone-working')->name('lone-working.')->middleware('can:lone_worki
     Route::post('/', 'start')->middleware('can:lone_working.create')->name('start');
     Route::post('/{session}/check-in', 'checkIn')->whereNumber('session')->name('check-in');
     Route::post('/{session}/finish', 'finish')->whereNumber('session')->name('finish');
+});
+Route::prefix('lone-working/sos')->name('sos.')->middleware('can:lone_working.view')->controller(SosController::class)->group(function () {
+    Route::post('/', 'store')->middleware('throttle:10,1')->name('store');
+    Route::post('/{alert}/acknowledge', 'acknowledge')->whereNumber('alert')->name('acknowledge');
+    Route::post('/{alert}/resolve', 'resolve')->whereNumber('alert')->name('resolve');
 });

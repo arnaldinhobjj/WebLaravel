@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\LoneWorkSession;
+use App\Models\SosAlert;
 use App\Support\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,8 +27,13 @@ class LoneWorkingController extends Controller
             ? LoneWorkSession::active()->with('user')->orderBy('expected_end_at')->get()->sortByDesc(fn (LoneWorkSession $session): bool => $session->isOverdue())->values()
             : collect();
 
+        $responding = SosAlert::canRespond($me);
+
         return view('lone-working.index', [
             'mine' => LoneWorkSession::active()->where('user_id', $me->id)->first(),
+            'mySos' => SosAlert::open()->where('user_id', $me->id)->with('acknowledgedBy')->latest('raised_at')->first(),
+            'responding' => $responding,
+            'sosAlerts' => $responding ? SosAlert::open()->with(['user', 'session', 'acknowledgedBy'])->latest('raised_at')->get() : collect(),
             'monitoring' => $monitoring,
             'active' => $active,
             'recent' => LoneWorkSession::whereNotNull('ended_at')->when(! $monitoring, fn ($query) => $query->where('user_id', $me->id))

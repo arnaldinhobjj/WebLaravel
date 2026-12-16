@@ -12,6 +12,56 @@
 
     <div class="ticket-layout">
         <div>
+            @if ($responding && $sosAlerts->isNotEmpty())
+                <h3 class="sub-title">SOS alerts</h3>
+                @foreach ($sosAlerts as $alert)
+                    <div class="card sos-alert" id="sos-{{ $alert->id }}">
+                        <p><span class="pill pill-fail">SOS</span> <strong>{{ $alert->user->name }}</strong> · {{ $alert->raised_at->format('D j M, H:i') }}</p>
+                        <p>{{ $alert->whereabouts() }}@if ($alert->accuracy_metres) <span class="muted">(within about {{ $alert->accuracy_metres }} m)</span>@endif
+                            @if ($alert->mapUrl()) · <a href="{{ $alert->mapUrl() }}" target="_blank" rel="noopener noreferrer">Open map</a>@endif
+                            @if ($alert->session?->phone) · <a href="tel:{{ $alert->session->phone }}">Call {{ $alert->session->phone }}</a>@endif
+                        </p>
+                        @if ($alert->acknowledgedBy)
+                            <p class="muted">{{ $alert->acknowledgedBy->name }} is dealing with it (since {{ $alert->acknowledged_at->format('H:i') }}).</p>
+                        @else
+                            <form method="POST" action="{{ route('sos.acknowledge', $alert) }}">
+                                @csrf
+                                <button type="submit" class="btn btn-danger">I’m dealing with it</button>
+                            </form>
+                        @endif
+                        @if ($alert->user_id !== auth()->id())
+                            <form method="POST" action="{{ route('sos.resolve', $alert) }}" class="inline-add">
+                                @csrf
+                                <input type="text" name="note" maxlength="200" required placeholder="How it ended" aria-label="How {{ $alert->user->name }}’s SOS ended">
+                                <button type="submit" class="btn btn-sm">Close</button>
+                            </form>
+                        @endif
+                    </div>
+                @endforeach
+                @error('note') <p class="field-error">{{ $message }}</p> @enderror
+            @endif
+
+            @if ($mySos)
+                <div class="card sos-alert">
+                    <h3 class="sub-title">Your SOS was sent at {{ $mySos->raised_at->format('H:i') }}</h3>
+                    <p>@if ($mySos->acknowledgedBy){{ $mySos->acknowledgedBy->name }} is dealing with it.@else Whoever is on call and the lone working monitors have been alerted.@endif
+                        @if ($onCall = \App\Models\OnCallWeek::current()) If you can, ring {{ $onCall->user?->name }}@if ($onCall->phone) on <a href="tel:{{ $onCall->phone }}">{{ $onCall->phone }}</a>@endif.@endif</p>
+                    <form method="POST" action="{{ route('sos.resolve', $mySos) }}">
+                        @csrf
+                        <button type="submit" class="btn">I’m OK now – cancel the SOS</button>
+                    </form>
+                </div>
+            @else
+                <form method="POST" action="{{ route('sos.store') }}" class="card sos-card" data-sos-form data-confirm="Send an SOS? Whoever is on call and the lone working monitors are alerted at once.">
+                    @csrf
+                    <input type="hidden" name="latitude">
+                    <input type="hidden" name="longitude">
+                    <input type="hidden" name="accuracy">
+                    <button type="submit" class="btn btn-sos">SOS – I need help</button>
+                    <p class="muted small">Alerts whoever is on call and the lone working monitors, with your location if your phone shares it. In an emergency, ring 999 first.</p>
+                </form>
+            @endif
+
             @if ($mine)
                 <div @class(['card', 'lone-session', 'is-overdue' => $mine->isOverdue()])>
                     <h3 class="sub-title">You are working alone</h3>
