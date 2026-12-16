@@ -7,6 +7,7 @@ use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\SocialLoginController;
 use App\Http\Controllers\TwoFactorChallengeController;
 use App\Http\Controllers\VisitorKioskController;
+use App\Http\Controllers\VisitorPassController;
 use App\Http\Middleware\EnsureAccountIsActive;
 use Illuminate\Support\Facades\Route;
 
@@ -32,8 +33,12 @@ Route::get('/calendar/feed/{token}.ics', [CalendarFeedController::class, 'show']
 Route::prefix('kiosk/{token}')->where(['token' => '[A-Za-z0-9]{48}'])->middleware('throttle:60,1')->name('kiosk.')->controller(VisitorKioskController::class)->group(function () {
     Route::get('/', 'show')->name('show');
     Route::post('/sign-in', 'signIn')->middleware('throttle:20,1')->name('sign-in');
+    Route::post('/pass', 'signInWithPass')->middleware('throttle:20,1')->name('pass');
     Route::post('/sign-out', 'signOut')->middleware('throttle:20,1')->name('sign-out');
 });
+
+// A visitor's pass from their invite email. The code in the link is the key, so no sign-in.
+Route::get('/visit/{code}', [VisitorPassController::class, 'show'])->where('code', '[A-Za-z0-9]{10}')->middleware('throttle:30,1')->name('visitor-pass.show');
 
 // Signed-in pages, one file per area in routes/web/. They load in this order,
 // which route matching depends on: settings.php ends with the /{username}

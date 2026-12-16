@@ -4,6 +4,7 @@
 // (BarcodeDetector: Chrome and Edge, Android).
 //   data-scan="count"  – a stocktake: adds 1 to the counted box of that SKU.
 //   data-scan="lookup" – stock list: opens the item with that SKU.
+//   data-scan="submit" – visitor pass on the reception tablet: sends the form.
 (function () {
     const formats = ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'itf', 'data_matrix'];
 
@@ -16,6 +17,11 @@
     const handle = (box, raw) => {
         const code = raw.trim();
         if (!code) return;
+        if (box.dataset.scan === 'submit') {
+            box.querySelector('[data-scan-field]').value = code;
+            box.submit();
+            return;
+        }
         if (box.dataset.scan === 'lookup') {
             const form = box.closest('form') || box.querySelector('form');
             form.elements.q.value = code;
@@ -50,7 +56,7 @@
             if (event.key !== 'Enter') return;
             event.preventDefault();
             handle(box, field.value);
-            field.value = '';
+            if (box.dataset.scan !== 'submit') field.value = '';
         });
 
         const button = box.querySelector('[data-scan-camera]');
@@ -90,7 +96,7 @@
                             lastAt = Date.now();
                             navigator.vibrate?.(60);
                             handle(box, found.rawValue);
-                            if (box.dataset.scan === 'lookup') { stop(); return; }
+                            if (box.dataset.scan !== 'count') { stop(); return; }
                         }
                     } catch (e) {}
                     setTimeout(look, 250);

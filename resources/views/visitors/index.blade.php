@@ -51,6 +51,7 @@
                 @csrf
                 @include('visitors._fields', ['visitor' => null])
                 <div class="form-actions">
+                    <label class="check"><input type="checkbox" name="send_invite" value="1" @checked(old('send_invite', true))> Email them a pass with a QR code</label>
                     <label class="check"><input type="checkbox" name="arrived_now" value="1" @checked(old('arrived_now'))> They’re here now: sign them in</label>
                     <button type="submit" class="btn btn-primary">Register</button>
                 </div>
@@ -74,7 +75,7 @@
         <label class="field-inline directory-search">
             <span class="sr-only">Search visits</span>
             <x-icon name="search" :size="16" />
-            <input type="search" name="q" value="{{ $term }}" placeholder="Name, company, badge or purpose" autocomplete="off">
+            <input type="search" name="q" value="{{ $term }}" placeholder="Name, company, badge, purpose or pass code" autocomplete="off">
         </label>
         <button type="submit" class="btn">Search</button>
     </form>
@@ -114,6 +115,12 @@
                                     <form method="POST" action="{{ route('visitors.sign-out', $visitor) }}">
                                         @csrf
                                         <button type="submit" class="btn btn-sm">Sign out</button>
+                                    </form>
+                                @endif
+                                @if ($canEdit && $visitor->isExpected() && $visitor->email)
+                                    <form method="POST" action="{{ route('visitors.invite', $visitor) }}">
+                                        @csrf
+                                        <button type="submit" class="link-btn small" title="{{ $visitor->invited_at ? 'Pass emailed '.$visitor->invited_at->format('j M H:i') : 'Email them a pass with a QR code' }}">{{ $visitor->invited_at ? 'Resend pass' : 'Email pass' }}</button>
                                     </form>
                                 @endif
                                 @if ($canEdit)

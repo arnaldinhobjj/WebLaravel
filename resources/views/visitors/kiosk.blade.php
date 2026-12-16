@@ -21,6 +21,22 @@
         <p class="notice kiosk-message" role="status">{{ session('status') }}</p>
     @endif
 
+    <form method="POST" action="{{ route('kiosk.pass', $token) }}" class="card login-form" data-scan="submit">
+        @csrf
+        <h2 class="sub-title">Have a pass?</h2>
+        <div class="kiosk-pass">
+            <label class="field">
+                <span>Scan the QR code from your email, or type the code</span>
+                <input type="text" name="code" maxlength="40" autocomplete="off" autocapitalize="characters" data-scan-field @error('code', 'pass') aria-invalid="true" @enderror>
+            </label>
+            <button type="button" class="btn" data-scan-camera>Scan with camera</button>
+            <button type="submit" class="btn btn-primary">Sign in with pass</button>
+        </div>
+        @error('code', 'pass') <p class="field-error">{{ $message }}</p> @enderror
+        <video hidden playsinline muted></video>
+        <p class="scan-message" data-scan-message aria-live="polite"></p>
+    </form>
+
     <div class="kiosk-panels">
         <form method="POST" action="{{ route('kiosk.sign-in', $token) }}" class="card login-form">
             @csrf
@@ -59,5 +75,6 @@
         </form>
     </div>
 </main>
+<script src="{{ asset('js/barcode-scan.js') }}?v={{ filemtime(public_path('js/barcode-scan.js')) }}" defer></script>
 </body>
 </html>

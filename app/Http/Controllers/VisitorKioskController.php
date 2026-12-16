@@ -55,18 +55,31 @@ class VisitorKioskController extends Controller
             $visitor = Visitor::create(['name' => trim($data['name']), 'company' => $data['company'] ?? null, 'host_id' => $host->id, 'purpose' => 'Signed in at reception', 'arrived_at' => now()]);
         }
 
-        $host->notify(new DueDateReminder("{$visitor->name} is at reception", $data['company'] ? "From {$data['company']}." : 'Signed in on the reception tablet.', route('visitors.index', ['view' => 'on_site'], false)));
-        if ($host->wantsEmail('visitor_arrived')) {
-            $values = ['visitor' => ['url' => AppUrl::route('visitors.index')] + $visitor->fresh()->emailValues(), 'actor' => ['name' => 'Reception', 'username' => '']];
-            defer(function () use ($host, $values, $mailer): void {
-                $template = EmailTemplate::where('key', 'visitor.arrived')->first();
-                if ($template !== null) {
-                    $mailer->send([strtolower($host->email) => $host->name], $template->subject, $template->body, $values, 'visitor', null, AppUrl::route('visitors.index'), Mailer::templateAttachments($template));
-                }
-            });
-        }
+        $this->tellHost($visitor, $host, $mailer);
 
         return redirect()->route('kiosk.show', $token)->with('status', "Welcome, {$visitor->name}. We’ve told {$host->name} you’re here.");
+    }
+
+    /**
+     * Signs in an expected visitor by the code on their pass, scanned or typed.
+     */
+    public function signInWithPass(Request $request, string $token, Mailer $mailer): RedirectResponse
+    {
+        abort_unless(VisitorKiosk::accepts($token), 404);
+        $data = $request->validate(['code' => ['required', 'string', 'max:40']]);
+
+        $visitor = Visitor::with('host')->where('pass_code', Visitor::normalisePassCode($data['code']))->first();
+        if ($visitor === null || $visitor->hasLeft()) {
+            throw ValidationException::withMessages(['code' => 'We don’t recognise that pass. Please sign in with your name instead.'])->errorBag('pass');
+        }
+        if ($visitor->isOnSite()) {
+            return redirect()->route('kiosk.show', $token)->with('status', "Welcome back, {$visitor->name}. You’re already signed in.");
+        }
+        if (Visitor::whereKey($visitor->id)->whereNull('arrived_at')->update(['arrived_at' => now(), 'updated_at' => now()]) > 0 && $visitor->host !== null && $visitor->host->isActive()) {
+            $this->tellHost($visitor, $visitor->host, $mailer);
+        }
+
+        return redirect()->route('kiosk.show', $token)->with('status', "Welcome, {$visitor->name}.".($visitor->host ? " We’ve told {$visitor->host->name} you’re here." : ' Please let reception know you’ve arrived.'));
     }
 
     public function signOut(Request $request, string $token): RedirectResponse
@@ -98,5 +111,22 @@ class VisitorKioskController extends Controller
         VisitorKiosk::forget();
 
         return redirect()->route('visitors.index')->with('status', 'The reception tablet link no longer works.');
+    }
+
+    /**
+     * Rings the host's bell and, if they want it, emails them.
+     */
+    private function tellHost(Visitor $visitor, User $host, Mailer $mailer): void
+    {
+        $host->notify(new DueDateReminder("{$visitor->name} is at reception", $visitor->company ? "From {$visitor->company}." : 'Signed in on the reception tablet.', route('visitors.index', ['view' => 'on_site'], false)));
+        if ($host->wantsEmail('visitor_arrived')) {
+            $values = ['visitor' => ['url' => AppUrl::route('visitors.index')] + $visitor->fresh()->emailValues(), 'actor' => ['name' => 'Reception', 'username' => '']];
+            defer(function () use ($host, $values, $mailer): void {
+                $template = EmailTemplate::where('key', 'visitor.arrived')->first();
+                if ($template !== null) {
+                    $mailer->send([strtolower($host->email) => $host->name], $template->subject, $template->body, $values, 'visitor', null, AppUrl::route('visitors.index'), Mailer::templateAttachments($template));
+                }
+            });
+        }
     }
 }

@@ -2781,3 +2781,15 @@ td .inline-add input { min-width: 160px; }
 .kiosk-page .login-form .btn { font-size: 17px; padding: 12px 18px; }
 .kiosk-page .field input { font-size: 17px; padding: 12px; }
 .kiosk-message { font-size: 18px; }
+
+/* Visitor pass, opened from the invite email. */
+.visitor-pass .sub-title { margin: 0 0 2px; }
+.visitor-pass-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 14px 0; }
+.visitor-pass-facts dt { color: var(--text-muted); }
+.visitor-pass-facts dd { margin: 0; }
+.visitor-pass-qr { display: flex; justify-content: center; padding: 12px; background: #fff; border-radius: 8px; }
+.visitor-pass-qr svg { width: 220px; height: 220px; }
+.visitor-pass-code { text-align: center; font: 600 22px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 2px; margin: 12px 0 6px; }
+.kiosk-pass { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+.kiosk-pass .field { flex: 1 1 220px; margin: 0; }
+.kiosk-pass video { width: 100%; max-height: 260px; border-radius: 8px; background: #000; }

@@ -33,6 +33,11 @@
         @error('expected_at') <p class="field-error">{{ $message }}</p> @enderror
     </label>
     <label class="field">
+        <span>Visitor’s email <small>(optional, for their pass)</small></span>
+        <input type="email" name="email" maxlength="190" value="{{ old('email', $visitor?->email) }}" autocomplete="off" @error('email') aria-invalid="true" @enderror>
+        @error('email') <p class="field-error">{{ $message }}</p> @enderror
+    </label>
+    <label class="field">
         <span>Badge <small>(optional)</small></span>
         <input type="text" name="badge" maxlength="50" value="{{ old('badge', $visitor?->badge) }}" placeholder="e.g. V-104" @error('badge') aria-invalid="true" @enderror>
         @error('badge') <p class="field-error">{{ $message }}</p> @enderror

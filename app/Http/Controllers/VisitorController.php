@@ -6,6 +6,7 @@ use App\Models\EmailTemplate;
 use App\Models\User;
 use App\Models\Visitor;
 use App\Services\Email\Mailer;
+use App\Support\AppUrl;
 use App\Support\Csv;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
@@ -89,9 +90,10 @@ class VisitorController extends Controller
 
     public function store(Request $request, Mailer $mailer): RedirectResponse
     {
-        $data = $request->validate($this->rules() + ['arrived_now' => ['boolean']]);
+        $data = $request->validate($this->rules() + ['arrived_now' => ['boolean'], 'send_invite' => ['boolean']]);
         $arrivedNow = (bool) ($data['arrived_now'] ?? false);
-        unset($data['arrived_now']);
+        $sendInvite = ! $arrivedNow && (bool) ($data['send_invite'] ?? false) && filled($data['email'] ?? null);
+        unset($data['arrived_now'], $data['send_invite']);
 
         $me = CurrentUser::get();
         $visitor = Visitor::create($data + [
@@ -102,9 +104,30 @@ class VisitorController extends Controller
         if ($arrivedNow) {
             $this->tellHost($visitor, $me, $mailer);
         }
+        if ($sendInvite) {
+            $this->sendInvite($visitor, $me, $mailer);
+        }
 
         return redirect()->route('visitors.index', ['view' => $arrivedNow ? 'today' : 'expected'])
-            ->with('status', $arrivedNow ? "{$visitor->name} is signed in." : "{$visitor->name} is expected.");
+            ->with('status', match (true) {
+                $arrivedNow => "{$visitor->name} is signed in.",
+                $sendInvite => "{$visitor->name} is expected. We’ve emailed them their pass.",
+                default => "{$visitor->name} is expected.",
+            });
+    }
+
+    /**
+     * Emails an expected visitor their pass (again, if they lost it).
+     */
+    public function invite(Visitor $visitor, Mailer $mailer): RedirectResponse
+    {
+        if (! $visitor->isExpected() || blank($visitor->email)) {
+            return back()->with('status', "{$visitor->name} has no email address, or has already arrived.");
+        }
+
+        $this->sendInvite($visitor, CurrentUser::get(), $mailer);
+
+        return back()->with('status', "We’ve emailed {$visitor->name} their pass.");
     }
 
     public function edit(Visitor $visitor): View
@@ -171,11 +194,41 @@ class VisitorController extends Controller
         return [
             'name' => ['required', 'string', 'max:120'],
             'company' => ['nullable', 'string', 'max:120'],
+            'email' => ['nullable', 'email', 'max:190'],
             'host_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')],
             'purpose' => ['nullable', 'string', 'max:500'],
             'badge' => ['nullable', 'string', 'max:50'],
             'expected_at' => ['nullable', 'date', 'after_or_equal:'.Carbon::today()->subYear()->toDateString()],
         ];
+    }
+
+    /**
+     * Gives the visit a pass and emails it to the visitor, after the response.
+     * Their name and the host's go in as values, so nothing they typed is
+     * read as a placeholder.
+     */
+    private function sendInvite(Visitor $visitor, User $actor, Mailer $mailer): void
+    {
+        $code = $visitor->issuePass();
+        $visitor->forceFill(['invited_at' => now()])->save();
+        $passUrl = AppUrl::route('visitor-pass.show', ['code' => $code]);
+        $values = [
+            'visitor' => [
+                'name' => $visitor->name,
+                'when' => $visitor->expected_at?->format('l j F Y \a\t H:i') ?? 'the day you arranged',
+                'pass_code' => $code,
+                'pass_url' => $passUrl,
+            ],
+            'host' => ['name' => $visitor->host?->name ?? 'Reception'],
+        ];
+        $address = strtolower((string) $visitor->email);
+
+        defer(function () use ($address, $visitor, $values, $actor, $mailer, $passUrl): void {
+            $template = EmailTemplate::where('key', 'visitor.invite')->first();
+            if ($template !== null) {
+                $mailer->send([$address => $visitor->name], $template->subject, $template->body, $values, 'visitor', $actor, $passUrl, Mailer::templateAttachments($template));
+            }
+        });
     }
 
     /**

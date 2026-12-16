@@ -29,6 +29,7 @@ Route::prefix('visitors')->name('visitors.')->middleware('can:visitors.view')->g
     Route::prefix('{visitor}')->whereNumber('visitor')->group(function () {
         Route::get('/edit', [VisitorController::class, 'edit'])->middleware('can:visitors.edit')->name('edit');
         Route::put('/', [VisitorController::class, 'update'])->middleware('can:visitors.edit')->name('update');
+        Route::post('/invite', [VisitorController::class, 'invite'])->middleware('can:visitors.edit')->name('invite');
         Route::post('/sign-in', [VisitorController::class, 'signIn'])->middleware('can:visitors.edit')->name('sign-in');
         Route::post('/sign-out', [VisitorController::class, 'signOut'])->middleware('can:visitors.edit')->name('sign-out');
         Route::delete('/', [VisitorController::class, 'destroy'])->middleware('can:visitors.delete')->name('destroy');
