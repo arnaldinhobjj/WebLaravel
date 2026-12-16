@@ -224,11 +224,97 @@
         });
     });
 
-    // Search: Ctrl/Cmd+K focuses, typing filters favorites, actions and mentions.
+    // Quick switcher: Ctrl/Cmd+K opens a box that jumps to any page or record.
+    const switcher = document.querySelector('[data-quick-switcher]');
+    if (switcher && typeof switcher.showModal === 'function') {
+        const input = switcher.querySelector('[data-quick-switcher-input]');
+        const results = switcher.querySelector('.quick-switcher-results');
+        const hint = results.querySelector('.quick-switcher-hint');
+        let timer = null;
+        let latest = 0;
+        const make = (tag, text, className) => {
+            const node = document.createElement(tag);
+            if (text) node.textContent = text;
+            if (className) node.className = className;
+            return node;
+        };
+        const options = () => [...results.querySelectorAll('a[role="option"]')];
+        const select = (index) => {
+            const links = options();
+            links.forEach((link, i) => {
+                link.classList.toggle('is-active', i === index);
+                link.setAttribute('aria-selected', i === index ? 'true' : 'false');
+            });
+            if (links[index]) {
+                input.setAttribute('aria-activedescendant', links[index].id);
+                links[index].scrollIntoView({ block: 'nearest' });
+            }
+        };
+        const render = (groups, term) => {
+            results.replaceChildren();
+            if (!groups.length) results.append(make('p', `Nothing found for “${term}”.`, 'muted small quick-switcher-hint'));
+            let n = 0;
+            groups.forEach((group) => {
+                results.append(make('h4', group.label));
+                group.items.forEach((item) => {
+                    const link = make('a');
+                    link.href = item.url;
+                    link.id = `quick-switcher-option-${n++}`;
+                    link.setAttribute('role', 'option');
+                    link.append(make('strong', item.title));
+                    if (item.detail) link.append(make('small', item.detail));
+                    results.append(link);
+                });
+            });
+            select(0);
+        };
+        const open = () => {
+            if (switcher.open) return;
+            input.value = '';
+            results.replaceChildren(hint);
+            switcher.showModal();
+            input.focus();
+        };
+        input.addEventListener('input', () => {
+            clearTimeout(timer);
+            const term = input.value.trim();
+            if (term.length < 2) { results.replaceChildren(hint); return; }
+            timer = setTimeout(async () => {
+                const ticket = ++latest;
+                try {
+                    const response = await fetch(`${switcher.dataset.findUrl}?q=${encodeURIComponent(term)}`, { headers: { Accept: 'application/json' } });
+                    if (!response.ok || ticket !== latest) return;
+                    render((await response.json()).groups, term);
+                } catch (error) { /* offline: Enter still opens the results page */ }
+            }, 150);
+        });
+        input.addEventListener('keydown', (event) => {
+            const links = options();
+            if (!links.length || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+            event.preventDefault();
+            const current = links.findIndex((link) => link.classList.contains('is-active'));
+            select(event.key === 'ArrowDown' ? (current + 1) % links.length : (current <= 0 ? links.length - 1 : current - 1));
+        });
+        switcher.querySelector('form').addEventListener('submit', (event) => {
+            const active = results.querySelector('a.is-active');
+            if (active) { event.preventDefault(); window.location.href = active.href; }
+        });
+        // A click on the backdrop closes it.
+        switcher.addEventListener('click', (event) => { if (event.target === switcher) switcher.close(); });
+        document.addEventListener('keydown', (event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault();
+                open();
+            }
+        });
+        document.querySelectorAll('[data-open-quick-switcher]').forEach((button) => button.addEventListener('click', open));
+    }
+
+    // Search: typing filters favorites, actions and mentions (Ctrl/Cmd+K focuses it where there's no quick switcher).
     const search = document.querySelector('[data-search-input]');
     if (search) {
         document.addEventListener('keydown', (event) => {
-            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !switcher) {
                 event.preventDefault();
                 search.focus();
                 search.select();

@@ -40,6 +40,18 @@
     @include('partials.ai-tasks')
 @endcan
 
+{{-- Ctrl/Cmd+K: jump to any page or record. --}}
+<dialog class="quick-switcher" data-quick-switcher data-find-url="{{ route('find') }}" aria-label="Go to a page or record">
+    <form method="GET" action="{{ route('find') }}" class="quick-switcher-form">
+        <x-icon name="search" :size="18" />
+        <input type="search" name="q" placeholder="Go to a page, person, ticket…" autocomplete="off" aria-controls="quick-switcher-results" aria-autocomplete="list" data-quick-switcher-input>
+        <kbd>Esc</kbd>
+    </form>
+    <div class="quick-switcher-results" id="quick-switcher-results" role="listbox" aria-label="Matches">
+        <p class="muted small quick-switcher-hint">Type at least two letters. Use the arrow keys and Enter to open.</p>
+    </div>
+</dialog>
+
 <script src="{{ asset('js/photo-markup.js') }}?v={{ filemtime(public_path('js/photo-markup.js')) }}" defer></script>
 <script src="{{ asset('js/fortvale.js') }}?v={{ filemtime(public_path('js/fortvale.js')) }}" defer></script>
 <script src="{{ asset('js/offline-forms.js') }}?v={{ filemtime(public_path('js/offline-forms.js')) }}" defer></script>

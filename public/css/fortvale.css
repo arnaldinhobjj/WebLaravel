@@ -2898,3 +2898,17 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 .webhook-card { margin-top: 16px; }
 .webhook-head { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
 .webhook-events { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+
+/* Quick switcher (Ctrl/Cmd+K) */
+.quick-switcher { width: min(640px, calc(100vw - 32px)); max-height: min(70vh, 560px); margin: 12vh auto auto; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface, #fff); color: inherit; box-shadow: 0 20px 60px rgba(0, 0, 0, .25); overflow: hidden; }
+.quick-switcher[open] { display: flex; flex-direction: column; }
+.quick-switcher::backdrop { background: rgba(15, 23, 42, .45); }
+.quick-switcher-form { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); color: var(--text-muted); }
+.quick-switcher-form input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 17px; color: var(--text, inherit); }
+.quick-switcher-form input::-webkit-search-cancel-button { display: none; }
+.quick-switcher-results { overflow-y: auto; padding: 6px 8px 10px; }
+.quick-switcher-results h4 { margin: 10px 8px 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+.quick-switcher-results a { display: flex; gap: 8px; align-items: baseline; padding: 8px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
+.quick-switcher-results a small { color: var(--text-muted); }
+.quick-switcher-results a.is-active, .quick-switcher-results a:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.quick-switcher-hint { margin: 10px 8px; }

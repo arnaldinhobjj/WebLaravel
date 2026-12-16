@@ -364,7 +364,7 @@
             <h3 id="shortcuts-title" class="sub-title">Keyboard shortcuts</h3>
         </div>
         <dl class="settings-fields shortcuts">
-            <div><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search</dd></div>
+            <div><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Go to any page or record</dd></div>
             <div><dt><kbd>[</kbd></dt><dd>Show or hide the sidebar</dd></div>
             <div><dt><kbd>N</kbd></dt><dd>New ticket</dd></div>
             <div><dt><kbd>Esc</kbd></dt><dd>Close menus and dialogs, clear search</dd></div>

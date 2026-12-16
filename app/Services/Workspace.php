@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\User;
 use Illuminate\Contracts\Session\Session;
 
 /**
@@ -66,6 +67,36 @@ class Workspace
     ]];
 
     public function __construct(private Session $session) {}
+
+    /**
+     * Pages in the sidebar this person may open whose name, or section,
+     * holds the term, for the quick switcher and search.
+     *
+     * @return list<array{title: string, detail: string, url: string}>
+     */
+    public static function pagesFor(User $me, string $term, int $limit = 8): array
+    {
+        $term = mb_strtolower(trim($term));
+        if (mb_strlen($term) < GlobalSearch::MIN_LENGTH) {
+            return [];
+        }
+        $pages = [];
+        foreach ([...self::NAVIGATION, self::FOOTER_NAVIGATION] as $section) {
+            foreach ($section['items'] as $item) {
+                if (! is_array($item) || ! isset($item['route']) || (isset($item['can']) && ! $me->can($item['can']))) {
+                    continue;
+                }
+                $label = mb_strtolower($item['label']);
+                if (str_contains($label, $term) || str_contains(mb_strtolower($section['label']), $term)) {
+                    // Names that start with the term come first.
+                    $pages[] = ['rank' => str_starts_with($label, $term) ? 0 : (str_contains($label, $term) ? 1 : 2), 'title' => $item['label'], 'detail' => $section['label'], 'url' => route($item['route'], $item['params'] ?? [])];
+                }
+            }
+        }
+        usort($pages, fn (array $a, array $b): int => [$a['rank'], $a['title']] <=> [$b['rank'], $b['title']]);
+
+        return array_map(fn (array $page): array => ['title' => $page['title'], 'detail' => $page['detail'], 'url' => $page['url']], array_slice($pages, 0, $limit));
+    }
 
     /** @return list<string> */
     public function favoriteSlugs(): array
