@@ -7,7 +7,8 @@
     <meta name="referrer" content="no-referrer">
     <title>Your visitor pass · Fort Vale</title>
     <meta name="color-scheme" content="light dark">
-    <meta name="theme-color" content="#2456d6">
+    <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0b0e13" media="(prefers-color-scheme: dark)">
     <link rel="stylesheet" href="{{ asset('css/fortvale.css') }}?v={{ filemtime(public_path('css/fortvale.css')) }}">
 </head>
 <body class="login-page">

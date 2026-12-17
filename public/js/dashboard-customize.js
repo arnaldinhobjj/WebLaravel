@@ -15,6 +15,7 @@
     const empty = canvas.querySelector('[data-canvas-empty]');
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
     const DRAG_THRESHOLD = 5;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     const widgets = () => [...canvas.querySelectorAll('[data-widget-id]')];
     const orderOf = () => widgets().map((widget) => Number(widget.dataset.widgetId));
@@ -98,6 +99,8 @@
         const fromCanvas = canvas.contains(item);
         let ghost = null;
         let placeholder = null;
+        let lastMove = null;
+        let settle = null;
 
         const begin = () => {
             ghost = item.cloneNode(true);
@@ -127,6 +130,15 @@
             }
             e.preventDefault();
             ghost.style.transform = `translate(${e.clientX - 24}px, ${e.clientY - 20}px)`;
+            // Velocity tilt: the card leans with the pointer's sideways speed, then settles (CSS spring).
+            if (!reducedMotion.matches) {
+                const now = performance.now();
+                const speed = lastMove ? (e.clientX - lastMove.x) / Math.max(1, now - lastMove.t) : 0;
+                lastMove = { x: e.clientX, t: now };
+                ghost.style.setProperty('--tilt', `${Math.max(-8, Math.min(8, 1.5 + speed * 6)).toFixed(2)}deg`);
+                clearTimeout(settle);
+                settle = setTimeout(() => ghost?.style.setProperty('--tilt', '1.5deg'), 90);
+            }
 
             const target = dropTarget(e.clientX, e.clientY, item);
             if (target) {

@@ -107,6 +107,8 @@
     // Ask before destructive submits.
     document.querySelectorAll('form[data-confirm]').forEach((form) => {
         form.addEventListener('submit', (event) => {
+            // A completed hold (data-hold-confirm) is the confirmation already.
+            if (form.dataset.holdConfirmed === '1') return;
             if (!window.confirm(form.dataset.confirm)) event.preventDefault();
         });
     });
@@ -281,11 +283,21 @@
             if (term.length < 2) { results.replaceChildren(hint); return; }
             timer = setTimeout(async () => {
                 const ticket = ++latest;
+                // Skeleton handoff: past 300 ms the shape of the answer shows.
+                const skeleton = setTimeout(() => { if (ticket === latest) results.replaceChildren(window.FortValeSkeleton(3)); }, 300);
                 try {
                     const response = await fetch(`${switcher.dataset.findUrl}?q=${encodeURIComponent(term)}`, { headers: { Accept: 'application/json' } });
-                    if (!response.ok || ticket !== latest) return;
+                    if (ticket !== latest) return;
+                    // A failed search drops the skeleton and goes back to the hint.
+                    if (!response.ok) { results.replaceChildren(hint); return; }
                     render((await response.json()).groups, term);
-                } catch (error) { /* offline: Enter still opens the results page */ }
+                    results.classList.remove('is-loaded-in');
+                    void results.offsetWidth;
+                    results.classList.add('is-loaded-in');
+                } catch (error) {
+                    // Offline: Enter still opens the results page.
+                    if (ticket === latest) results.replaceChildren(hint);
+                } finally { clearTimeout(skeleton); }
             }, 150);
         });
         input.addEventListener('keydown', (event) => {
@@ -387,11 +399,24 @@
             if (term.length < 2) { close(); return; }
             timer = setTimeout(async () => {
                 const ticket = ++latest;
+                const skeleton = setTimeout(() => {
+                    if (ticket !== latest) return;
+                    findResults.replaceChildren(window.FortValeSkeleton(3));
+                    findResults.hidden = false;
+                }, 300);
                 try {
                     const response = await fetch(`${findInput.dataset.findUrl}?q=${encodeURIComponent(term)}`, { headers: { Accept: 'application/json' } });
-                    if (!response.ok || ticket !== latest) return;
+                    if (ticket !== latest) return;
+                    // A failed search drops the skeleton and closes the list.
+                    if (!response.ok) { close(); return; }
                     show((await response.json()).groups, term);
-                } catch (error) { /* offline: Enter still opens the results page */ }
+                    findResults.classList.remove('is-loaded-in');
+                    void findResults.offsetWidth;
+                    findResults.classList.add('is-loaded-in');
+                } catch (error) {
+                    // Offline: Enter still opens the results page.
+                    if (ticket === latest) close();
+                } finally { clearTimeout(skeleton); }
             }, 200);
         });
         findInput.addEventListener('keydown', (event) => {
@@ -519,14 +544,25 @@
         dismissLater(el);
     }
 
-    function dismissLater(el) {
-        setTimeout(() => {
+    // Toasts stay 3.2 s (the bar along the bottom drains over that time) and
+    // wait while the pointer or focus is on them.
+    function dismissLater(el, life = 3200) {
+        let remaining = life;
+        let started = Date.now();
+        let timer = null;
+        const hide = () => {
             el.classList.add('is-hiding');
             setTimeout(() => el.remove(), 300);
-        }, 3200);
+        };
+        const run = () => { started = Date.now(); timer = setTimeout(hide, remaining); };
+        const pause = () => { clearTimeout(timer); remaining -= Date.now() - started; };
+        el.style.setProperty('--toast-life', `${life}ms`);
+        el.addEventListener('pointerenter', pause);
+        el.addEventListener('pointerleave', run);
+        run();
     }
 
-    document.querySelectorAll('[data-toast]').forEach(dismissLater);
+    document.querySelectorAll('[data-toast]').forEach((el) => dismissLater(el));
 
     // Inspection follow-ups: shown only while the item they follow has the answer that asks them.
     document.addEventListener('change', (event) => {
@@ -796,3 +832,356 @@ if (tourSteps) {
     }));
     if (tourSteps.dataset.autostart !== undefined) start();
 }
+
+// ---------- Interaction system (handoff v2) ----------
+// Progressive enhancements on the existing markup. None of them changes what a
+// form sends or what the server does; under reduced motion they become cuts.
+(() => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const motionOn = () => !reducedMotion.matches;
+    const typingIn = (target) => target?.closest?.('input, textarea, select, [contenteditable]');
+
+    // Skeleton rows for results that are still loading (used by the search boxes above).
+    window.FortValeSkeleton = (rows = 3) => {
+        const box = document.createElement('div');
+        box.setAttribute('aria-hidden', 'true');
+        for (let i = 0; i < rows; i++) {
+            const row = document.createElement('div');
+            row.className = 'skeleton-row';
+            row.innerHTML = '<span class="skeleton"></span><span class="skeleton"></span>';
+            row.lastChild.style.maxWidth = `${70 - i * 12}%`;
+            box.append(row);
+        }
+        return box;
+    };
+
+    // Press feedback for the keyboard: Enter shows the same squash a press does.
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.repeat) return;
+        const button = event.target.closest?.('.btn');
+        if (!button) return;
+        button.classList.add('is-pressed');
+        setTimeout(() => button.classList.remove('is-pressed'), 120);
+    });
+
+    // Button to progress: once a form is really on its way (no other script
+    // stopped it), the pressed button turns into a bar that fills until the
+    // next page arrives. Nothing is disabled, so the request is unchanged.
+    const busyButtons = new Set();
+    const clearProgress = (button) => {
+        cancelAnimationFrame(button.fvProgressFrame);
+        clearTimeout(button.fvProgressTimeout);
+        button.classList.remove('is-progress');
+        button.removeAttribute('aria-busy');
+        button.style.removeProperty('--progress');
+        busyButtons.delete(button);
+    };
+    document.addEventListener('submit', (event) => {
+        const form = event.target;
+        const button = event.submitter;
+        if (!(form instanceof HTMLFormElement) || !button?.matches('.btn') || form.method !== 'post') return;
+        if (form.hasAttribute('data-no-progress') || (form.target && form.target !== '_self')) return;
+        setTimeout(() => {
+            if (event.defaultPrevented || !button.isConnected) return;
+            const started = performance.now();
+            button.classList.add('is-progress');
+            button.setAttribute('aria-busy', 'true');
+            busyButtons.add(button);
+            // Fills toward 90% and slows; the next page replaces it before then.
+            const step = (now) => {
+                const progress = 0.9 * (1 - Math.exp(-(now - started) / 2200));
+                button.style.setProperty('--progress', progress.toFixed(3));
+                button.fvProgressFrame = requestAnimationFrame(step);
+            };
+            button.fvProgressFrame = requestAnimationFrame(step);
+            // A reply that isn't a new page (a download, say) gives the button back.
+            button.fvProgressTimeout = setTimeout(() => clearProgress(button), 12000);
+        }, 120);
+    });
+    window.addEventListener('pageshow', () => busyButtons.forEach(clearProgress));
+
+    // Hold to confirm: for what can't be undone (form[data-hold-confirm]).
+    // Hold the button, or Space or Enter, for 1.2 s; letting go early cancels.
+    document.querySelectorAll('form[data-hold-confirm]').forEach((form) => {
+        const button = form.querySelector('button[type="submit"], button:not([type])');
+        if (!button) return;
+        button.classList.add('hold-confirm');
+        if (!button.title) button.dataset.tooltip = 'Press and hold to confirm';
+        const hint = document.createElement('span');
+        hint.className = 'sr-only';
+        hint.textContent = ` (${form.dataset.holdConfirm || 'press and hold to confirm'})`;
+        button.append(hint);
+        let timer = null;
+        let confirmed = false;
+        const start = () => {
+            if (timer || confirmed) return;
+            button.classList.remove('is-shaking');
+            button.classList.add('is-holding');
+            timer = setTimeout(() => {
+                timer = null;
+                confirmed = true;
+                button.classList.remove('is-holding');
+                form.dataset.holdConfirmed = '1';
+                form.requestSubmit(button);
+            }, 1200);
+        };
+        const cancel = () => {
+            if (!timer) return;
+            clearTimeout(timer);
+            timer = null;
+            button.classList.remove('is-holding');
+            void button.offsetWidth;
+            button.classList.add('is-shaking');
+            window.FortValeTooltip?.(button, 'Keep holding to confirm');
+        };
+        button.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            button.focus({ preventScroll: true });
+            start();
+        });
+        ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach((type) => button.addEventListener(type, cancel));
+        button.addEventListener('keydown', (event) => {
+            if (event.key !== ' ' && event.key !== 'Enter') return;
+            event.preventDefault();
+            if (!event.repeat) start();
+        });
+        button.addEventListener('keyup', (event) => { if (event.key === ' ' || event.key === 'Enter') cancel(); });
+        // The completed hold is the only way to submit; a click (including the one
+        // fired on release after a hold) never submits again.
+        button.addEventListener('click', (event) => event.preventDefault());
+        button.addEventListener('contextmenu', (event) => event.preventDefault());
+        button.addEventListener('animationend', () => button.classList.remove('is-shaking'));
+    });
+
+    // Origin-aware menus: a menu grows from the corner beside its button and
+    // opens upward (or to the right) when there's no room below (or to the left).
+    document.addEventListener('toggle', (event) => {
+        const details = event.target;
+        if (!(details instanceof HTMLDetailsElement) || !details.open) return;
+        const list = [...details.children].find((child) => child.classList.contains('menu-list'));
+        if (!list) return;
+        list.classList.remove('is-up', 'is-left');
+        const button = details.querySelector('summary').getBoundingClientRect();
+        const height = list.offsetHeight;
+        const width = list.offsetWidth;
+        if (button.bottom + 8 + height > window.innerHeight - 8 && button.top - 8 - height > 8) list.classList.add('is-up');
+        if (button.right - width < 8) list.classList.add('is-left');
+    }, true);
+
+    // Tooltip warm-up: title text shows in our own tip. The first waits 400 ms;
+    // for 600 ms after one closes, the next opens at once. Escape hides it.
+    const tipTargets = 'button[title], a[title], summary[title], [data-tooltip]';
+    const tip = document.createElement('div');
+    tip.className = 'fv-tooltip';
+    tip.setAttribute('role', 'tooltip');
+    tip.id = 'fv-tooltip';
+    let tipFor = null;
+    let tipTimer = null;
+    let lastTipClosed = -Infinity;
+    const placeTip = (target) => {
+        const box = target.getBoundingClientRect();
+        const below = box.bottom + 8 + tip.offsetHeight < window.innerHeight;
+        const left = Math.max(8, Math.min(box.left + box.width / 2 - tip.offsetWidth / 2, window.innerWidth - tip.offsetWidth - 8));
+        tip.style.left = `${left}px`;
+        tip.style.top = `${below ? box.bottom + 8 : box.top - tip.offsetHeight - 8}px`;
+    };
+    const showTip = (target, text) => {
+        if (!text) return;
+        tip.textContent = text;
+        if (!tip.isConnected) document.body.append(tip);
+        placeTip(target);
+        tip.classList.add('is-shown');
+        target.setAttribute('aria-describedby', [target.getAttribute('aria-describedby'), tip.id].filter(Boolean).join(' '));
+        tipFor = target;
+    };
+    const hideTip = () => {
+        clearTimeout(tipTimer);
+        if (!tipFor) return;
+        const describedBy = (tipFor.getAttribute('aria-describedby') || '').split(' ').filter((id) => id && id !== tip.id).join(' ');
+        describedBy ? tipFor.setAttribute('aria-describedby', describedBy) : tipFor.removeAttribute('aria-describedby');
+        if (tipFor.fvTitle !== undefined && !tipFor.hasAttribute('title')) tipFor.setAttribute('title', tipFor.fvTitle);
+        delete tipFor.fvTitle;
+        if (tip.classList.contains('is-shown')) lastTipClosed = performance.now();
+        tip.classList.remove('is-shown');
+        tipFor = null;
+    };
+    const enterTip = (target) => {
+        if (tipFor === target) return;
+        hideTip();
+        const text = target.dataset.tooltip || target.getAttribute('title');
+        if (!text) return;
+        if (target.hasAttribute('title')) {
+            // Keep the native tooltip from doubling ours; the title comes back on leave.
+            target.fvTitle = target.getAttribute('title');
+            if (!target.textContent.trim() && !target.hasAttribute('aria-label') && !target.hasAttribute('aria-labelledby')) target.setAttribute('aria-label', text);
+            target.removeAttribute('title');
+        }
+        tipFor = target;
+        const warm = performance.now() - lastTipClosed < 600;
+        tipTimer = setTimeout(() => { if (tipFor === target) showTip(target, text); }, warm ? 0 : 400);
+    };
+    window.FortValeTooltip = (target, text) => {
+        hideTip();
+        showTip(target, text);
+        tipTimer = setTimeout(hideTip, 1600);
+    };
+    document.addEventListener('pointerover', (event) => {
+        if (event.pointerType !== 'mouse') return;
+        const target = event.target.closest?.(tipTargets);
+        if (target) enterTip(target);
+    });
+    document.addEventListener('pointerout', (event) => {
+        if (tipFor && !tipFor.contains(event.relatedTarget)) hideTip();
+    });
+    document.addEventListener('focusin', (event) => {
+        const target = event.target.closest?.(tipTargets);
+        if (target?.matches(':focus-visible')) enterTip(target);
+    });
+    document.addEventListener('focusout', hideTip);
+    document.addEventListener('pointerdown', hideTip);
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') hideTip(); });
+    window.addEventListener('scroll', hideTip, true);
+
+    // Search: / jumps to the search box (the box widens while it has focus).
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || typingIn(event.target)) return;
+        const box = document.querySelector('.toolbar .search input');
+        if (!box || document.querySelector('dialog[open]')) return;
+        event.preventDefault();
+        box.focus();
+        box.select();
+    });
+
+    // Tag pill glide on tab rows: a marker slides under the pointer; a click
+    // moves the underline to that tab on the press, before the page loads.
+    document.querySelectorAll('.tabs').forEach((tabs) => {
+        const items = [...tabs.querySelectorAll(':scope > .tab')];
+        if (items.length < 2) return;
+        const glide = document.createElement('span');
+        glide.className = 'tab-glide';
+        glide.setAttribute('aria-hidden', 'true');
+        tabs.prepend(glide);
+        tabs.classList.add('has-glide');
+        const moveTo = (tab) => {
+            const first = !tabs.classList.contains('is-gliding');
+            if (first) glide.style.transition = 'none';
+            glide.style.width = `${tab.offsetWidth}px`;
+            glide.style.transform = `translateX(${tab.offsetLeft}px)`;
+            if (first) { void glide.offsetWidth; glide.style.transition = ''; }
+            tabs.classList.add('is-gliding');
+        };
+        items.forEach((tab) => {
+            tab.addEventListener('pointerenter', (event) => { if (event.pointerType === 'mouse') moveTo(tab); });
+            tab.addEventListener('pointerdown', (event) => {
+                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || !tab.matches('a[href]')) return;
+                items.forEach((other) => other.classList.toggle('is-pressed', other === tab));
+                tabs.classList.add('is-navigating');
+            });
+        });
+        tabs.addEventListener('pointerleave', () => tabs.classList.remove('is-gliding'));
+        window.addEventListener('pageshow', () => {
+            tabs.classList.remove('is-navigating');
+            items.forEach((tab) => tab.classList.remove('is-pressed'));
+        });
+    });
+
+    // Hover prefetch: menu and tab links start loading after 65 ms of hover
+    // (or on focus), so the click lands on a page that's already on its way.
+    // Only plain list pages: links that open, mark or download things are skipped.
+    const prefetched = new Set([location.href.split('#')[0]]);
+    const skipPrefetch = /\/(logout|notifications|open|read|download|export|print|csv|xlsx|pdf)(\/|$|\?)/i;
+    const prefetch = (link) => {
+        const url = link.href.split('#')[0];
+        if (prefetched.has(url) || link.origin !== location.origin || link.target || link.hasAttribute('download')) return;
+        if (skipPrefetch.test(link.pathname) || navigator.connection?.saveData) return;
+        prefetched.add(url);
+        const hint = document.createElement('link');
+        hint.rel = 'prefetch';
+        hint.as = 'document';
+        hint.href = url;
+        document.head.append(hint);
+    };
+    const prefetchTargets = '.nav-link[href], .tabs > .tab[href]';
+    let prefetchTimer = null;
+    document.addEventListener('pointerover', (event) => {
+        const link = event.target.closest?.(prefetchTargets);
+        if (!link || event.pointerType === 'touch') return;
+        clearTimeout(prefetchTimer);
+        prefetchTimer = setTimeout(() => prefetch(link), 65);
+    });
+    document.addEventListener('pointerout', (event) => {
+        if (event.target.closest?.(prefetchTargets)) clearTimeout(prefetchTimer);
+    });
+    document.addEventListener('focusin', (event) => {
+        const link = event.target.closest?.(prefetchTargets);
+        if (link) prefetch(link);
+    });
+
+    // Number tweening: dashboard and report figures count up to their value
+    // (500 ms, ease-out cubic) when they first come into view.
+    const tweenTargets = document.querySelectorAll('.dashboard-tile-value, .kpi-value, .report-figure-value, .stat-card > strong, .quiz-score');
+    if (tweenTargets.length && motionOn() && 'IntersectionObserver' in window) {
+        const tween = (element) => {
+            const node = [...element.childNodes].find((child) => child.nodeType === Node.TEXT_NODE && /\d/.test(child.textContent));
+            const match = node?.textContent.match(/^(\D*?)(-?\d[\d,]*(?:\.\d+)?)(.*)$/s);
+            if (!match) return;
+            const [, before, number, after] = match;
+            if (!/^\s*[£$€]?\s*$/.test(before) || !/^\s*(%|[a-zA-Z]{0,4})?\s*$/.test(after)) return;
+            const target = parseFloat(number.replace(/,/g, ''));
+            const decimals = (number.split('.')[1] || '').length;
+            const grouped = number.includes(',');
+            if (!Number.isFinite(target) || target === 0) return;
+            const format = (value) => (grouped
+                ? value.toLocaleString('en-GB', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+                : value.toFixed(decimals));
+            const final = node.textContent;
+            const started = performance.now();
+            const frame = (now) => {
+                const t = Math.min(1, (now - started) / 500);
+                const eased = 1 - Math.pow(1 - t, 3);
+                node.textContent = t < 1 ? before + format(target * eased) + after : final;
+                if (t < 1) requestAnimationFrame(frame);
+            };
+            requestAnimationFrame(frame);
+        };
+        const seen = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+                if (!entry.isIntersecting) return;
+                seen.unobserve(entry.target);
+                tween(entry.target);
+            });
+        }, { threshold: 0.4 });
+        tweenTargets.forEach((element) => seen.observe(element));
+    }
+
+    // Magnetic button ([data-magnetic]): inside 110 px it drifts toward the
+    // pointer (35%) and its label follows further. Mouse and pen only.
+    const magnets = [...document.querySelectorAll('[data-magnetic]')];
+    if (magnets.length && finePointer.matches) {
+        magnets.forEach((magnet) => {
+            const label = document.createElement('span');
+            label.className = 'magnetic-label';
+            label.append(...magnet.childNodes);
+            magnet.append(label);
+            magnet.classList.add('is-magnetic');
+        });
+        let frame = null;
+        document.addEventListener('pointermove', (event) => {
+            if (event.pointerType === 'touch' || frame) return;
+            frame = requestAnimationFrame(() => {
+                frame = null;
+                magnets.forEach((magnet) => {
+                    const box = magnet.getBoundingClientRect();
+                    const dx = event.clientX - (box.left + box.width / 2);
+                    const dy = event.clientY - (box.top + box.height / 2);
+                    const distance = Math.hypot(dx, dy);
+                    const pull = motionOn() && distance < 110 ? (1 - distance / 110) * 0.35 : 0;
+                    magnet.style.transform = pull ? `translate(${Math.round(dx * pull)}px, ${Math.round(dy * pull)}px)` : '';
+                    magnet.firstElementChild.style.transform = pull ? `translate(${Math.round(dx * pull * 0.4)}px, ${Math.round(dy * pull * 0.4)}px)` : '';
+                });
+            });
+        });
+    }
+})();

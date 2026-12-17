@@ -16,7 +16,7 @@
                 </nav>
                 <div class="finder-actions">
                     @if ($canEmpty && ($folders->isNotEmpty() || $files->isNotEmpty()))
-                        <form method="POST" action="{{ route('files.trash.empty') }}" data-confirm="Delete everything in this trash for good? This can’t be undone.">
+                        <form method="POST" action="{{ route('files.trash.empty') }}" data-confirm="Delete everything in this trash for good? This can’t be undone." data-hold-confirm="press and hold to empty the trash for good">
                             @csrf
                             <input type="hidden" name="area" value="{{ $mine ? 'mine' : 'library' }}">
                             <button type="submit" class="btn btn-ghost-danger">Empty trash</button>

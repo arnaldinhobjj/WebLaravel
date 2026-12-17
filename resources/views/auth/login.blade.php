@@ -6,10 +6,12 @@
     <title>Sign in · Fort Vale</title>
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="color-scheme" content="light dark">
-    <meta name="theme-color" content="#2456d6">
+    <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0b0e13" media="(prefers-color-scheme: dark)">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" href="/icons/icon-180.png">
     <script src="{{ asset('js/passkeys.js') }}?v={{ filemtime(public_path('js/passkeys.js')) }}" defer></script>
+    <script src="{{ asset('js/fortvale.js') }}?v={{ filemtime(public_path('js/fortvale.js')) }}" defer></script>
     <link rel="stylesheet" href="{{ asset('css/fortvale.css') }}?v={{ filemtime(public_path('css/fortvale.css')) }}">
 </head>
 <body class="login-page">
@@ -32,7 +34,7 @@
             <input type="password" name="password" autocomplete="current-password" required>
         </label>
         <label class="check"><input type="checkbox" name="remember" value="1"> Keep me signed in</label>
-        <button type="submit" class="btn btn-primary">Sign in</button>
+        <button type="submit" class="btn btn-primary" data-magnetic>Sign in</button>
         <p class="muted small"><a href="{{ route('password.request') }}">Forgot your password?</a></p>
     </form>
 
