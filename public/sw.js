@@ -29,10 +29,10 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // CSS, scripts and icons from the public folders only (never app routes
+    // CSS, fonts, scripts and icons from the public folders only (never app routes
     // such as private AI images): from the network when it answers (so
     // updates show at once), otherwise the stored copy.
-    if (/^\/(css|js|icons|vendor|build)\//.test(new URL(request.url).pathname)) {
+    if (/^\/(css|js|icons|fonts|vendor|build)\//.test(new URL(request.url).pathname)) {
         event.respondWith(
             fetch(request)
                 .then((response) => {

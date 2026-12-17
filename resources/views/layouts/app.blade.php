@@ -7,10 +7,16 @@
     <meta name="fv-user" content="{{ $currentUser->id }}">
     <title>@yield('title', 'Home') · Fort Vale</title>
     <meta name="color-scheme" content="light dark">
-    <meta name="theme-color" content="#2456d6">
+    @if (in_array($currentUser->theme, ['light', 'dark'], true))
+        <meta name="theme-color" content="{{ $currentUser->theme === 'dark' ? '#0b0e13' : '#f7f8fa' }}">
+    @else
+        <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+        <meta name="theme-color" content="#0b0e13" media="(prefers-color-scheme: dark)">
+    @endif
+    <link rel="preload" href="{{ asset('fonts/geist/Geist-Variable.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" href="/icons/icon-180.png">
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232456d6' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M4 21V8l2-1V4h2.5v2h2V4h3v2h2V4H18v3l2 1v13h-5.5v-4.5a2.5 2.5 0 0 0-5 0V21z'/%3E%3C/svg%3E">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c2410c' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M4 21V8l2-1V4h2.5v2h2V4h3v2h2V4H18v3l2 1v13h-5.5v-4.5a2.5 2.5 0 0 0-5 0V21z'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="{{ asset('css/fortvale.css') }}?v={{ filemtime(public_path('css/fortvale.css')) }}">
     <script>
         try {
