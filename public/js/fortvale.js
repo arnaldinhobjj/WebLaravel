@@ -938,7 +938,9 @@ if (tourSteps) {
             if (!event.repeat) start();
         });
         button.addEventListener('keyup', (event) => { if (event.key === ' ' || event.key === 'Enter') cancel(); });
-        button.addEventListener('click', (event) => { if (!confirmed) event.preventDefault(); });
+        // The completed hold is the only way to submit; a click (including the one
+        // fired on release after a hold) never submits again.
+        button.addEventListener('click', (event) => event.preventDefault());
         button.addEventListener('contextmenu', (event) => event.preventDefault());
         button.addEventListener('animationend', () => button.classList.remove('is-shaking'));
     });
