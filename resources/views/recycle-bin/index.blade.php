@@ -55,7 +55,7 @@
                                     @csrf
                                     <button type="submit" class="btn btn-sm">Put back</button>
                                 </form>
-                                <form method="POST" action="{{ route('recycle-bin.destroy', $record) }}" data-confirm="Delete “{{ $record->label }}” for good? It can’t be put back after this.">
+                                <form method="POST" action="{{ route('recycle-bin.destroy', $record) }}" data-confirm="Delete “{{ $record->label }}” for good? It can’t be put back after this." data-hold-confirm="press and hold to delete for good">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="link-btn danger small">Delete for good</button>
                                 </form>
