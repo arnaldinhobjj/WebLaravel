@@ -287,12 +287,17 @@
                 const skeleton = setTimeout(() => { if (ticket === latest) results.replaceChildren(window.FortValeSkeleton(3)); }, 300);
                 try {
                     const response = await fetch(`${switcher.dataset.findUrl}?q=${encodeURIComponent(term)}`, { headers: { Accept: 'application/json' } });
-                    if (!response.ok || ticket !== latest) return;
+                    if (ticket !== latest) return;
+                    // A failed search drops the skeleton and goes back to the hint.
+                    if (!response.ok) { results.replaceChildren(hint); return; }
                     render((await response.json()).groups, term);
                     results.classList.remove('is-loaded-in');
                     void results.offsetWidth;
                     results.classList.add('is-loaded-in');
-                } catch (error) { /* offline: Enter still opens the results page */ } finally { clearTimeout(skeleton); }
+                } catch (error) {
+                    // Offline: Enter still opens the results page.
+                    if (ticket === latest) results.replaceChildren(hint);
+                } finally { clearTimeout(skeleton); }
             }, 150);
         });
         input.addEventListener('keydown', (event) => {
@@ -401,12 +406,17 @@
                 }, 300);
                 try {
                     const response = await fetch(`${findInput.dataset.findUrl}?q=${encodeURIComponent(term)}`, { headers: { Accept: 'application/json' } });
-                    if (!response.ok || ticket !== latest) return;
+                    if (ticket !== latest) return;
+                    // A failed search drops the skeleton and closes the list.
+                    if (!response.ok) { close(); return; }
                     show((await response.json()).groups, term);
                     findResults.classList.remove('is-loaded-in');
                     void findResults.offsetWidth;
                     findResults.classList.add('is-loaded-in');
-                } catch (error) { /* offline: Enter still opens the results page */ } finally { clearTimeout(skeleton); }
+                } catch (error) {
+                    // Offline: Enter still opens the results page.
+                    if (ticket === latest) close();
+                } finally { clearTimeout(skeleton); }
             }, 200);
         });
         findInput.addEventListener('keydown', (event) => {
