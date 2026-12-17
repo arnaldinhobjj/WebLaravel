@@ -552,7 +552,7 @@
         run();
     }
 
-    document.querySelectorAll('[data-toast]').forEach(dismissLater);
+    document.querySelectorAll('[data-toast]').forEach((el) => dismissLater(el));
 
     // Inspection follow-ups: shown only while the item they follow has the answer that asks them.
     document.addEventListener('change', (event) => {
