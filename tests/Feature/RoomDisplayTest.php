@@ -63,4 +63,21 @@ class RoomDisplayTest extends TestCase
         $this->travelTo('2026-12-16 16:00:00');
         $this->get($link)->assertSee('For the rest of the day')->assertSee('Nothing else booked.');
     }
+
+    public function test_a_room_can_show_just_booked_instead_of_titles(): void
+    {
+        $this->actingAs($this->manager)->post(route('rooms.display.set-up', $this->room));
+        $link = session('display_link');
+        RoomBooking::create(['room_id' => $this->room->id, 'user_id' => $this->manager->id, 'title' => 'Redundancy talks', 'starts_at' => today()->setTime(10, 0), 'ends_at' => today()->setTime(11, 0)]);
+        RoomBooking::create(['room_id' => $this->room->id, 'user_id' => $this->manager->id, 'title' => 'Board pay review', 'starts_at' => today()->setTime(14, 0), 'ends_at' => today()->setTime(15, 0)]);
+        $this->assertFalse($this->room->fresh()->display_hides_titles);
+        $this->get($link)->assertSee('Redundancy talks')->assertSee('Board pay review');
+
+        $this->put(route('rooms.update', $this->room), ['name' => 'Boardroom', 'display_hides_titles' => '1'])->assertSessionHasNoErrors();
+        $this->get($link)->assertOk()->assertSee('Busy')->assertSeeInOrder(['Booked', 'Until 11:00', '14:00–15:00', 'Booked'])
+            ->assertDontSee('Redundancy talks')->assertDontSee('Board pay review');
+
+        $this->put(route('rooms.update', $this->room), ['name' => 'Boardroom', 'display_hides_titles' => '0']);
+        $this->get($link)->assertSee('Redundancy talks');
+    }
 }

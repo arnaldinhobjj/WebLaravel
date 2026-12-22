@@ -4,12 +4,15 @@ namespace App\Support;
 
 use App\Models\AppSetting;
 use App\Models\Ticket;
+use App\Models\TicketRequestType;
 use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
- * Who a new ticket goes to when nobody chose an assignee: per category,
- * always one person, taking turns, or whoever has the fewest open tickets.
+ * Who a new ticket goes to when nobody chose an assignee: always one person,
+ * taking turns, or whoever has the fewest open tickets. Rules are set per
+ * request form, per word in the subject and per category, tried in that
+ * order; a rule that is off or finds nobody free passes to the next one.
  * Only active people who can edit tickets, and aren't out of office, are picked.
  */
 class TicketAssignment
@@ -21,6 +24,11 @@ class TicketAssignment
         'least_busy' => 'Whoever has the fewest open tickets',
     ];
 
+    /** How many subject-word rules can be set. */
+    public const MAX_KEYWORDS = 30;
+
+    public const KEYWORD_LENGTH = 60;
+
     /**
      * @return array<string, array{mode: string, people: list<int>}>
      */
@@ -28,10 +36,7 @@ class TicketAssignment
     {
         $saved = (array) AppSetting::get('tickets.assignment', []);
 
-        return collect(Ticket::CATEGORIES)->map(fn (string $label, string $category): array => [
-            'mode' => array_key_exists($saved[$category]['mode'] ?? '', self::MODES) ? $saved[$category]['mode'] : 'off',
-            'people' => array_values(array_map('intval', (array) ($saved[$category]['people'] ?? []))),
-        ])->all();
+        return collect(Ticket::CATEGORIES)->map(fn (string $label, string $category): array => self::clean((array) ($saved[$category] ?? [])))->all();
     }
 
     /**
@@ -43,12 +48,102 @@ class TicketAssignment
     }
 
     /**
+     * Rules per request form, keyed by the form's id. Forms with no saved rule are left out.
+     *
+     * @return array<int, array{mode: string, people: list<int>}>
+     */
+    public static function formRules(): array
+    {
+        $rules = [];
+        foreach ((array) AppSetting::get('tickets.assignment.forms', []) as $formId => $rule) {
+            $rules[(int) $formId] = self::clean((array) $rule);
+        }
+
+        return $rules;
+    }
+
+    /**
+     * @param  array<int, array{mode: string, people: list<int>}>  $rules
+     */
+    public static function saveFormRules(array $rules): void
+    {
+        AppSetting::put('tickets.assignment.forms', (object) array_filter($rules, fn (array $rule): bool => $rule['mode'] !== 'off'));
+    }
+
+    /**
+     * Rules by a word or phrase in the subject, in the order they are tried.
+     *
+     * @return list<array{keyword: string, mode: string, people: list<int>}>
+     */
+    public static function keywordRules(): array
+    {
+        return array_values(array_map(
+            fn (array $rule): array => ['keyword' => (string) ($rule['keyword'] ?? '')] + self::clean($rule),
+            array_filter((array) AppSetting::get('tickets.assignment.keywords', []), 'is_array'),
+        ));
+    }
+
+    /**
+     * @param  list<array{keyword: string, mode: string, people: list<int>}>  $rules
+     */
+    public static function saveKeywordRules(array $rules): void
+    {
+        AppSetting::put('tickets.assignment.keywords', array_values($rules));
+    }
+
+    /**
      * The person a new ticket in this category should go to, if a rule says so.
      */
     public static function pick(string $category): ?User
     {
-        $rule = self::rules()[$category] ?? null;
-        if ($rule === null || $rule['mode'] === 'off' || $rule['people'] === []) {
+        return self::pickFor(['category' => $category])['person'] ?? null;
+    }
+
+    /**
+     * Who a new ticket should go to, and the rule that chose them ("IT & printers",
+     * "‘New starter laptop’ form", "‘printer’ keyword"), trying the request form's
+     * rule first, then subject words in order, then the category's rule.
+     *
+     * @param  array{category?: string, request_type_id?: int|string|null, subject?: string|null}  $ticket
+     * @return array{person: User, rule: string}|null
+     */
+    public static function pickFor(array $ticket): ?array
+    {
+        $candidates = [];
+        $formId = (int) ($ticket['request_type_id'] ?? 0);
+        if ($formId > 0 && isset(self::formRules()[$formId])) {
+            $formName = TicketRequestType::whereKey($formId)->value('name');
+            $candidates[] = [self::formRules()[$formId], "form.{$formId}", '‘'.($formName ?? "Form #{$formId}").'’ form'];
+        }
+
+        $subject = (string) ($ticket['subject'] ?? '');
+        foreach (self::keywordRules() as $rule) {
+            if ($rule['keyword'] !== '' && $subject !== '' && mb_stripos($subject, $rule['keyword']) !== false) {
+                $candidates[] = [$rule, 'keyword.'.substr(md5(mb_strtolower($rule['keyword'])), 0, 16), "‘{$rule['keyword']}’ keyword"];
+            }
+        }
+
+        $category = (string) ($ticket['category'] ?? 'general');
+        if (isset(self::rules()[$category])) {
+            $candidates[] = [self::rules()[$category], $category, Ticket::CATEGORIES[$category]];
+        }
+
+        foreach ($candidates as [$rule, $turnKey, $label]) {
+            $person = self::pickBy($rule, $turnKey);
+            if ($person !== null) {
+                return ['person' => $person, 'rule' => $label];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array{mode: string, people: list<int>}  $rule
+     */
+    private static function pickBy(array $rule, string $turnKey): ?User
+    {
+        if ($rule['mode'] === 'off' || $rule['people'] === []) {
             return null;
         }
 
@@ -63,18 +158,30 @@ class TicketAssignment
         }
 
         return match ($rule['mode']) {
-            'turns' => self::nextInTurn($category, $people),
+            'turns' => self::nextInTurn($turnKey, $people),
             'least_busy' => self::leastBusy($people),
             default => $people->first(),
         };
     }
 
     /**
+     * @param  array<string, mixed>  $rule
+     * @return array{mode: string, people: list<int>}
+     */
+    private static function clean(array $rule): array
+    {
+        return [
+            'mode' => array_key_exists($rule['mode'] ?? '', self::MODES) ? $rule['mode'] : 'off',
+            'people' => array_values(array_map('intval', (array) ($rule['people'] ?? []))),
+        ];
+    }
+
+    /**
      * @param  Collection<int, User>  $people
      */
-    private static function nextInTurn(string $category, Collection $people): User
+    private static function nextInTurn(string $turnKey, Collection $people): User
     {
-        $key = "tickets.assignment.last.{$category}";
+        $key = "tickets.assignment.last.{$turnKey}";
         $last = (int) AppSetting::get($key, 0);
         $position = $people->search(fn (User $person): bool => $person->id === $last);
         $next = $position === false ? $people->first() : $people->get(($position + 1) % $people->count());

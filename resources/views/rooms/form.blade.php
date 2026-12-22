@@ -41,6 +41,7 @@
                 <input type="text" name="features" maxlength="200" value="{{ old('features', $room->features) }}" placeholder="e.g. Screen, video calls, whiteboard">
                 @error('features') <p class="field-error">{{ $message }}</p> @enderror
             </label>
+            <label class="check"><input type="hidden" name="display_hides_titles" value="0"><input type="checkbox" name="display_hides_titles" value="1" @checked(old('display_hides_titles', $room->display_hides_titles))> Keep meetings private on the screen outside: show just “Booked”, not booking titles</label>
         </div>
         <div class="form-actions">
             <a href="{{ route('rooms.index') }}" class="btn">Cancel</a>
@@ -50,7 +51,7 @@
     @if ($room->exists)
         <div class="card narrow-form room-display-settings">
             <h3 class="sub-title">Screen outside the room</h3>
-            <p class="muted small">A tablet or screen by the door shows whether {{ $room->name }} is free, until when, and what’s next today, by booking title. It needs no sign-in: its secret link is the key, so open it only on that screen.</p>
+            <p class="muted small">A tablet or screen by the door shows whether {{ $room->name }} is free, until when, and what’s next today, {{ $room->display_hides_titles ? 'shown as “Booked” (titles are kept private)' : 'by booking title' }}. It needs no sign-in: its secret link is the key, so open it only on that screen.</p>
             @if (session('display_link'))
                 <p class="notice" role="status">Open this on the screen now. It won’t be shown again: <code>{{ session('display_link') }}</code></p>
             @endif

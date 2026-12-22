@@ -179,7 +179,8 @@ class RoomController extends Controller
             'building_id' => ['nullable', 'integer', Rule::exists(Building::class, 'id')],
             'capacity' => ['nullable', 'integer', 'min:1', 'max:1000'],
             'features' => ['nullable', 'string', 'max:200'],
-        ], ['name.unique' => 'There is already a room with this name.']) + ['building_id' => null, 'capacity' => null, 'features' => null];
+            'display_hides_titles' => ['boolean'],
+        ], ['name.unique' => 'There is already a room with this name.']) + ['building_id' => null, 'capacity' => null, 'features' => null, 'display_hides_titles' => false];
     }
 
     /**

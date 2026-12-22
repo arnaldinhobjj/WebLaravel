@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\TicketPriority;
 use App\Models\Ticket;
+use App\Models\TicketRequestType;
 use App\Models\User;
 use App\Support\TicketAssignment;
 use App\Support\TicketTargets;
@@ -11,16 +12,20 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
  * Response targets per priority (how soon tickets should get a first reply
- * and be resolved) and assignment rules per category. Anyone who sees
- * tickets can read them; changing them needs "Set response targets and
- * assignment rules".
+ * and be resolved) and assignment rules per request form, subject word
+ * and category. Anyone who sees tickets can read them; changing them needs
+ * "Set response targets and assignment rules".
  */
 class TicketTargetController extends Controller
 {
+    /** Empty subject-word rows shown under the saved ones. */
+    public const BLANK_KEYWORD_ROWS = 3;
+
     public function edit(): View
     {
         return view('tickets.targets', [
@@ -28,6 +33,9 @@ class TicketTargetController extends Controller
             'priorities' => array_reverse(TicketPriority::cases()),
             'canEdit' => Gate::allows('tickets.targets'),
             'rules' => TicketAssignment::rules(),
+            'forms' => TicketRequestType::orderBy('name')->get(['id', 'name', 'is_active']),
+            'formRules' => TicketAssignment::formRules(),
+            'keywordRules' => TicketAssignment::keywordRules(),
             'agents' => User::whoCan('tickets.edit')->sortBy('name')->values(),
         ]);
     }
@@ -61,16 +69,56 @@ class TicketTargetController extends Controller
             'rules.*.mode' => ['required', Rule::in(array_keys(TicketAssignment::MODES))],
             'rules.*.people' => ['array'],
             'rules.*.people.*' => ['integer', Rule::in($agentIds)],
-        ]);
+            'forms' => ['array'],
+            'forms.*.mode' => ['required', Rule::in(array_keys(TicketAssignment::MODES))],
+            'forms.*.people' => ['array'],
+            'forms.*.people.*' => ['integer', Rule::in($agentIds)],
+            'keywords' => ['array', 'max:'.(TicketAssignment::MAX_KEYWORDS + self::BLANK_KEYWORD_ROWS)],
+            'keywords.*.keyword' => ['nullable', 'string', 'max:'.TicketAssignment::KEYWORD_LENGTH],
+            'keywords.*.mode' => ['required', Rule::in(array_keys(TicketAssignment::MODES))],
+            'keywords.*.people' => ['array'],
+            'keywords.*.people.*' => ['integer', Rule::in($agentIds)],
+        ], ['keywords.*.keyword.max' => 'Keep words to '.TicketAssignment::KEYWORD_LENGTH.' characters.']);
 
         $rules = [];
         foreach (array_keys(Ticket::CATEGORIES) as $category) {
-            $mode = $data['rules'][$category]['mode'] ?? 'off';
-            $people = array_values(array_unique(array_map('intval', $data['rules'][$category]['people'] ?? [])));
-            $rules[$category] = ['mode' => $people === [] ? 'off' : $mode, 'people' => $people];
+            $rules[$category] = $this->rule($data['rules'][$category] ?? []);
         }
         TicketAssignment::save($rules);
 
+        $formRules = [];
+        foreach (TicketRequestType::pluck('id') as $formId) {
+            $rule = $this->rule($data['forms'][$formId] ?? []);
+            if ($rule['mode'] !== 'off') {
+                $formRules[(int) $formId] = $rule;
+            }
+        }
+        TicketAssignment::saveFormRules($formRules);
+
+        // Empty rows are dropped; the same word twice keeps only the first.
+        $keywordRules = collect($data['keywords'] ?? [])
+            ->map(fn (array $row): array => ['keyword' => trim((string) ($row['keyword'] ?? ''))] + $this->rule($row))
+            ->filter(fn (array $rule): bool => $rule['keyword'] !== '')
+            ->unique(fn (array $rule): string => mb_strtolower($rule['keyword']))
+            ->values();
+        if ($keywordRules->count() > TicketAssignment::MAX_KEYWORDS) {
+            throw ValidationException::withMessages(['keywords' => 'Up to '.TicketAssignment::MAX_KEYWORDS.' subject words.'])->errorBag('assignment');
+        }
+        TicketAssignment::saveKeywordRules($keywordRules->all());
+
         return redirect()->route('tickets.targets.edit')->with('status', 'Assignment rules saved.');
+    }
+
+    /**
+     * A rule as saved: no people means it is off.
+     *
+     * @param  array{mode?: string, people?: list<int|string>}  $row
+     * @return array{mode: string, people: list<int>}
+     */
+    private function rule(array $row): array
+    {
+        $people = array_values(array_unique(array_map('intval', $row['people'] ?? [])));
+
+        return ['mode' => $people === [] ? 'off' : ($row['mode'] ?? 'off'), 'people' => $people];
     }
 }

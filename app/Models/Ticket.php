@@ -339,10 +339,10 @@ class Ticket extends Model
     /** Creates a ticket and records who opened it. */
     public static function open(array $attributes, User $requester): self
     {
-        // Nobody chosen: the category's assignment rule may pick someone.
-        $automatic = empty($attributes['assignee_id']) ? TicketAssignment::pick((string) ($attributes['category'] ?? 'general')) : null;
-        if ($automatic !== null && $automatic->id !== $requester->id) {
-            $attributes['assignee_id'] = $automatic->id;
+        // Nobody chosen: an assignment rule (request form, subject word or category) may pick someone.
+        $automatic = empty($attributes['assignee_id']) ? TicketAssignment::pickFor($attributes) : null;
+        if ($automatic !== null && $automatic['person']->id !== $requester->id) {
+            $attributes['assignee_id'] = $automatic['person']->id;
         } else {
             $automatic = null;
         }
@@ -351,7 +351,7 @@ class Ticket extends Model
             $ticket = self::create($attributes + ['requester_id' => $requester->id]);
             $ticket->activities()->create(['type' => 'created', 'user_id' => $requester->id]);
             if ($automatic !== null) {
-                $ticket->activities()->create(['type' => 'auto_assigned', 'user_id' => null, 'from_label' => $ticket->categoryLabel(), 'to_label' => $automatic->name]);
+                $ticket->activities()->create(['type' => 'auto_assigned', 'user_id' => null, 'from_label' => $automatic['rule'], 'to_label' => $automatic['person']->name]);
             }
 
             return $ticket;
