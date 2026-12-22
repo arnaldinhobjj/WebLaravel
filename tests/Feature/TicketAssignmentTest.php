@@ -137,4 +137,18 @@ class TicketAssignmentTest extends TestCase
 
         $this->get(route('tickets.targets.edit'))->assertSee('value="printer"', false);
     }
+
+    public function test_too_many_subject_words_save_nothing(): void
+    {
+        $admin = User::factory()->withPermissions('tickets.view', 'tickets.targets')->create();
+        $keywords = array_map(fn (int $number): array => ['keyword' => "word {$number}", 'mode' => 'person', 'people' => [$this->ana->id]], range(1, TicketAssignment::MAX_KEYWORDS + 1));
+
+        $this->actingAs($admin)->put(route('tickets.targets.assignment'), [
+            'rules' => ['it' => ['mode' => 'person', 'people' => [$this->ben->id]]],
+            'keywords' => $keywords,
+        ])->assertSessionHasErrors('keywords', null, 'assignment');
+
+        $this->assertSame('off', TicketAssignment::rules()['it']['mode']);
+        $this->assertSame([], TicketAssignment::keywordRules());
+    }
 }

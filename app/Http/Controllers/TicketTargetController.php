@@ -80,6 +80,16 @@ class TicketTargetController extends Controller
             'keywords.*.people.*' => ['integer', Rule::in($agentIds)],
         ], ['keywords.*.keyword.max' => 'Keep words to '.TicketAssignment::KEYWORD_LENGTH.' characters.']);
 
+        // Empty rows are dropped; the same word twice keeps only the first.
+        $keywordRules = collect($data['keywords'] ?? [])
+            ->map(fn (array $row): array => ['keyword' => trim((string) ($row['keyword'] ?? ''))] + $this->rule($row))
+            ->filter(fn (array $rule): bool => $rule['keyword'] !== '')
+            ->unique(fn (array $rule): string => mb_strtolower($rule['keyword']))
+            ->values();
+        if ($keywordRules->count() > TicketAssignment::MAX_KEYWORDS) {
+            throw ValidationException::withMessages(['keywords' => 'Up to '.TicketAssignment::MAX_KEYWORDS.' subject words.'])->errorBag('assignment');
+        }
+
         $rules = [];
         foreach (array_keys(Ticket::CATEGORIES) as $category) {
             $rules[$category] = $this->rule($data['rules'][$category] ?? []);
@@ -95,15 +105,6 @@ class TicketTargetController extends Controller
         }
         TicketAssignment::saveFormRules($formRules);
 
-        // Empty rows are dropped; the same word twice keeps only the first.
-        $keywordRules = collect($data['keywords'] ?? [])
-            ->map(fn (array $row): array => ['keyword' => trim((string) ($row['keyword'] ?? ''))] + $this->rule($row))
-            ->filter(fn (array $rule): bool => $rule['keyword'] !== '')
-            ->unique(fn (array $rule): string => mb_strtolower($rule['keyword']))
-            ->values();
-        if ($keywordRules->count() > TicketAssignment::MAX_KEYWORDS) {
-            throw ValidationException::withMessages(['keywords' => 'Up to '.TicketAssignment::MAX_KEYWORDS.' subject words.'])->errorBag('assignment');
-        }
         TicketAssignment::saveKeywordRules($keywordRules->all());
 
         return redirect()->route('tickets.targets.edit')->with('status', 'Assignment rules saved.');
