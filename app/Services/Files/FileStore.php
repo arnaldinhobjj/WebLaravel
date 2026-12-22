@@ -71,14 +71,15 @@ class FileStore
 
     /**
      * Attaches an upload to a page (see App\Support\Attachables). Attachments
-     * have no versions; the same name twice gives two files.
+     * have no versions; the same name twice gives two files. No person means
+     * nobody is recorded as adding it, as for an anonymous report.
      */
-    public function attach(User $person, string $type, string $id, UploadedFile $upload): StoredFile
+    public function attach(?User $person, string $type, string $id, UploadedFile $upload): StoredFile
     {
         ['mime' => $mime, 'size' => $size, 'name' => $name] = $this->assertAcceptable($upload);
 
         return DB::connection(config('fortvale.connections.people'))->transaction(function () use ($person, $type, $id, $upload, $name, $mime, $size) {
-            $file = new StoredFile(['name' => $name, 'created_by' => $person->id]);
+            $file = new StoredFile(['name' => $name, 'created_by' => $person?->id]);
             $file->attachable_type = $type;
             $file->attachable_id = $id;
             $file->save();
@@ -286,7 +287,7 @@ class FileStore
         return $ids;
     }
 
-    private function addVersion(StoredFile $file, string $localPath, string $mime, int $size, User $person): FileVersion
+    private function addVersion(StoredFile $file, string $localPath, string $mime, int $size, ?User $person): FileVersion
     {
         $path = $this->newPath();
         $stream = fopen($localPath, 'r');
@@ -307,7 +308,7 @@ class FileStore
      * get numbers in turn instead of clashing; if saving fails anyway, the
      * stored content is removed so nothing is left behind.
      */
-    private function recordVersion(StoredFile $file, string $path, string $mime, int $size, string $sha256, User $person): FileVersion
+    private function recordVersion(StoredFile $file, string $path, string $mime, int $size, string $sha256, ?User $person): FileVersion
     {
         try {
             return DB::connection(config('fortvale.connections.people'))->transaction(function () use ($file, $path, $mime, $size, $sha256, $person): FileVersion {
@@ -320,7 +321,7 @@ class FileStore
                     'size' => $size,
                     'mime' => $mime,
                     'sha256' => $sha256,
-                    'uploaded_by' => $person->id,
+                    'uploaded_by' => $person?->id,
                 ]);
 
                 $file->update(['current_version_id' => $version->id, 'size' => $size, 'mime' => $mime]);

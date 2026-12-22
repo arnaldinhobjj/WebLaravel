@@ -38,6 +38,7 @@
                                     </form>
                                 @endcan
                                 @can('inspections.edit')
+                                    <a href="{{ route('inspections.schedule.edit', $schedule) }}" class="btn btn-sm">Edit</a>
                                     <form method="POST" action="{{ route('inspections.schedule.destroy', $schedule) }}" data-confirm="Stop scheduling {{ $schedule->template->name }}? Past inspections are kept.">
                                         @csrf
                                         @method('DELETE')
@@ -89,57 +90,7 @@
                 <summary><x-icon name="plus" :size="16" /> Schedule a checklist</summary>
                 <form method="POST" action="{{ route('inspections.schedule.store') }}" class="visitor-form">
                     @csrf
-                    <div class="field-row">
-                        <label class="field">
-                            <span>Checklist</span>
-                            <select name="inspection_template_id" required>
-                                @foreach ($templates as $template)
-                                    <option value="{{ $template->id }}" @selected((string) old('inspection_template_id') === (string) $template->id)>{{ $template->name }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label class="field">
-                            <span>Building <small>(optional)</small></span>
-                            <select name="building_id">
-                                <option value="">None</option>
-                                @foreach ($buildings as $building)
-                                    <option value="{{ $building->id }}" @selected((string) old('building_id') === (string) $building->id)>{{ $building->name }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label class="field">
-                            <span>Where <small>(optional)</small></span>
-                            <input type="text" name="location" maxlength="160" value="{{ old('location') }}" placeholder="e.g. Canteen">
-                        </label>
-                    </div>
-                    <div class="field-row">
-                        <label class="field">
-                            <span>Every</span>
-                            <span class="field-inline">
-                                <input type="number" name="interval" min="1" max="365" required value="{{ old('interval', 1) }}" aria-label="How many">
-                                <select name="unit" aria-label="Days, weeks, months or years">
-                                    @foreach (\App\Models\InspectionSchedule::UNITS as $unit => $label)
-                                        <option value="{{ $unit }}" @selected(old('unit', 'month') === $unit)>{{ $label }}</option>
-                                    @endforeach
-                                </select>
-                            </span>
-                            @error('interval') <p class="field-error">{{ $message }}</p> @enderror
-                        </label>
-                        <label class="field">
-                            <span>First due</span>
-                            <input type="date" name="next_due_on" required value="{{ old('next_due_on', today()->toDateString()) }}">
-                            @error('next_due_on') <p class="field-error">{{ $message }}</p> @enderror
-                        </label>
-                        <label class="field">
-                            <span>Who does it</span>
-                            <select name="assignee_id">
-                                <option value="">Anyone who inspects</option>
-                                @foreach ($people as $person)
-                                    <option value="{{ $person->id }}" @selected((string) old('assignee_id') === (string) $person->id)>{{ $person->name }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                    </div>
+                    @include('inspections._schedule-fields', ['schedule' => new \App\Models\InspectionSchedule(['interval' => 1, 'unit' => 'month', 'next_due_on' => today()])])
                     <div class="form-actions"><button type="submit" class="btn btn-primary">Schedule</button></div>
                 </form>
             </details>

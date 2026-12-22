@@ -83,6 +83,8 @@ Route::prefix('inspections')->name('inspections.')->middleware('can:inspections.
     Route::delete('/checklists/{template}', 'destroyTemplate')->whereNumber('template')->middleware('can:inspections.edit')->name('templates.destroy');
     Route::get('/schedule', [InspectionScheduleController::class, 'index'])->name('schedule');
     Route::post('/schedule', [InspectionScheduleController::class, 'store'])->middleware('can:inspections.edit')->name('schedule.store');
+    Route::get('/schedule/{schedule}/edit', [InspectionScheduleController::class, 'edit'])->whereNumber('schedule')->middleware('can:inspections.edit')->name('schedule.edit');
+    Route::put('/schedule/{schedule}', [InspectionScheduleController::class, 'update'])->whereNumber('schedule')->middleware('can:inspections.edit')->name('schedule.update');
     Route::delete('/schedule/{schedule}', [InspectionScheduleController::class, 'destroy'])->whereNumber('schedule')->middleware('can:inspections.edit')->name('schedule.destroy');
     Route::post('/schedule/{schedule}/start', [InspectionScheduleController::class, 'start'])->whereNumber('schedule')->middleware('can:inspections.create')->name('schedule.start');
     Route::post('/items/{item}/actions', 'storeAction')->whereNumber('item')->middleware('can:inspections.edit')->name('items.actions.store');
