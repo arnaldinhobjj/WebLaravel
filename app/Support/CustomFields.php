@@ -12,6 +12,7 @@ use App\Models\Vehicle;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
 /**
@@ -161,17 +162,40 @@ class CustomFields
     /**
      * Adds "or a custom field of the area contains this" to a list's search.
      * Yes-or-no fields are left out: their stored 0 and 1 would match numbers.
+     * Dates are also found as they are shown (4 Mar 2026, Mar 2026) or as 04/03/2026.
      *
      * @param  Builder<Model>  $match  The search's grouped where.
-     * @param  string  $like  A pattern from Like::contains() of the lower-cased term.
      * @return Builder<Model>
      */
-    public static function orWhereValueLike(Builder $match, string $area, string $like): Builder
+    public static function orWhereValueLike(Builder $match, string $area, string $term): Builder
     {
+        $day = self::storedDate($term);
+
         return $match->orWhereIn($match->qualifyColumn($match->getModel()->getKeyName()), CustomFieldValue::query()
             ->select('record_id')
-            ->whereIn('custom_field_id', CustomField::where('area', $area)->where('type', '!=', 'yes_no')->select('id'))
-            ->whereRaw('lower(value) like ? escape \'!\'', [$like]));
+            ->where(fn (Builder $value) => $value
+                ->where(fn (Builder $text) => $text
+                    ->whereIn('custom_field_id', CustomField::where('area', $area)->where('type', '!=', 'yes_no')->select('id'))
+                    ->whereRaw('lower(value) like ? escape \'!\'', [Like::contains(mb_strtolower($term))]))
+                ->when($day !== null, fn (Builder $value) => $value->orWhere(fn (Builder $date) => $date
+                    ->whereIn('custom_field_id', CustomField::where('area', $area)->where('type', 'date')->select('id'))
+                    ->where('value', 'like', $day.'%')))));
+    }
+
+    /**
+     * A typed date the way date fields store it: "4 Mar 2026" is 2026-03-04
+     * and "Mar 2026" is 2026-03. Null when the term is not a date.
+     */
+    private static function storedDate(string $term): ?string
+    {
+        $term = ucwords(mb_strtolower(trim($term)));
+        foreach (['j M Y' => 'Y-m-d', 'j F Y' => 'Y-m-d', 'd/m/Y' => 'Y-m-d', 'M Y' => 'Y-m', 'F Y' => 'Y-m'] as $typed => $stored) {
+            if (Carbon::hasFormat($term, $typed)) {
+                return Carbon::createFromFormat('!'.$typed, $term)->format($stored);
+            }
+        }
+
+        return null;
     }
 
     /**

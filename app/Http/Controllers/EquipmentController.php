@@ -41,7 +41,7 @@ class EquipmentController extends Controller
                 $like = Like::contains(mb_strtolower($filters['q']));
                 $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ? escape \'!\'', [$like])
                     ->orWhereRaw('lower(asset_tag) like ? escape \'!\'', [$like])->orWhereRaw('lower(serial) like ? escape \'!\'', [$like])
-                    ->orWhere(fn (Builder $custom) => CustomFields::orWhereValueLike($custom, 'equipment', $like)));
+                    ->orWhere(fn (Builder $custom) => CustomFields::orWhereValueLike($custom, 'equipment', $filters['q'])));
             })
             ->when($filters['category'] !== '', fn (Builder $query) => $query->where('category', $filters['category']))
             ->when($filters['building'] !== '', fn (Builder $query) => $query->where('building_id', (int) $filters['building']));

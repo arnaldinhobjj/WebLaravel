@@ -38,9 +38,9 @@
                     <span class="muted small">{{ $building->address ?? 'No address' }}</span>
                     <span class="small">Contact: {{ $building->contact?->name ?? 'nobody' }}</span>
                     @foreach ($customColumns->fields as $field)
-                        @php($value = $customColumns->value($building, $field))
+                        @php($value = $customColumns->listValue($building, $field))
                         @if ($value !== '')
-                            <span class="small">{{ $field->label }}: {{ $value }}</span>
+                            <span class="small custom-field-line">{{ $field->label }}: {{ $value }}</span>
                         @endif
                     @endforeach
                     <span class="building-counts">

@@ -56,10 +56,10 @@ class AssetReportController extends Controller
 
         return response()->streamDownload(function () use ($equipment, $custom) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Asset tag', 'Name', 'Category', 'Status', 'Building', 'Bought', 'Cost', 'Useful life (years)', 'Book value', 'Warranty ends', 'Residual value', ...$custom->headings()], escape: '');
+            fputcsv($out, ['Asset tag', 'Name', 'Category', 'Status', 'Building', 'Bought', 'Cost', 'Useful life (years)', 'Book value', 'Warranty ends', 'Residual value', ...$custom->exportHeadings()], escape: '');
             foreach ($equipment as $item) {
                 $book = $item->bookValueCents();
-                fputcsv($out, array_map(Csv::safe(...), [
+                fputcsv($out, [...array_map(Csv::safe(...), [
                     $item->asset_tag, $item->name, $item->categoryLabel(), $item->statusLabel(), $item->building?->label(),
                     $item->purchased_on?->toDateString(),
                     $item->purchase_cost_cents === null ? null : number_format($item->purchase_cost_cents / 100, 2, '.', ''),
@@ -67,8 +67,7 @@ class AssetReportController extends Controller
                     $book === null ? null : number_format($book / 100, 2, '.', ''),
                     $item->warranty_ends_on?->toDateString(),
                     $item->residual_cents === null ? null : number_format($item->residual_cents / 100, 2, '.', ''),
-                    ...$custom->valuesFor($item),
-                ]), escape: '');
+                ]), ...$custom->exportValuesFor($item)], escape: '');
             }
             fclose($out);
         }, 'assets-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

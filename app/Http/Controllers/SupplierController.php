@@ -42,7 +42,7 @@ class SupplierController extends Controller
                 $like = Like::contains(mb_strtolower($term));
                 $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ? escape \'!\'', [$like])
                     ->orWhereRaw('lower(contact_name) like ? escape \'!\'', [$like])->orWhereRaw('lower(account_number) like ? escape \'!\'', [$like])
-                    ->orWhere(fn (Builder $custom) => CustomFields::orWhereValueLike($custom, 'suppliers', $like)));
+                    ->orWhere(fn (Builder $custom) => CustomFields::orWhereValueLike($custom, 'suppliers', $term)));
             })
             ->when($category !== null, fn (Builder $query) => $query->where('category', $category))
             ->when($status !== null, fn (Builder $query) => $query->where('status', $status))

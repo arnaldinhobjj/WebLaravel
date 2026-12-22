@@ -38,7 +38,7 @@ class BuildingController extends Controller
                 $like = Like::contains(mb_strtolower($term));
                 $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ? escape \'!\'', [$like])
                     ->orWhereRaw('lower(code) like ? escape \'!\'', [$like])->orWhereRaw('lower(address) like ? escape \'!\'', [$like])
-                    ->orWhere(fn (Builder $custom) => CustomFields::orWhereValueLike($custom, 'buildings', $like)));
+                    ->orWhere(fn (Builder $custom) => CustomFields::orWhereValueLike($custom, 'buildings', $term)));
             })
             ->orderBy('name')
             ->get();

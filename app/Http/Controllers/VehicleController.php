@@ -37,7 +37,7 @@ class VehicleController extends Controller
             $query->where(fn (Builder $match) => $match->whereRaw('lower(make_model) like ? escape \'!\'', [$like])
                 ->when($registration !== '', fn (Builder $byRegistration) => $byRegistration->orWhereRaw('registration like ? escape \'!\'', [Like::contains($registration)]))
                 ->orWhereHas('driver', fn (Builder $driver) => $driver->whereRaw('lower(name) like ? escape \'!\'', [$like]))
-                ->orWhere(fn (Builder $custom) => CustomFields::orWhereValueLike($custom, 'vehicles', $like)));
+                ->orWhere(fn (Builder $custom) => CustomFields::orWhereValueLike($custom, 'vehicles', $term)));
         });
 
         $vehicles = $filtered()->inTab($tab)->with(['driver', 'latestReading'])->orderBy('registration')->get();

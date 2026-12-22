@@ -103,17 +103,17 @@ class RegisterExportController extends Controller
     }
 
     /**
-     * The columns of the fleet list.
+     * The columns of the fleet list, and the status that its tabs split on.
      *
      * @return array{0: list<string>, 1: iterable<list<mixed>>}
      */
     private function vehicles(): array
     {
         return $this->withCustomFields('vehicles',
-            ['Registration', 'Make and model', 'Kind', 'Driver', 'MOT due', 'Service due', 'Mileage'],
+            ['Registration', 'Make and model', 'Kind', 'Status', 'Driver', 'MOT due', 'Service due', 'Mileage'],
             Vehicle::with(['driver', 'latestReading'])->orderBy('registration')->get(),
             fn (Vehicle $vehicle): array => [
-                $vehicle->registration, $vehicle->make_model, $vehicle->kindLabel(), $vehicle->driver?->name ?? 'Pool',
+                $vehicle->registration, $vehicle->make_model, $vehicle->kindLabel(), $vehicle->statusLabel(), $vehicle->driver?->name ?? 'Pool',
                 $vehicle->mot_due_on?->toDateString() ?? '', $vehicle->service_due_on?->toDateString() ?? '', $vehicle->latestReading?->odometer ?? '',
             ],
         );
@@ -165,8 +165,8 @@ class RegisterExportController extends Controller
         $custom = CustomFields::exportColumns($area, $records);
 
         return [
-            [...$headings, ...$custom->headings()],
-            $records->map(fn (Model $record): array => [...$row($record), ...$custom->valuesFor($record)]),
+            [...$headings, ...$custom->exportHeadings()],
+            $records->map(fn (Model $record): array => [...$row($record), ...$custom->exportValuesFor($record)]),
         ];
     }
 
