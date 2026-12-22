@@ -9,6 +9,7 @@
             <p class="page-sub">Every building and site, who looks after it and what needs attention there.</p>
         </div>
         <div class="page-head-actions">
+            <x-export-links :url="route('reports.exports.register', 'buildings')" />
             @can('buildings.create')
                 <a href="{{ route('buildings.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> New building</a>
             @endcan
@@ -36,6 +37,12 @@
                     <a href="{{ route('buildings.show', $building) }}" class="directory-name">{{ $building->label() }}</a>
                     <span class="muted small">{{ $building->address ?? 'No address' }}</span>
                     <span class="small">Contact: {{ $building->contact?->name ?? 'nobody' }}</span>
+                    @foreach ($customColumns->fields as $field)
+                        @php($value = $customColumns->value($building, $field))
+                        @if ($value !== '')
+                            <span class="small">{{ $field->label }}: {{ $value }}</span>
+                        @endif
+                    @endforeach
                     <span class="building-counts">
                         @can('maintenance.view')
                             <span class="pill">{{ $building->maintenance_tasks_count }} {{ str('task')->plural($building->maintenance_tasks_count) }}</span>

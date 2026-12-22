@@ -9,6 +9,7 @@
             <p class="page-sub">Who Fort Vale buys from, who to call there and whether they may still be ordered from.</p>
         </div>
         <div class="page-head-actions">
+            <x-export-links :url="route('reports.exports.register', 'suppliers')" />
             @can('suppliers.create')
                 <a href="{{ route('suppliers.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> New supplier</a>
             @endcan
@@ -50,7 +51,7 @@
     @else
         <div class="card table-scroll">
             <table class="access-table">
-                <thead><tr><th>Supplier</th><th>Category</th><th>Status</th><th>Score</th><th>Contact</th><th>Account</th>@can('purchase_orders.view')<th>Open orders</th>@endcan</tr></thead>
+                <thead><tr><th>Supplier</th><th>Category</th><th>Status</th><th>Score</th><th>Contact</th><th>Account</th>@can('purchase_orders.view')<th>Open orders</th>@endcan<x-custom-field-headings :columns="$customColumns" /></tr></thead>
                 <tbody>
                     @foreach ($suppliers as $supplier)
                         <tr>
@@ -82,6 +83,7 @@
                                     @endif
                                 </td>
                             @endcan
+                            <x-custom-field-cells :columns="$customColumns" :record="$supplier" />
                         </tr>
                     @endforeach
                 </tbody>

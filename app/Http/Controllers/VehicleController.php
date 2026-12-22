@@ -36,11 +36,15 @@ class VehicleController extends Controller
             $like = Like::contains(mb_strtolower($term));
             $query->where(fn (Builder $match) => $match->whereRaw('lower(make_model) like ? escape \'!\'', [$like])
                 ->when($registration !== '', fn (Builder $byRegistration) => $byRegistration->orWhereRaw('registration like ? escape \'!\'', [Like::contains($registration)]))
-                ->orWhereHas('driver', fn (Builder $driver) => $driver->whereRaw('lower(name) like ? escape \'!\'', [$like])));
+                ->orWhereHas('driver', fn (Builder $driver) => $driver->whereRaw('lower(name) like ? escape \'!\'', [$like]))
+                ->orWhere(fn (Builder $custom) => CustomFields::orWhereValueLike($custom, 'vehicles', $like)));
         });
 
+        $vehicles = $filtered()->inTab($tab)->with(['driver', 'latestReading'])->orderBy('registration')->get();
+
         return view('fleet.index', [
-            'vehicles' => $filtered()->inTab($tab)->with(['driver', 'latestReading'])->orderBy('registration')->get(),
+            'vehicles' => $vehicles,
+            'customColumns' => CustomFields::listColumns('vehicles', $vehicles),
             'counts' => collect(Vehicle::TABS)->map(fn (string $label, string $key): int => $filtered()->inTab($key)->count()),
             'tab' => $tab,
             'term' => $term,

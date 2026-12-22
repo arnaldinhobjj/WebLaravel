@@ -37,12 +37,13 @@ class BuildingController extends Controller
             ->when($term !== '', function (Builder $query) use ($term): void {
                 $like = Like::contains(mb_strtolower($term));
                 $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ? escape \'!\'', [$like])
-                    ->orWhereRaw('lower(code) like ? escape \'!\'', [$like])->orWhereRaw('lower(address) like ? escape \'!\'', [$like]));
+                    ->orWhereRaw('lower(code) like ? escape \'!\'', [$like])->orWhereRaw('lower(address) like ? escape \'!\'', [$like])
+                    ->orWhere(fn (Builder $custom) => CustomFields::orWhereValueLike($custom, 'buildings', $like)));
             })
             ->orderBy('name')
             ->get();
 
-        return view('buildings.index', ['buildings' => $buildings, 'term' => $term]);
+        return view('buildings.index', ['buildings' => $buildings, 'term' => $term, 'customColumns' => CustomFields::listColumns('buildings', $buildings)]);
     }
 
     public function create(): View

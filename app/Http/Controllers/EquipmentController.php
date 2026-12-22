@@ -40,15 +40,19 @@ class EquipmentController extends Controller
             ->when($filters['q'] !== '', function (Builder $query) use ($filters): void {
                 $like = Like::contains(mb_strtolower($filters['q']));
                 $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ? escape \'!\'', [$like])
-                    ->orWhereRaw('lower(asset_tag) like ? escape \'!\'', [$like])->orWhereRaw('lower(serial) like ? escape \'!\'', [$like]));
+                    ->orWhereRaw('lower(asset_tag) like ? escape \'!\'', [$like])->orWhereRaw('lower(serial) like ? escape \'!\'', [$like])
+                    ->orWhere(fn (Builder $custom) => CustomFields::orWhereValueLike($custom, 'equipment', $like)));
             })
             ->when($filters['category'] !== '', fn (Builder $query) => $query->where('category', $filters['category']))
             ->when($filters['building'] !== '', fn (Builder $query) => $query->where('building_id', (int) $filters['building']));
 
+        $equipment = $filtered()->inTab($tab, $me)->with(['building', 'assignedTo', 'currentLoan', 'lastCalibration'])
+            ->orderBy($tab === 'warranty' ? 'warranty_ends_on' : 'name')->orderBy('id')
+            ->paginate(self::PER_PAGE)->withQueryString();
+
         return view('equipment.index', [
-            'equipment' => $filtered()->inTab($tab, $me)->with(['building', 'assignedTo', 'currentLoan', 'lastCalibration'])
-                ->orderBy($tab === 'warranty' ? 'warranty_ends_on' : 'name')->orderBy('id')
-                ->paginate(self::PER_PAGE)->withQueryString(),
+            'equipment' => $equipment,
+            'customColumns' => CustomFields::listColumns('equipment', $equipment->getCollection()),
             'counts' => collect(Equipment::TABS)->map(fn (string $label, string $key): int => $filtered()->inTab($key, $me)->count()),
             'tab' => $tab,
             'filters' => $filters,

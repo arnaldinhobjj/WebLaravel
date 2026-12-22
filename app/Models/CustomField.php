@@ -10,7 +10,7 @@ use Illuminate\Support\Carbon;
 /**
  * A field an admin added to one kind of record, see App\Support\CustomFields.
  */
-#[Fillable(['area', 'label', 'type', 'options', 'is_required', 'position'])]
+#[Fillable(['area', 'label', 'type', 'options', 'is_required', 'show_in_list', 'position'])]
 class CustomField extends Model
 {
     /** @var array<string, string> */
@@ -26,7 +26,7 @@ class CustomField extends Model
      */
     protected function casts(): array
     {
-        return ['is_required' => 'boolean', 'position' => 'integer'];
+        return ['is_required' => 'boolean', 'show_in_list' => 'boolean', 'position' => 'integer'];
     }
 
     /**

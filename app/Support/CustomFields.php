@@ -9,6 +9,7 @@ use App\Models\CustomFieldValue;
 use App\Models\Equipment;
 use App\Models\Supplier;
 use App\Models\Vehicle;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
@@ -16,8 +17,10 @@ use Illuminate\Validation\Rule;
 /**
  * Fields admins add to a kind of record without code (Settings → Custom
  * fields). Each area's form shows them under "More details", its page
- * lists what was filled in, and the values stay when a record is deleted
- * so the recycle bin can bring them back with it.
+ * lists what was filled in, its list's search looks in them, fields marked
+ * "show in the list" get a column there, and its exports carry them all.
+ * The values stay when a record is deleted so the recycle bin can bring
+ * them back with it.
  */
 class CustomFields
 {
@@ -36,6 +39,9 @@ class CustomFields
 
     /** Most fields one kind of record can have. */
     public const MAX_PER_AREA = 30;
+
+    /** Above this many records, columns load every value of the area rather than list the record ids. */
+    private const MAX_IDS_PER_QUERY = 1000;
 
     /**
      * @return Collection<int, CustomField>
@@ -130,6 +136,65 @@ class CustomFields
             ->map(fn (CustomField $field): array => ['label' => $field->label, 'value' => $field->display($stored[$field->id])])
             ->values()
             ->all();
+    }
+
+    /**
+     * Columns for a list: the area's fields marked "show in the list".
+     *
+     * @param  iterable<int, Model>  $records
+     */
+    public static function listColumns(string $area, iterable $records): CustomFieldColumns
+    {
+        return self::columns(self::fields($area)->where('show_in_list', true)->values(), $records);
+    }
+
+    /**
+     * Columns for an export: every field of the area.
+     *
+     * @param  iterable<int, Model>  $records
+     */
+    public static function exportColumns(string $area, iterable $records): CustomFieldColumns
+    {
+        return self::columns(self::fields($area), $records);
+    }
+
+    /**
+     * Adds "or a custom field of the area contains this" to a list's search.
+     * Yes-or-no fields are left out: their stored 0 and 1 would match numbers.
+     *
+     * @param  Builder<Model>  $match  The search's grouped where.
+     * @param  string  $like  A pattern from Like::contains() of the lower-cased term.
+     * @return Builder<Model>
+     */
+    public static function orWhereValueLike(Builder $match, string $area, string $like): Builder
+    {
+        return $match->orWhereIn($match->qualifyColumn($match->getModel()->getKeyName()), CustomFieldValue::query()
+            ->select('record_id')
+            ->whereIn('custom_field_id', CustomField::where('area', $area)->where('type', '!=', 'yes_no')->select('id'))
+            ->whereRaw('lower(value) like ? escape \'!\'', [$like]));
+    }
+
+    /**
+     * @param  Collection<int, CustomField>  $fields
+     * @param  iterable<int, Model>  $records
+     */
+    private static function columns(Collection $fields, iterable $records): CustomFieldColumns
+    {
+        $ids = collect($records)->map(fn (Model $record): mixed => $record->getKey())->unique()->values();
+        if ($fields->isEmpty() || $ids->isEmpty()) {
+            return new CustomFieldColumns($fields, []);
+        }
+
+        $stored = [];
+        CustomFieldValue::query()
+            ->whereIn('custom_field_id', $fields->modelKeys())
+            ->when($ids->count() <= self::MAX_IDS_PER_QUERY, fn ($query) => $query->whereIn('record_id', $ids->all()))
+            ->get(['custom_field_id', 'record_id', 'value'])
+            ->each(function (CustomFieldValue $value) use (&$stored): void {
+                $stored[$value->record_id][$value->custom_field_id] = $value->value;
+            });
+
+        return new CustomFieldColumns($fields, $stored);
     }
 
     /**
