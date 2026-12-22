@@ -9,6 +9,7 @@ use App\Models\Warehouse;
 use App\Support\Csv;
 use App\Support\CurrentUser;
 use App\Support\Like;
+use App\Support\QrLabels;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,11 +54,12 @@ class StockController extends Controller
     }
 
     /**
-     * Shelf labels: each item's SKU as a QR code, for scanning at stocktakes.
+     * Shelf labels: each item's SKU as a QR code, for scanning at stocktakes,
+     * a page of labels at a time.
      */
     public function labels(): View
     {
-        return view('stock.labels', ['items' => StockItem::orderBy('name')->limit(500)->get(['id', 'sku', 'name', 'unit'])]);
+        return view('stock.labels', ['items' => StockItem::orderBy('name')->orderBy('id')->paginate(QrLabels::PER_PAGE, ['id', 'sku', 'name', 'unit'])->withQueryString()]);
     }
 
     public function create(): View

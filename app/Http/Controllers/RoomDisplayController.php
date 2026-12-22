@@ -14,7 +14,8 @@ use Illuminate\View\View;
 /**
  * The screen outside a meeting room: free or busy, until when, and what's
  * next today. No sign-in; the room's secret link is the key, so it shows
- * only this room's bookings, by title.
+ * only this room's bookings, by title, or as just "Booked" if the room
+ * keeps titles private.
  */
 class RoomDisplayController extends Controller
 {
@@ -24,7 +25,7 @@ class RoomDisplayController extends Controller
     public function show(string $token): View
     {
         $room = Room::with('building')->where('display_token', hash('sha256', $token))->firstOrFail();
-        $today = $room->bookings()->where('starts_at', '<', today()->addDay())->where('ends_at', '>', now())->orderBy('starts_at')->get(['id', 'room_id', 'title', 'starts_at', 'ends_at']);
+        $today = $room->bookings()->where('starts_at', '<', today()->addDay())->where('ends_at', '>', now())->orderBy('starts_at')->get($room->display_hides_titles ? ['id', 'room_id', 'starts_at', 'ends_at'] : ['id', 'room_id', 'title', 'starts_at', 'ends_at']);
         $current = $today->first(fn (RoomBooking $booking): bool => $booking->starts_at->lte(now()));
 
         return view('rooms.display', [

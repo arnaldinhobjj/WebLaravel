@@ -20,7 +20,7 @@
     <section class="room-display-now" aria-live="polite">
         @if ($current)
             <p class="room-display-state">Busy</p>
-            <p class="room-display-title">{{ $current->title }}</p>
+            <p class="room-display-title">{{ $room->display_hides_titles ? 'Booked' : $current->title }}</p>
             <p>Until {{ $busyUntil->format('H:i') }}</p>
         @else
             <p class="room-display-state">Free</p>
@@ -35,7 +35,7 @@
         @else
             <ul>
                 @foreach ($upcoming as $booking)
-                    <li><span>{{ $booking->starts_at->format('H:i') }}–{{ $booking->ends_at->isSameDay($booking->starts_at) ? $booking->ends_at->format('H:i') : $booking->ends_at->format('j M H:i') }}</span> {{ $booking->title }}</li>
+                    <li><span>{{ $booking->starts_at->format('H:i') }}–{{ $booking->ends_at->isSameDay($booking->starts_at) ? $booking->ends_at->format('H:i') : $booking->ends_at->format('j M H:i') }}</span> {{ $room->display_hides_titles ? 'Booked' : $booking->title }}</li>
                 @endforeach
             </ul>
         @endif

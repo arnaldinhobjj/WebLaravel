@@ -6,7 +6,7 @@
     <div class="page-head no-print">
         <div>
             <h2 class="section-title">QR labels: {{ $label }}</h2>
-            <p class="page-sub">{{ $items->count() }} {{ str('label')->plural($items->count()) }}. Print on A4 sticker sheets, then stick each on its item.</p>
+            <p class="page-sub">{{ $items->total() }} {{ str('label')->plural($items->total()) }}. Print on A4 sticker sheets, then stick each on its item.@if ($items->hasPages()) Showing {{ $items->firstItem() }}–{{ $items->lastItem() }}: print each page in turn.@endif</p>
         </div>
         <div class="page-head-actions">
             <a href="{{ route('qr.labels.index') }}" class="btn">All registers</a>
@@ -29,5 +29,6 @@
                 </li>
             @endforeach
         </ul>
+        <div class="no-print">{{ $items->links() }}</div>
     @endif
 @endsection

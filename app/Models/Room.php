@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * A meeting or training room people can book.
  */
-#[Fillable(['name', 'building_id', 'capacity', 'features'])]
+#[Fillable(['name', 'building_id', 'capacity', 'features', 'display_hides_titles'])]
 #[Hidden(['display_token'])]
 class Room extends Model
 {
@@ -30,7 +30,7 @@ class Room extends Model
      */
     protected function casts(): array
     {
-        return ['building_id' => 'integer', 'capacity' => 'integer'];
+        return ['building_id' => 'integer', 'capacity' => 'integer', 'display_hides_titles' => 'boolean'];
     }
 
     /**
