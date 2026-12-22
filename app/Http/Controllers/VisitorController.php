@@ -9,6 +9,7 @@ use App\Services\Email\Mailer;
 use App\Support\AppUrl;
 use App\Support\Csv;
 use App\Support\CurrentUser;
+use App\Support\Webhooks;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -88,7 +89,7 @@ class VisitorController extends Controller
         }, 'visitors-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    public function store(Request $request, Mailer $mailer): RedirectResponse
+    public function store(Request $request, Mailer $mailer, Webhooks $webhooks): RedirectResponse
     {
         $data = $request->validate($this->rules() + ['arrived_now' => ['boolean'], 'send_invite' => ['boolean']]);
         $arrivedNow = (bool) ($data['arrived_now'] ?? false);
@@ -103,6 +104,7 @@ class VisitorController extends Controller
 
         if ($arrivedNow) {
             $this->tellHost($visitor, $me, $mailer);
+            $webhooks->visitor('visitor.arrived', $visitor);
         }
         if ($sendInvite) {
             $this->sendInvite($visitor, $me, $mailer);
@@ -142,7 +144,7 @@ class VisitorController extends Controller
         return redirect()->route('visitors.index', ['view' => 'all'])->with('status', "Saved {$visitor->name}’s visit.");
     }
 
-    public function signIn(Request $request, Visitor $visitor, Mailer $mailer): RedirectResponse
+    public function signIn(Request $request, Visitor $visitor, Mailer $mailer, Webhooks $webhooks): RedirectResponse
     {
         if (! $visitor->isExpected()) {
             return back()->with('status', "{$visitor->name} is already signed in.");
@@ -156,6 +158,7 @@ class VisitorController extends Controller
         }
         $visitor->forceFill($changes)->syncOriginal();
         $this->tellHost($visitor, CurrentUser::get(), $mailer);
+        $webhooks->visitor('visitor.arrived', $visitor);
 
         return back()->with('status', "{$visitor->name} is signed in.".($visitor->host ? " We’ve let {$visitor->host->name} know." : ''));
     }

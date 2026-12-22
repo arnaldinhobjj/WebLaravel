@@ -10,6 +10,7 @@ use App\Services\Email\Mailer;
 use App\Support\AppUrl;
 use App\Support\VisitorAgreement;
 use App\Support\VisitorKiosk;
+use App\Support\Webhooks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -35,7 +36,7 @@ class VisitorKioskController extends Controller
         ]);
     }
 
-    public function signIn(Request $request, string $token, Mailer $mailer): RedirectResponse
+    public function signIn(Request $request, string $token, Mailer $mailer, Webhooks $webhooks): RedirectResponse
     {
         abort_unless(VisitorKiosk::accepts($token), 404);
         $data = $request->validate([
@@ -55,10 +56,14 @@ class VisitorKioskController extends Controller
         $visitor = Visitor::whereNull('arrived_at')->where('host_id', $host->id)->whereDate('expected_at', today())
             ->whereRaw('lower(name) = ?', [mb_strtolower(trim($data['name']))])->first();
         if ($visitor !== null) {
-            Visitor::whereKey($visitor->id)->whereNull('arrived_at')->update(['arrived_at' => now(), 'updated_at' => now(), ...$this->agreed()]);
+            $arrived = Visitor::whereKey($visitor->id)->whereNull('arrived_at')->update(['arrived_at' => now(), 'updated_at' => now(), ...$this->agreed()]) > 0;
         } else {
             $visitor = Visitor::create(['name' => trim($data['name']), 'company' => $data['company'] ?? null, 'host_id' => $host->id, 'purpose' => 'Signed in at reception', 'arrived_at' => now()]);
             $visitor->forceFill($this->agreed())->save();
+            $arrived = true;
+        }
+        if ($arrived) {
+            $webhooks->visitor('visitor.arrived', $visitor->refresh());
         }
 
         $this->tellHost($visitor, $host, $mailer);
@@ -69,7 +74,7 @@ class VisitorKioskController extends Controller
     /**
      * Signs in an expected visitor by the code on their pass, scanned or typed.
      */
-    public function signInWithPass(Request $request, string $token, Mailer $mailer): RedirectResponse
+    public function signInWithPass(Request $request, string $token, Mailer $mailer, Webhooks $webhooks): RedirectResponse
     {
         abort_unless(VisitorKiosk::accepts($token), 404);
         $data = Validator::make($request->all(), ['code' => ['required', 'string', 'max:40'], ...$this->agreementRule()], ['agree.accepted' => 'Please read and agree to the site rules.'])->validateWithBag('pass');
@@ -81,8 +86,11 @@ class VisitorKioskController extends Controller
         if ($visitor->isOnSite()) {
             return redirect()->route('kiosk.show', $token)->with('status', "Welcome back, {$visitor->name}. You’re already signed in.");
         }
-        if (Visitor::whereKey($visitor->id)->whereNull('arrived_at')->update(['arrived_at' => now(), 'updated_at' => now(), ...$this->agreed()]) > 0 && $visitor->host !== null && $visitor->host->isActive()) {
-            $this->tellHost($visitor, $visitor->host, $mailer);
+        if (Visitor::whereKey($visitor->id)->whereNull('arrived_at')->update(['arrived_at' => now(), 'updated_at' => now(), ...$this->agreed()]) > 0) {
+            $webhooks->visitor('visitor.arrived', $visitor->refresh());
+            if ($visitor->host !== null && $visitor->host->isActive()) {
+                $this->tellHost($visitor, $visitor->host, $mailer);
+            }
         }
 
         return redirect()->route('kiosk.show', $token)->with('status', "Welcome, {$visitor->name}.".($visitor->host ? " We’ve told {$visitor->host->name} you’re here." : ' Please let reception know you’ve arrived.'));

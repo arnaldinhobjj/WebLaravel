@@ -5,13 +5,17 @@ namespace Tests\Feature;
 use App\Enums\DashboardVisibility;
 use App\Enums\DashboardWidgetType;
 use App\Models\Dashboard;
+use App\Models\FirstAidTreatment;
 use App\Models\Incident;
 use App\Models\Inspection;
 use App\Models\InspectionTemplate;
+use App\Models\MaintenanceTask;
 use App\Models\Tag;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Models\WorkPermit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class MonthlyTrendsWidgetTest extends TestCase
@@ -50,11 +54,48 @@ class MonthlyTrendsWidgetTest extends TestCase
             ->assertSeeInOrder(['Tickets opened', '1 in 6 months', 'December 2026: 1'])->assertDontSee('Incidents reported');
 
         $this->actingAs(User::factory()->create())->get(route('dashboards.show', $dashboard))->assertOk()
-            ->assertSee('You don’t have access to tickets, incidents or inspections.');
+            ->assertSee(DashboardWidgetType::TREND_DENIED);
 
         $outsider = User::factory()->create();
         $own = Dashboard::factory()->create(['user_id' => $outsider->id]);
         $this->actingAs($outsider)->post(route('dashboards.widgets.store', $own), ['type' => 'monthly_trends'])
-            ->assertSessionHasErrors(['type' => 'You don’t have access to tickets, incidents or inspections.']);
+            ->assertSessionHasErrors(['type' => DashboardWidgetType::TREND_DENIED]);
+    }
+
+    public function test_first_aid_permits_and_late_maintenance_each_show_only_to_who_may_see_them(): void
+    {
+        $this->travelTo('2026-12-10 09:00:00');
+        Tag::everyone()->update(['permissions' => ['dashboards.view', 'dashboards.create', 'dashboards.edit']]);
+        $owner = User::factory()->withPermissions('first_aid.view')->create();
+        FirstAidTreatment::create(['occurred_at' => '2026-11-03 10:00', 'patient_name' => 'Visitor', 'injury' => 'Cut', 'treatment' => 'Plaster', 'outcome' => 'work']);
+        FirstAidTreatment::create(['occurred_at' => '2026-05-20 10:00', 'patient_name' => 'Visitor', 'injury' => 'Cut', 'treatment' => 'Plaster', 'outcome' => 'work']);
+        WorkPermit::factory()->create(['status' => 'approved', 'decided_at' => '2026-12-01 08:00']);
+        WorkPermit::factory()->create(['status' => 'closed', 'decided_at' => '2026-10-07 08:00']);
+        WorkPermit::factory()->create(['status' => 'rejected', 'decided_at' => '2026-12-02 08:00']);
+        WorkPermit::factory()->create(['status' => 'requested', 'decided_at' => null]);
+
+        // Done on time, then two days after it fell due in October, and overdue again since 2 December. One was never done, one is due today. A log from before the due date was kept is judged by the one before it.
+        $task = MaintenanceTask::factory()->create(['every_days' => 30, 'next_due_on' => '2026-10-01']);
+        $task->markDone(Carbon::parse('2026-10-01'), $owner);
+        $task->markDone(Carbon::parse('2026-11-02'), $owner);
+        $older = MaintenanceTask::factory()->create(['every_days' => 7]);
+        MaintenanceTask::factory()->create(['next_due_on' => '2026-09-15']);
+        MaintenanceTask::factory()->create(['next_due_on' => '2026-12-10']);
+        $older->logs()->create(['done_on' => '2026-08-01']);
+        $older->logs()->create(['done_on' => '2026-08-12']);
+        $older->logs()->create(['done_on' => '2026-08-19']);
+
+        $dashboard = Dashboard::factory()->create(['user_id' => $owner->id]);
+        $this->actingAs($owner)->post(route('dashboards.widgets.store', $dashboard), ['type' => 'monthly_trends'])->assertSessionHasNoErrors();
+        $dashboard->update(['visibility' => DashboardVisibility::Shared]);
+        $this->get(route('dashboards.show', $dashboard))->assertOk()
+            ->assertSeeInOrder(['First aid given', '1 in 6 months', 'November 2026: 1'])
+            ->assertDontSee('Permits approved')->assertDontSee('Maintenance overdue');
+
+        $this->actingAs(User::factory()->withPermissions('work_permits.view')->create())->get(route('dashboards.show', $dashboard))->assertOk()
+            ->assertSeeInOrder(['Permits approved', '2 in 6 months', 'October 2026: 1', 'December 2026: 1'])->assertDontSee('First aid given');
+
+        $this->actingAs(User::factory()->withPermissions('maintenance.view')->create())->get(route('dashboards.show', $dashboard))->assertOk()
+            ->assertSeeInOrder(['Maintenance overdue', '4 in 6 months', 'August 2026: 1', 'September 2026: 1', 'October 2026: 1', 'November 2026: 0', 'December 2026: 1'])->assertDontSee('Permits approved');
     }
 }

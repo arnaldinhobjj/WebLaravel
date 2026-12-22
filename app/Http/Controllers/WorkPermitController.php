@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Building;
 use App\Models\WorkPermit;
 use App\Support\CurrentUser;
+use App\Support\Webhooks;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -80,7 +81,7 @@ class WorkPermitController extends Controller
         return view('permits.show', ['permit' => $permit, 'me' => CurrentUser::get()]);
     }
 
-    public function decide(Request $request, WorkPermit $permit): RedirectResponse
+    public function decide(Request $request, WorkPermit $permit, Webhooks $webhooks): RedirectResponse
     {
         $me = CurrentUser::get();
         abort_unless($permit->canBeDecidedBy($me), 403);
@@ -97,6 +98,9 @@ class WorkPermitController extends Controller
             'status' => $data['decision'] === 'approve' ? 'approved' : 'rejected', 'decided_by_id' => $me->id, 'decided_at' => now(),
             'decision_note' => $data['decision_note'] ?? null,
         ]);
+        if ($permit->status === 'approved') {
+            $webhooks->permit('permit.approved', $permit);
+        }
 
         return redirect()->route('permits.show', $permit)->with('status', $data['decision'] === 'approve' ? "Approved {$permit->reference()}." : "Rejected {$permit->reference()}.");
     }
