@@ -13,6 +13,7 @@
             <p class="page-sub">What Fort Vale owns, where it is and who has it.</p>
         </div>
         <div class="page-head-actions">
+            <x-export-links :url="route('reports.exports.register', 'equipment')" />
             @can('equipment.create')
                 <a href="{{ route('imports.show', 'equipment') }}" class="btn">Import CSV</a>
                 <a href="{{ route('equipment.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> Add equipment</a>
@@ -64,7 +65,7 @@
     @else
         <div class="card table-scroll">
             <table class="access-table">
-                <thead><tr><th>Asset tag</th><th>Equipment</th><th>Status</th><th>Where</th><th>With</th><th>Warranty</th></tr></thead>
+                <thead><tr><th>Asset tag</th><th>Equipment</th><th>Status</th><th>Where</th><th>With</th><th>Warranty</th><x-custom-field-headings :columns="$customColumns" /></tr></thead>
                 <tbody>
                     @foreach ($equipment as $item)
                         <tr>
@@ -92,6 +93,7 @@
                                     <span class="muted">—</span>
                                 @endif
                             </td>
+                            <x-custom-field-cells :columns="$customColumns" :record="$item" />
                         </tr>
                     @endforeach
                 </tbody>

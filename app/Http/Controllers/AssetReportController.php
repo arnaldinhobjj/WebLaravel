@@ -4,6 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Equipment;
 use App\Support\Csv;
+use App\Support\CurrentUser;
+use App\Support\CustomFieldColumns;
+use App\Support\CustomFields;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -40,16 +44,22 @@ class AssetReportController extends Controller
         ]);
     }
 
+    /**
+     * The report's items, then their custom fields for those who may see equipment.
+     */
     public function export(): StreamedResponse
     {
         $equipment = $this->equipment()->sortBy('asset_tag');
+        $custom = CurrentUser::get()->can('equipment.view')
+            ? CustomFields::exportColumns('equipment', $equipment)
+            : new CustomFieldColumns(new EloquentCollection, []);
 
-        return response()->streamDownload(function () use ($equipment) {
+        return response()->streamDownload(function () use ($equipment, $custom) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Asset tag', 'Name', 'Category', 'Status', 'Building', 'Bought', 'Cost', 'Useful life (years)', 'Book value', 'Warranty ends', 'Residual value'], escape: '');
+            fputcsv($out, ['Asset tag', 'Name', 'Category', 'Status', 'Building', 'Bought', 'Cost', 'Useful life (years)', 'Book value', 'Warranty ends', 'Residual value', ...$custom->exportHeadings()], escape: '');
             foreach ($equipment as $item) {
                 $book = $item->bookValueCents();
-                fputcsv($out, array_map(Csv::safe(...), [
+                fputcsv($out, [...array_map(Csv::safe(...), [
                     $item->asset_tag, $item->name, $item->categoryLabel(), $item->statusLabel(), $item->building?->label(),
                     $item->purchased_on?->toDateString(),
                     $item->purchase_cost_cents === null ? null : number_format($item->purchase_cost_cents / 100, 2, '.', ''),
@@ -57,7 +67,7 @@ class AssetReportController extends Controller
                     $book === null ? null : number_format($book / 100, 2, '.', ''),
                     $item->warranty_ends_on?->toDateString(),
                     $item->residual_cents === null ? null : number_format($item->residual_cents / 100, 2, '.', ''),
-                ]), escape: '');
+                ]), ...$custom->exportValuesFor($item)], escape: '');
             }
             fclose($out);
         }, 'assets-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

@@ -17,4 +17,10 @@ class Csv
 
         return preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value;
     }
+
+    /** Whether the cell is a plain number, such as -18.5, which is no formula. */
+    public static function isNumber(string $value): bool
+    {
+        return preg_match('/^-?\d+(\.\d+)?$/D', $value) === 1;
+    }
 }

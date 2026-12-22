@@ -2,22 +2,32 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Building;
 use App\Models\BuildingCertificate;
 use App\Models\Contract;
+use App\Models\Equipment;
 use App\Models\FgasUnit;
 use App\Models\Gift;
 use App\Models\InsuranceClaim;
 use App\Models\InsurancePolicy;
 use App\Models\InterestDeclaration;
 use App\Models\SoftwareSubscription;
+use App\Models\Supplier;
+use App\Models\Vehicle;
 use App\Support\Csv;
 use App\Support\CurrentUser;
+use App\Support\CustomFields;
+use Closure;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * CSV downloads of whole registers, for audits, insurers and finance:
- * contracts, insurance, software subscriptions, building certificates,
- * F-gas units, gifts and hospitality, and declarations of interest.
+ * equipment, suppliers, vehicles, buildings, contracts, insurance, software
+ * subscriptions, building certificates, F-gas units, gifts and hospitality,
+ * and declarations of interest. Registers of a kind of record that can have
+ * custom fields end with a column for each of them.
  */
 class RegisterExportController extends Controller
 {
@@ -27,6 +37,10 @@ class RegisterExportController extends Controller
      * @var array<string, string>
      */
     public const REGISTERS = [
+        'equipment' => 'equipment.view',
+        'suppliers' => 'suppliers.view',
+        'vehicles' => 'fleet.view',
+        'buildings' => 'buildings.view',
         'contracts' => 'contracts.view',
         'insurance' => 'insurance.view',
         'subscriptions' => 'subscriptions.view',
@@ -47,10 +61,76 @@ class RegisterExportController extends Controller
             $out = fopen('php://output', 'w');
             fputcsv($out, $headings, escape: '');
             foreach ($rows as $row) {
-                fputcsv($out, array_map(fn (mixed $cell): mixed => is_string($cell) ? Csv::safe($cell) : $cell, $row), escape: '');
+                fputcsv($out, array_map(fn (mixed $cell): mixed => is_string($cell) && ! Csv::isNumber($cell) ? Csv::safe($cell) : $cell, $row), escape: '');
             }
             fclose($out);
         }, $register.'-'.today()->toDateString().'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * The columns of the equipment list, with location and warranty date in full.
+     *
+     * @return array{0: list<string>, 1: iterable<list<mixed>>}
+     */
+    private function equipment(): array
+    {
+        return $this->withCustomFields('equipment',
+            ['Asset tag', 'Name', 'Category', 'Status', 'Building', 'Location', 'With', 'Warranty ends'],
+            Equipment::with(['building', 'assignedTo'])->orderBy('asset_tag')->get(),
+            fn (Equipment $item): array => [
+                $item->asset_tag, $item->name, $item->categoryLabel(), $item->statusLabel(), $item->building?->label() ?? '', $item->location ?? '',
+                $item->assignedTo?->name ?? '', $item->warranty_ends_on?->toDateString() ?? '',
+            ],
+        );
+    }
+
+    /**
+     * The columns of the suppliers list.
+     *
+     * @return array{0: list<string>, 1: iterable<list<mixed>>}
+     */
+    private function suppliers(): array
+    {
+        return $this->withCustomFields('suppliers',
+            ['Name', 'Category', 'Status', 'Score (out of 5)', 'Ratings', 'Contact', 'Phone', 'Account'],
+            Supplier::withCount('ratings')->withAvg('ratings', 'quality')->withAvg('ratings', 'delivery')->withAvg('ratings', 'price')->orderBy('name')->get(),
+            fn (Supplier $supplier): array => [
+                $supplier->name, $supplier->categoryLabel(), $supplier->statusLabel(),
+                $supplier->ratings_count > 0 ? Supplier::overallScore((float) $supplier->ratings_avg_quality, (float) $supplier->ratings_avg_delivery, (float) $supplier->ratings_avg_price) : '',
+                $supplier->ratings_count, $supplier->contact_name ?? '', $supplier->phone ?? '', $supplier->account_number ?? '',
+            ],
+        );
+    }
+
+    /**
+     * The columns of the fleet list, and the status that its tabs split on.
+     *
+     * @return array{0: list<string>, 1: iterable<list<mixed>>}
+     */
+    private function vehicles(): array
+    {
+        return $this->withCustomFields('vehicles',
+            ['Registration', 'Make and model', 'Kind', 'Status', 'Driver', 'MOT due', 'Service due', 'Mileage'],
+            Vehicle::with(['driver', 'latestReading'])->orderBy('registration')->get(),
+            fn (Vehicle $vehicle): array => [
+                $vehicle->registration, $vehicle->make_model, $vehicle->kindLabel(), $vehicle->statusLabel(), $vehicle->driver?->name ?? 'Pool',
+                $vehicle->mot_due_on?->toDateString() ?? '', $vehicle->service_due_on?->toDateString() ?? '', $vehicle->latestReading?->odometer ?? '',
+            ],
+        );
+    }
+
+    /**
+     * The columns of the buildings list.
+     *
+     * @return array{0: list<string>, 1: iterable<list<mixed>>}
+     */
+    private function buildings(): array
+    {
+        return $this->withCustomFields('buildings',
+            ['Name', 'Code', 'Address', 'Contact'],
+            Building::with('contact')->orderBy('name')->get(),
+            fn (Building $building): array => [$building->name, $building->code ?? '', $building->address ?? '', $building->contact?->name ?? ''],
+        );
     }
 
     /**
@@ -58,14 +138,35 @@ class RegisterExportController extends Controller
      */
     private function contracts(): array
     {
-        return [
+        return $this->withCustomFields('contracts',
             ['Title', 'Supplier', 'Reference', 'Starts', 'Current term ends', 'Notice (days)', 'Notice by', 'Renews by itself', 'Renews for (months)', 'Yearly value', 'Owner', 'State'],
-            Contract::with(['supplier', 'owner'])->orderBy('title')->get()->map(fn (Contract $contract): array => [
+            Contract::with(['supplier', 'owner'])->orderBy('title')->get(),
+            fn (Contract $contract): array => [
                 $contract->title, $contract->supplier?->name ?? '', $contract->reference ?? '', $contract->starts_on?->toDateString() ?? '',
                 $contract->currentEnd()?->toDateString() ?? '', $contract->notice_days, $contract->noticeBy()?->toDateString() ?? '',
                 $contract->auto_renews ? 'yes' : 'no', $contract->auto_renews ? $contract->renewal_months : '', $this->money($contract->annual_value_cents),
                 $contract->owner?->name ?? '', $contract->stateLabel(),
-            ]),
+            ],
+        );
+    }
+
+    /**
+     * A register's own columns followed by one for each custom field of its area.
+     *
+     * @template TRecord of Model
+     *
+     * @param  list<string>  $headings
+     * @param  Collection<int, TRecord>  $records
+     * @param  Closure(TRecord): list<mixed>  $row
+     * @return array{0: list<string>, 1: iterable<list<mixed>>}
+     */
+    private function withCustomFields(string $area, array $headings, Collection $records, Closure $row): array
+    {
+        $custom = CustomFields::exportColumns($area, $records);
+
+        return [
+            [...$headings, ...$custom->exportHeadings()],
+            $records->map(fn (Model $record): array => [...$row($record), ...$custom->exportValuesFor($record)]),
         ];
     }
 
