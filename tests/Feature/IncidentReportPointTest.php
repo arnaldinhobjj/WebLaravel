@@ -8,10 +8,14 @@ use App\Models\IncidentReportPoint;
 use App\Models\StoredFile;
 use App\Models\User;
 use App\Notifications\DueDateReminder;
+use App\Services\Files\FileStore;
+use App\Support\AnonymousPhoto;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Mockery\MockInterface;
+use RuntimeException;
 use Tests\TestCase;
 
 class IncidentReportPointTest extends TestCase
@@ -164,5 +168,38 @@ class IncidentReportPointTest extends TestCase
 
         $this->assertSame([0, 0], [Incident::count(), StoredFile::count()]);
         $this->get(route('report.show', $point->token))->assertSee('enctype="multipart/form-data"', false)->assertSee('name="photo"', false);
+    }
+
+    public function test_blocks_that_arent_part_of_the_image_are_dropped(): void
+    {
+        $jpeg = UploadedFile::fake()->image('x.jpg', 40, 30)->getContent();
+        $block = fn (int $marker, string $data): string => "\xFF".chr($marker).pack('n', strlen($data) + 2).$data;
+        $adobe = "Adobe\x00\x64\x00\x00\x00\x00\x01";
+
+        $cleaned = AnonymousPhoto::clean("\xFF\xD8".$block(0xEE, $adobe.'Jo Bloggs').$block(0xEE, 'Jo Bloggs').$block(0xF0, 'Jo Bloggs').$block(0xDC, 'Jo Bloggs').substr($jpeg, 2));
+        $this->assertStringNotContainsString('Jo Bloggs', $cleaned['bytes']);
+        $this->assertSame(1, substr_count($cleaned['bytes'], $block(0xEE, $adobe)));
+        $this->assertNotFalse(@imagecreatefromstring($cleaned['bytes']));
+
+        $png = UploadedFile::fake()->image('x.png', 20, 20)->getContent();
+        $this->assertNotNull(AnonymousPhoto::clean($png));
+        $ending = 'Jo Bloggs';
+        $this->assertNull(AnonymousPhoto::clean(substr($png, 0, -12).pack('N', strlen($ending)).'IEND'.$ending.pack('N', crc32('IEND'.$ending))));
+    }
+
+    public function test_a_report_still_reaches_investigators_when_its_photo_cant_be_stored(): void
+    {
+        Notification::fake();
+        $investigator = User::factory()->withPermissions('incidents.view_all', 'incidents.edit')->create();
+        $point = IncidentReportPoint::createPoster('Canteen', null);
+        $this->partialMock(FileStore::class, fn (MockInterface $mock) => $mock->shouldReceive('attach')->once()->andThrow(new RuntimeException('Storage is down')));
+
+        $this->post(route('report.submit', $point->token), [
+            'type' => 'other', 'title' => 'Wet floor', 'description' => 'No sign out',
+            'occurred_at' => now()->subHour()->format('Y-m-d\TH:i'), 'photo' => UploadedFile::fake()->image('photo.jpg', 40, 30),
+        ])->assertSessionHasNoErrors()->assertSessionHas('status', 'Thank you. Your report has been sent to the safety team, but the photo couldn’t be saved.');
+
+        $this->assertTrue(Incident::sole()->notes()->where('change', 'sent a photo with this report, but it couldn’t be stored')->exists());
+        Notification::assertSentTo($investigator, DueDateReminder::class);
     }
 }

@@ -107,6 +107,21 @@ class InspectionScheduleTest extends TestCase
         $this->assertSame([2, '2025-06-01'], [$schedule->fresh()->interval, $schedule->fresh()->next_due_on->toDateString()]);
     }
 
+    public function test_a_form_opened_before_an_inspection_was_finished_doesnt_undo_the_next_due_date(): void
+    {
+        $schedule = InspectionSchedule::create(['inspection_template_id' => $this->template->id, 'location' => 'Canteen', 'interval' => 1, 'unit' => 'month', 'next_due_on' => '2026-12-14']);
+        $fields = ['inspection_template_id' => $this->template->id, 'location' => 'Yard', 'unit' => 'month', 'shown_due_on' => '2026-12-14', 'next_due_on' => '2026-12-14'];
+        $this->actingAs($this->manager)->get(route('inspections.schedule.edit', $schedule))->assertSee('name="shown_due_on" value="2026-12-14"', false);
+        $schedule->update(['next_due_on' => '2027-01-14']);
+
+        // Also after the form came back with an error on another field.
+        $this->from(route('inspections.schedule.edit', $schedule))->put(route('inspections.schedule.update', $schedule), $fields + ['interval' => 0])->assertSessionHasErrors('interval');
+        $this->get(route('inspections.schedule.edit', $schedule))->assertSee('name="shown_due_on" value="2026-12-14"', false);
+
+        $this->put(route('inspections.schedule.update', $schedule), $fields + ['interval' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(['Yard', '2027-01-14'], [$schedule->fresh()->location, $schedule->fresh()->next_due_on->toDateString()]);
+    }
+
     public function test_only_people_who_edit_inspections_edit_schedules(): void
     {
         $schedule = InspectionSchedule::create(['inspection_template_id' => $this->template->id, 'interval' => 1, 'unit' => 'month', 'next_due_on' => '2026-12-20']);

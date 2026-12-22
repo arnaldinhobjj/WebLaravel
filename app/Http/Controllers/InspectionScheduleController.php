@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -108,16 +109,17 @@ class InspectionScheduleController extends Controller
     }
 
     /**
-     * The fields of the schedule form. A next due date left as it was is
-     * accepted however long overdue it is.
+     * The fields of the schedule form. A next due date left as the form showed
+     * it isn't written back, so it can be long overdue, and saving a form opened
+     * before an inspection was finished doesn't undo the move to the next date.
      *
      * @return array<string, mixed>
      */
     private function validated(Request $request, ?InspectionSchedule $schedule = null): array
     {
-        $dueDateUnchanged = $schedule !== null && $request->input('next_due_on') === $schedule->next_due_on->toDateString();
+        $dueDateUnchanged = $schedule !== null && $request->input('next_due_on') === $request->input('shown_due_on', $schedule->next_due_on->toDateString());
 
-        return $request->validate([
+        $data = $request->validate([
             'inspection_template_id' => ['required', 'integer', Rule::exists(InspectionTemplate::class, 'id')],
             'building_id' => ['nullable', 'integer', Rule::exists(Building::class, 'id')],
             'location' => ['nullable', 'string', 'max:160'],
@@ -128,5 +130,7 @@ class InspectionScheduleController extends Controller
                 ? ['required', 'date_format:Y-m-d']
                 : ['required', 'date_format:Y-m-d', 'after:'.today()->subYear()->toDateString(), 'before:'.today()->addYears(5)->toDateString()],
         ], [], ['inspection_template_id' => 'checklist', 'next_due_on' => 'next due date']);
+
+        return $dueDateUnchanged ? Arr::except($data, 'next_due_on') : $data;
     }
 }

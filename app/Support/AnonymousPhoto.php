@@ -4,10 +4,12 @@ namespace App\Support;
 
 /**
  * Cleans a photo sent with an anonymous report so it can't give the reporter
- * away. JPEG and PNG files are rebuilt from their image data alone: camera
- * details, GPS position, dates, comments, thumbnails, colour profiles and
- * anything stuck on after the end of the image are all left behind. The only
- * thing kept from a JPEG's EXIF block is which way up the photo goes.
+ * away. JPEG and PNG files are rebuilt from the blocks that draw the image:
+ * camera details, GPS position, dates, comments, thumbnails, colour profiles
+ * and anything stuck on after the end of the image are all left behind. The
+ * only thing kept from a JPEG's EXIF block is which way up the photo goes.
+ * The compressed image data itself is copied, not redrawn, so bytes someone
+ * hid inside it on purpose stay.
  *
  * Works on the bytes alone, so it needs no image extension, and refuses
  * anything it can't read as a whole JPEG or PNG.
@@ -20,8 +22,22 @@ class AnonymousPhoto
     /** @var array<string, string> mime => extension */
     public const TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png'];
 
-    /** PNG chunks that only describe how to draw the pixels. Everything else goes. */
-    private const PNG_KEPT = ['IHDR', 'PLTE', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'IDAT', 'IEND'];
+    /** JPEG frame headers, one for each way of coding the image. */
+    private const JPEG_FRAMES = [0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF];
+
+    /** The other JPEG blocks needed to decode it: DHT, DAC, SOS, DQT and DRI. Everything else goes. */
+    private const JPEG_KEPT = [0xC4, 0xCC, 0xDA, 0xDB, 0xDD];
+
+    /**
+     * PNG chunks that only describe how to draw the pixels, with the shortest
+     * and longest each can be. Everything else goes.
+     *
+     * @var array<string, array{int, int}>
+     */
+    private const PNG_KEPT = [
+        'IHDR' => [13, 13], 'PLTE' => [3, 768], 'tRNS' => [1, 256], 'gAMA' => [4, 4],
+        'cHRM' => [32, 32], 'sRGB' => [1, 1], 'IDAT' => [0, PHP_INT_MAX], 'IEND' => [0, 0],
+    ];
 
     /**
      * The cleaned photo, or null when it isn't a JPEG or PNG that can be read.
@@ -49,8 +65,9 @@ class AnonymousPhoto
 
     /**
      * Keeps the markers needed to decode the image (tables, frame and scan
-     * headers and the scan data) and drops every APPn block except Adobe's
-     * colour-transform one, every comment and anything after the end.
+     * headers and the scan data) and drops every other block, every comment
+     * and anything after the end. Adobe's colour-transform block is written
+     * afresh with only the transform in it.
      */
     private static function cleanJpeg(string $bytes): ?string
     {
@@ -59,6 +76,8 @@ class AnonymousPhoto
         $orientation = null;
         $position = 2;
         $sawFrame = false;
+        $sawScan = false;
+        $sawAdobe = false;
 
         while ($position < $length) {
             if ($bytes[$position] !== "\xFF") {
@@ -75,9 +94,9 @@ class AnonymousPhoto
             $position++;
 
             if ($marker === 0xD9) {
-                return $sawFrame ? self::withOrientation($out, $orientation)."\xFF\xD9" : null;
+                return $sawFrame && $sawScan ? self::withOrientation($out, $orientation)."\xFF\xD9" : null;
             }
-            if ($marker === 0x01 || ($marker >= 0xD0 && $marker <= 0xD7)) {
+            if ($marker === 0x01 || ($marker >= 0xD0 && $marker <= 0xD8)) {
                 return null;
             }
             if ($position + 2 > $length) {
@@ -93,15 +112,19 @@ class AnonymousPhoto
             if ($marker === 0xE1 && str_starts_with(substr($segment, 2), "Exif\0\0")) {
                 $orientation ??= self::exifOrientation(substr($segment, 8));
             }
-            if (($marker >= 0xE0 && $marker <= 0xEF && $marker !== 0xEE) || $marker === 0xFE) {
+            if ($marker === 0xEE && ! $sawAdobe && $segmentLength >= 14 && substr($segment, 2, 5) === 'Adobe' && ord($segment[13]) <= 2) {
+                $out .= "\xFF\xEE\x00\x0EAdobe\x00\x64\x00\x00\x00\x00".$segment[13];
+                $sawAdobe = true;
+            }
+            $isFrame = in_array($marker, self::JPEG_FRAMES, true);
+            if (! $isFrame && ! in_array($marker, self::JPEG_KEPT, true)) {
                 continue;
             }
-            if (in_array($marker, [0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF], true)) {
-                $sawFrame = true;
-            }
+            $sawFrame = $sawFrame || $isFrame;
             $out .= "\xFF".chr($marker).$segment;
 
             if ($marker === 0xDA) {
+                $sawScan = true;
                 // Scan data runs until the next marker that isn't a stuffed 0xFF00 or a restart.
                 $start = $position;
                 while (true) {
@@ -177,6 +200,7 @@ class AnonymousPhoto
         $out = substr($bytes, 0, 8);
         $position = 8;
         $first = true;
+        $sawData = false;
 
         while ($position + 12 <= $length) {
             $chunkLength = unpack('N', substr($bytes, $position, 4))[1];
@@ -185,12 +209,17 @@ class AnonymousPhoto
                 return null;
             }
             $first = false;
-            if (in_array($type, self::PNG_KEPT, true)) {
+            if (isset(self::PNG_KEPT[$type])) {
+                [$shortest, $longest] = self::PNG_KEPT[$type];
+                if ($chunkLength < $shortest || $chunkLength > $longest) {
+                    return null;
+                }
+                $sawData = $sawData || $type === 'IDAT';
                 $out .= substr($bytes, $position, 12 + $chunkLength);
             }
             $position += 12 + $chunkLength;
             if ($type === 'IEND') {
-                return $out;
+                return $sawData ? $out : null;
             }
         }
 

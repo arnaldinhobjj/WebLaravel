@@ -13,10 +13,12 @@ use App\Support\QrCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Throwable;
 
 /**
  * QR posters for anonymous near-miss reports: investigators put them up
@@ -94,17 +96,20 @@ class IncidentReportPointController extends Controller
         ], ['title' => 'what happened', 'description' => 'details']);
         $photo = $request->hasFile('photo') ? $this->cleanedPhoto($request->file('photo')) : null;
 
-        $incident = Incident::create([
-            'title' => $data['title'], 'type' => $data['type'], 'severity' => 'low', 'status' => 'open',
-            'location' => trim($point->name.(filled($data['where'] ?? null) ? ' · '.$data['where'] : '')),
-            'building_id' => $point->building_id, 'occurred_at' => $data['occurred_at'], 'description' => $data['description'],
-        ]);
-        $incident->notes()->create(['change' => "reported this anonymously from the QR poster at {$point->name}"]);
-        if ($photo !== null) {
-            try {
-                app(FileStore::class)->attach(null, 'incident', (string) $incident->id, $photo);
-            } finally {
-                @unlink($photo->getRealPath());
+        $photoLost = false;
+        try {
+            $incident = Incident::create([
+                'title' => $data['title'], 'type' => $data['type'], 'severity' => 'low', 'status' => 'open',
+                'location' => trim($point->name.(filled($data['where'] ?? null) ? ' · '.$data['where'] : '')),
+                'building_id' => $point->building_id, 'occurred_at' => $data['occurred_at'], 'description' => $data['description'],
+            ]);
+            $incident->notes()->create(['change' => "reported this anonymously from the QR poster at {$point->name}"]);
+            if ($photo !== null) {
+                $photoLost = ! $this->attachPhoto($incident, $photo);
+            }
+        } finally {
+            if ($photo !== null) {
+                @unlink($photo->getPathname());
             }
         }
 
@@ -115,7 +120,28 @@ class IncidentReportPointController extends Controller
             route('incidents.show', $incident, false),
         ));
 
-        return redirect()->route('report.show', $token)->with('status', 'Thank you. Your report has been sent to the safety team.');
+        return redirect()->route('report.show', $token)->with('status', $photoLost
+            ? 'Thank you. Your report has been sent to the safety team, but the photo couldn’t be saved.'
+            : 'Thank you. Your report has been sent to the safety team.');
+    }
+
+    /**
+     * Attaches the photo to a report already saved. When it can't be stored
+     * the report still counts: a note says a photo was lost. The failure is
+     * logged by hand because report() would add who is signed in.
+     */
+    private function attachPhoto(Incident $incident, UploadedFile $photo): bool
+    {
+        try {
+            app(FileStore::class)->attach(null, 'incident', (string) $incident->id, $photo);
+
+            return true;
+        } catch (Throwable $exception) {
+            Log::error('A photo from a QR poster report could not be stored.', ['incident' => $incident->id, 'error' => $exception::class.': '.$exception->getMessage()]);
+            $incident->notes()->create(['change' => 'sent a photo with this report, but it couldn’t be stored']);
+
+            return false;
+        }
     }
 
     /**

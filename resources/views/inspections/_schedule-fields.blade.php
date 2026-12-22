@@ -36,6 +36,9 @@
     </label>
     <label class="field">
         <span>{{ $schedule->exists ? 'Next due' : 'First due' }}</span>
+        @if ($schedule->exists)
+            <input type="hidden" name="shown_due_on" value="{{ old('shown_due_on', $schedule->next_due_on->toDateString()) }}">
+        @endif
         <input type="date" name="next_due_on" required value="{{ old('next_due_on', $schedule->next_due_on->toDateString()) }}">
         @error('next_due_on') <p class="field-error">{{ $message }}</p> @enderror
     </label>
