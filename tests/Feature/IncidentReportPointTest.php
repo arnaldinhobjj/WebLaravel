@@ -5,10 +5,13 @@ namespace Tests\Feature;
 use App\Models\Building;
 use App\Models\Incident;
 use App\Models\IncidentReportPoint;
+use App\Models\StoredFile;
 use App\Models\User;
 use App\Notifications\DueDateReminder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class IncidentReportPointTest extends TestCase
@@ -76,5 +79,90 @@ class IncidentReportPointTest extends TestCase
         $this->post(route('incidents.posters.store'), ['name' => 'Yard'])->assertForbidden();
         $this->get(route('incidents.posters.show', $point))->assertForbidden();
         $this->delete(route('incidents.posters.destroy', $point))->assertForbidden();
+    }
+
+    public function test_a_photo_sent_from_a_poster_is_kept_without_anything_that_could_identify_the_reporter(): void
+    {
+        Notification::fake();
+        Storage::fake('files');
+        $point = IncidentReportPoint::createPoster('Loading bay', null);
+
+        // A phone photo: EXIF with GPS and the orientation, XMP, a comment, and a maker trailer after the image.
+        $jpeg = UploadedFile::fake()->image('x.jpg', 40, 30)->getContent();
+        $tiff = "MM\x00\x2A".pack('N', 8).pack('n', 2).pack('nnN', 0x0112, 3, 1).pack('nn', 6, 0)
+            .pack('nnNN', 0x8825, 4, 1, 38).pack('N', 0).'GPS 51.5072N 0.1276W Pixel 9 Pro Jo Bloggs';
+        $exif = "Exif\0\0".$tiff;
+        $xmp = "http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>CreateDate 2026-12-04 Jo Bloggs</x:xmpmeta>";
+        $comment = 'Jo Bloggs phone';
+        $photo = "\xFF\xD8\xFF\xE1".pack('n', strlen($exif) + 2).$exif
+            ."\xFF\xE1".pack('n', strlen($xmp) + 2).$xmp
+            ."\xFF\xFE".pack('n', strlen($comment) + 2).$comment
+            .substr($jpeg, 2).'SEFT Jo Bloggs';
+
+        $this->post(route('report.submit', $point->token), [
+            'type' => 'near_miss', 'title' => 'Pallet nearly fell', 'description' => 'Top rack wobbles',
+            'occurred_at' => now()->subHour()->format('Y-m-d\TH:i'),
+            'photo' => UploadedFile::fake()->createWithContent('IMG_Jo_Bloggs_0042.jpg', $photo),
+        ])->assertSessionHasNoErrors()->assertSessionHas('status', 'Thank you. Your report has been sent to the safety team.');
+
+        $incident = Incident::sole();
+        $this->assertSame(['low', null], [$incident->severity, $incident->reported_by_id]);
+        $file = StoredFile::where('attachable_type', 'incident')->sole();
+        $this->assertSame([(string) $incident->id, 'Photo from QR poster.jpg', null, null, 'image/jpeg'], [
+            $file->attachable_id, $file->name, $file->created_by, $file->currentVersion->uploaded_by, $file->mime,
+        ]);
+
+        $stored = Storage::disk('files')->get($file->currentVersion->path);
+        $this->assertStringNotContainsString('Jo Bloggs', $stored);
+        $this->assertStringNotContainsString('51.5072', $stored);
+        $this->assertStringNotContainsString('xmpmeta', $stored);
+        $this->assertStringEndsWith("\xFF\xD9", $stored);
+        $this->assertSame([40, 30], array_slice(getimagesizefromstring($stored), 0, 2));
+        // Only which way up it goes is kept, so it still shows upright.
+        $this->assertStringContainsString("Exif\0\0MM\x00\x2A".pack('N', 8).pack('n', 1).pack('nnN', 0x0112, 3, 1).pack('nn', 6, 0).pack('N', 0), $stored);
+    }
+
+    public function test_a_png_photo_loses_its_text_chunks(): void
+    {
+        Notification::fake();
+        Storage::fake('files');
+        $point = IncidentReportPoint::createPoster('Canteen', null);
+
+        $png = UploadedFile::fake()->image('x.png', 20, 20)->getContent();
+        $text = 'Author'."\0".'Jo Bloggs';
+        $chunk = pack('N', strlen($text)).'tEXt'.$text.pack('N', crc32('tEXt'.$text));
+        $photo = substr($png, 0, 33).$chunk.substr($png, 33);
+
+        $this->post(route('report.submit', $point->token), [
+            'type' => 'other', 'title' => 'Wet floor', 'description' => 'No sign out',
+            'occurred_at' => now()->subHour()->format('Y-m-d\TH:i'),
+            'photo' => UploadedFile::fake()->createWithContent('photo.png', $photo),
+        ])->assertSessionHasNoErrors();
+
+        $file = StoredFile::where('attachable_type', 'incident')->sole();
+        $stored = Storage::disk('files')->get($file->currentVersion->path);
+        $this->assertSame('Photo from QR poster.png', $file->name);
+        $this->assertStringNotContainsString('Jo Bloggs', $stored);
+        $this->assertSame([20, 20], array_slice(getimagesizefromstring($stored), 0, 2));
+    }
+
+    public function test_anything_that_isnt_a_readable_photo_is_turned_away_and_nothing_is_saved(): void
+    {
+        Notification::fake();
+        Storage::fake('files');
+        $point = IncidentReportPoint::createPoster('Canteen', null);
+        $report = fn (UploadedFile $photo) => $this->post(route('report.submit', $point->token), [
+            'type' => 'other', 'title' => 'Wet floor', 'description' => 'No sign out',
+            'occurred_at' => now()->subHour()->format('Y-m-d\TH:i'), 'photo' => $photo,
+        ]);
+
+        $jpeg = UploadedFile::fake()->image('x.jpg', 40, 30)->getContent();
+        $report(UploadedFile::fake()->createWithContent('photo.jpg', '<?php echo "hi";'))->assertSessionHasErrors('photo');
+        $report(UploadedFile::fake()->createWithContent('photo.jpg', substr($jpeg, 0, (int) (strlen($jpeg) / 2))))->assertSessionHasErrors('photo');
+        $report(UploadedFile::fake()->image('photo.gif', 10, 10))->assertSessionHasErrors('photo');
+        $report(UploadedFile::fake()->create('photo.jpg', 11 * 1024, 'image/jpeg'))->assertSessionHasErrors('photo');
+
+        $this->assertSame([0, 0], [Incident::count(), StoredFile::count()]);
+        $this->get(route('report.show', $point->token))->assertSee('enctype="multipart/form-data"', false)->assertSee('name="photo"', false);
     }
 }

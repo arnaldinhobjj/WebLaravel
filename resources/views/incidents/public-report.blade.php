@@ -23,7 +23,7 @@
         <p><a href="{{ route('report.show', $token) }}">Report something else</a></p>
     @else
         <p class="muted small">At {{ $point->name }}. Your name isn’t asked for or recorded.</p>
-        <form method="POST" action="{{ route('report.submit', $token) }}" class="login-form">
+        <form method="POST" action="{{ route('report.submit', $token) }}" class="login-form" enctype="multipart/form-data">
             @csrf
             <div class="sr-only" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
             <label class="field">
@@ -52,6 +52,12 @@
                 <span>When</span>
                 <input type="datetime-local" name="occurred_at" required value="{{ old('occurred_at', now()->format('Y-m-d\TH:i')) }}" max="{{ now()->format('Y-m-d\TH:i') }}" @error('occurred_at') aria-invalid="true" @enderror>
                 @error('occurred_at') <p class="field-error">{{ $message }}</p> @enderror
+            </label>
+            <label class="field">
+                <span>A photo <small>(optional)</small></span>
+                <input type="file" name="photo" accept="image/jpeg,image/png" aria-describedby="photo-help" @error('photo') aria-invalid="true" @enderror>
+                <small id="photo-help" class="muted">JPEG or PNG, up to {{ \App\Http\Controllers\IncidentReportPointController::PHOTO_MAX_KB / 1024 }} MB. Where and when it was taken, the phone’s details and the file’s name are removed before it’s kept.</small>
+                @error('photo') <p class="field-error">{{ $message }}</p> @enderror
             </label>
             <button type="submit" class="btn btn-primary">Send report</button>
         </form>

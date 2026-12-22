@@ -60,6 +60,28 @@ class InspectionScheduleController extends Controller
         return redirect()->route('inspections.schedule')->with('status', "Scheduled {$schedule->template->name}: {$schedule->frequencyLabel()}, next due {$schedule->next_due_on->format('j M Y')}.");
     }
 
+    public function edit(InspectionSchedule $schedule): View
+    {
+        return view('inspections.schedule-edit', [
+            'schedule' => $schedule->load('template'),
+            'templates' => InspectionTemplate::orderBy('name')->get(['id', 'name']),
+            'buildings' => Building::orderBy('name')->get(['id', 'name']),
+            'people' => User::active()->orWhere('id', $schedule->assignee_id)->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    /**
+     * Changes a schedule. The next due date stays as it was unless it's
+     * changed here, so a new frequency carries on from it rather than
+     * starting again from today.
+     */
+    public function update(Request $request, InspectionSchedule $schedule): RedirectResponse
+    {
+        $schedule->update($this->validated($request, $schedule));
+
+        return redirect()->route('inspections.schedule')->with('status', "Saved {$schedule->template->name}: {$schedule->frequencyLabel()}, next due {$schedule->next_due_on->format('j M Y')}.");
+    }
+
     public function destroy(InspectionSchedule $schedule): RedirectResponse
     {
         $schedule->delete();
@@ -86,10 +108,15 @@ class InspectionScheduleController extends Controller
     }
 
     /**
+     * The fields of the schedule form. A next due date left as it was is
+     * accepted however long overdue it is.
+     *
      * @return array<string, mixed>
      */
-    private function validated(Request $request): array
+    private function validated(Request $request, ?InspectionSchedule $schedule = null): array
     {
+        $dueDateUnchanged = $schedule !== null && $request->input('next_due_on') === $schedule->next_due_on->toDateString();
+
         return $request->validate([
             'inspection_template_id' => ['required', 'integer', Rule::exists(InspectionTemplate::class, 'id')],
             'building_id' => ['nullable', 'integer', Rule::exists(Building::class, 'id')],
@@ -97,7 +124,9 @@ class InspectionScheduleController extends Controller
             'assignee_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')],
             'interval' => ['required', 'integer', 'min:1', 'max:365'],
             'unit' => ['required', Rule::in(array_keys(InspectionSchedule::UNITS))],
-            'next_due_on' => ['required', 'date_format:Y-m-d', 'after:'.today()->subYear()->toDateString(), 'before:'.today()->addYears(5)->toDateString()],
+            'next_due_on' => $dueDateUnchanged
+                ? ['required', 'date_format:Y-m-d']
+                : ['required', 'date_format:Y-m-d', 'after:'.today()->subYear()->toDateString(), 'before:'.today()->addYears(5)->toDateString()],
         ], [], ['inspection_template_id' => 'checklist', 'next_due_on' => 'next due date']);
     }
 }
