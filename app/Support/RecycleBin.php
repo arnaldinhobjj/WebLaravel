@@ -34,7 +34,7 @@ class RecycleBin
         // Access: putting these back would hand back permissions or a revoked link.
         Models\Tag::class, Models\Department::class, Models\IncidentReportPoint::class,
         // Secrets and sign-in.
-        Models\ApiToken::class, Models\AiToken::class, Models\AiTokenCall::class, Models\AiConnection::class, Models\AccessCredential::class, Models\Webhook::class,
+        Models\ApiToken::class, Models\AiToken::class, Models\AiTokenCall::class, Models\AiConnection::class, Models\AccessCredential::class, Models\Webhook::class, Models\WebhookRetry::class,
         // Private to one person, or confidential.
         Models\AiConversation::class, Models\AiMessage::class, Models\AiTask::class,
         Models\WhistleblowingReport::class, Models\WhistleblowingMessage::class,

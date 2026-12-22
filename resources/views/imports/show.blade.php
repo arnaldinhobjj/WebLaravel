@@ -34,8 +34,16 @@
             @error('file') <p class="field-error">{{ $message }}</p> @enderror
         </label>
         <label class="check"><input type="checkbox" name="check_only" value="1" @checked(old('check_only', true))> Only check the file, don’t add anything yet</label>
+        @if ($mayUpdate)
+            <label class="check">
+                <input type="checkbox" name="update_existing" value="1" @checked(old('update_existing'))>
+                {{ $kind === 'people'
+                    ? 'Update people already here, found by email, instead of refusing the row. Empty cells leave a value as it is; tags and departments aren’t changed.'
+                    : 'Update equipment already here, found by asset tag, instead of refusing the row. Empty cells leave a value as it is.' }}
+            </label>
+        @endif
         @if ($kind === 'people')
-            <label class="check"><input type="checkbox" name="invite" value="1" @checked(old('invite'))> Email each person an invite to choose a password</label>
+            <label class="check"><input type="checkbox" name="invite" value="1" @checked(old('invite'))> Email each person added an invite to choose a password</label>
         @endif
         <div class="form-actions"><button type="submit" class="btn btn-primary">Upload</button></div>
     </form>

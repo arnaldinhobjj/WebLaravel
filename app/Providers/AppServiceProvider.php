@@ -8,6 +8,7 @@ use App\Http\Responses\PasskeyLoginResponse;
 use App\Models\Announcement;
 use App\Models\CorrectiveAction;
 use App\Models\Incident;
+use App\Models\Inspection;
 use App\Models\KbArticle;
 use App\Models\PolicyDocument;
 use App\Models\Ticket;
@@ -57,6 +58,12 @@ class AppServiceProvider extends ServiceProvider
         Incident::updated(function (Incident $incident): void {
             if ($incident->wasChanged('status') && $incident->status === 'closed') {
                 app(Webhooks::class)->incident('incident.closed', $incident);
+            }
+        });
+        // Finishing sets completed_at once; see InspectionController::update.
+        Inspection::updated(function (Inspection $inspection): void {
+            if ($inspection->wasChanged('completed_at') && $inspection->completed_at !== null && ($inspection->getPrevious()['completed_at'] ?? null) === null) {
+                app(Webhooks::class)->inspectionFinished($inspection);
             }
         });
         Ticket::created(fn (Ticket $ticket) => app(Webhooks::class)->ticket('ticket.created', $ticket));

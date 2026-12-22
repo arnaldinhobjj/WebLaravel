@@ -20,6 +20,12 @@ use Illuminate\Validation\Rule;
  * Adding many people, pieces of equipment or training records at once from a
  * spreadsheet saved as CSV. Every row is checked first; if any row has a
  * problem nothing is added, so a file can be fixed and uploaded again.
+ *
+ * People and equipment can also update records already here, when the
+ * importer ticks it: a row whose email or asset tag is taken changes that
+ * record instead of being refused. Empty cells leave a value as it is. An
+ * import never sets anyone's tags or changes their department, since both
+ * decide what they can do.
  */
 class CsvImports
 {
@@ -34,7 +40,7 @@ class CsvImports
                 'name' => ['required' => true, 'help' => 'Their full name.', 'example' => 'Sam Okafor'],
                 'email' => ['required' => true, 'help' => 'Their work email; they sign in with it.', 'example' => 'sam.okafor@example.com'],
                 'job_title' => ['required' => false, 'help' => 'Job title.', 'example' => 'Site manager'],
-                'department' => ['required' => false, 'help' => 'The name of a department already set up.', 'example' => 'Operations'],
+                'department' => ['required' => false, 'help' => 'The name of a department already set up. Not changed when updating someone already here: a department brings its tags, so change it on their page.', 'example' => 'Operations'],
                 'manager_email' => ['required' => false, 'help' => 'Their manager’s email: someone already here or earlier in the file.', 'example' => ''],
                 'started_on' => ['required' => false, 'help' => 'Start date, as 2026-01-31.', 'example' => '2026-01-05'],
             ],
@@ -65,6 +71,25 @@ class CsvImports
             ],
         ],
     ];
+
+    /**
+     * Kinds that can update records already here instead of refusing the
+     * row: the column that finds the record, and the permission needed.
+     *
+     * @var array<string, array{column: string, permission: string}>
+     */
+    public const UPDATES = [
+        'people' => ['column' => 'email', 'permission' => 'people.edit'],
+        'equipment' => ['column' => 'asset_tag', 'permission' => 'equipment.edit'],
+    ];
+
+    /**
+     * Whether this person may use an import of this kind to update records.
+     */
+    public static function mayUpdate(User $person, string $kind): bool
+    {
+        return isset(self::UPDATES[$kind]) && $person->can(self::UPDATES[$kind]['permission']);
+    }
 
     /**
      * The kinds this person may import.
@@ -126,18 +151,19 @@ class CsvImports
 
     /**
      * Checks every row and turns it into what would be saved. Problems are
-     * keyed by line number in the file.
+     * keyed by line number in the file. With $updateExisting, a row for a
+     * record already here gets its id under "existing".
      *
      * @param  array<int, array<string, string>>  $rows
      * @return array{ready: array<int, array<string, mixed>>, problems: array<int, list<string>>}
      */
-    public function check(string $kind, array $rows): array
+    public function check(string $kind, array $rows, bool $updateExisting = false): array
     {
         $ready = [];
         $problems = [];
         $seen = [];
         foreach ($rows as $line => $row) {
-            $result = $this->{'check'.Str::studly($kind)}($row, $seen);
+            $result = $this->{'check'.Str::studly($kind)}($row, $seen, $updateExisting && isset(self::UPDATES[$kind]));
             if ($result['problems'] !== []) {
                 $problems[$line] = $result['problems'];
             } else {
@@ -145,22 +171,68 @@ class CsvImports
             }
         }
 
+        if ($kind === 'people' && $updateExisting && $problems === []) {
+            $problems = $this->reportingLoops($ready);
+        }
+
         return ['ready' => $ready, 'problems' => $problems];
+    }
+
+    /**
+     * Rows that would leave someone reporting to themselves once the whole
+     * file is saved, whatever order its rows are in.
+     *
+     * @param  array<int, array<string, mixed>>  $ready
+     * @return array<int, list<string>>
+     */
+    private function reportingLoops(array $ready): array
+    {
+        $people = User::get(['id', 'email', 'manager_id']);
+        $emails = $people->pluck('email', 'id');
+        $managers = $people->mapWithKeys(fn (User $person): array => [$person->email => $emails[$person->manager_id] ?? null])->all();
+        foreach ($ready as $values) {
+            $managers[$values['email']] = $values['manager_email'] ?? $managers[$values['email']] ?? null;
+        }
+
+        $problems = [];
+        foreach ($ready as $line => $values) {
+            $above = $values['manager_email'];
+            $seen = [];
+            while ($above !== null && $above !== $values['email'] && ! isset($seen[$above])) {
+                $seen[$above] = true;
+                $above = $managers[$above] ?? null;
+            }
+            if ($above === $values['email']) {
+                $problems[$line] = ["{$values['manager_email']} already reports to {$values['name']}, so can’t be their manager."];
+            }
+        }
+
+        return $problems;
     }
 
     /**
      * Saves rows that passed check(), all or none.
      *
      * @param  array<int, array<string, mixed>>  $ready
-     * @return list<User|Equipment|TrainingRecord>
+     * @return array{created: list<User|Equipment|TrainingRecord>, updated: list<User|Equipment>}
      */
     public function save(string $kind, array $ready, User $me): array
     {
         return DB::connection(config('fortvale.connections.people'))->transaction(function () use ($kind, $ready, $me): array {
             $people = [];
-            $saved = [];
+            $saved = ['created' => [], 'updated' => []];
             foreach ($ready as $values) {
-                $saved[] = match ($kind) {
+                $existing = $values['existing'] ?? null;
+                unset($values['existing']);
+                if ($existing !== null) {
+                    $saved['updated'][] = match ($kind) {
+                        'people' => $people[$values['email']] = $this->updatePerson($existing, $values, $people, $me),
+                        'equipment' => $this->updateEquipment($existing, $values),
+                    };
+
+                    continue;
+                }
+                $saved['created'][] = match ($kind) {
                     'people' => $people[$values['email']] = $this->savePerson($values, $people, $me),
                     'equipment' => Equipment::create($values),
                     'training' => TrainingRecord::create($values + ['recorded_by_id' => $me->id]),
@@ -176,20 +248,22 @@ class CsvImports
      * @param  array<string, true>  $seen  emails earlier in the file
      * @return array{values: array<string, mixed>, problems: list<string>}
      */
-    private function checkPeople(array $row, array &$seen): array
+    private function checkPeople(array $row, array &$seen, bool $updateExisting): array
     {
         $row['email'] = mb_strtolower($row['email'] ?? '');
         $row['manager_email'] = mb_strtolower($row['manager_email'] ?? '');
+        $existing = $updateExisting && $row['email'] !== '' ? User::where('email', $row['email'])->value('id') : null;
         $problems = $this->problems($row, [
             'name' => ['required', 'string', 'max:80'],
-            'email' => ['required', 'email', 'max:255', Rule::unique(User::class, 'email')],
+            'email' => ['required', 'email', 'max:255', ...($existing === null ? [Rule::unique(User::class, 'email')] : [])],
             'job_title' => ['nullable', 'string', 'max:80'],
             'started_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.today()->addYear()->toDateString()],
         ], ['email.unique' => 'Someone already has the email :input.']);
         if (isset($seen[$row['email']])) {
             $problems[] = "{$row['email']} is in the file twice.";
         }
-        $department = $this->lookUp($row['department'] ?? '', fn (string $name) => Department::whereRaw('lower(name) = ?', [mb_strtolower($name)])->value('id'), 'department', $problems);
+        // Someone already here keeps their department; see the class comment.
+        $department = $existing !== null ? null : $this->lookUp($row['department'] ?? '', fn (string $name) => Department::whereRaw('lower(name) = ?', [mb_strtolower($name)])->value('id'), 'department', $problems);
         $managerEmail = $row['manager_email'];
         if ($managerEmail !== '' && ! isset($seen[$managerEmail]) && ! User::where('email', $managerEmail)->exists()) {
             $problems[] = "There’s nobody with the email {$managerEmail} to be their manager.";
@@ -199,10 +273,16 @@ class CsvImports
         }
         $seen[$row['email']] = true;
 
-        return ['problems' => $problems, 'values' => [
+        $values = [
             'name' => $row['name'] ?? '', 'email' => $row['email'], 'job_title' => ($row['job_title'] ?? '') ?: null,
             'department_id' => $department, 'manager_email' => $managerEmail ?: null, 'started_on' => ($row['started_on'] ?? '') ?: null,
-        ]];
+        ];
+        if ($existing !== null) {
+            unset($values['department_id']);
+            $values['existing'] = (int) $existing;
+        }
+
+        return ['problems' => $problems, 'values' => $values];
     }
 
     /**
@@ -210,16 +290,18 @@ class CsvImports
      * @param  array<string, true>  $seen  asset tags earlier in the file
      * @return array{values: array<string, mixed>, problems: list<string>}
      */
-    private function checkEquipment(array $row, array &$seen): array
+    private function checkEquipment(array $row, array &$seen, bool $updateExisting): array
     {
         $row['asset_tag'] = strtoupper($row['asset_tag'] ?? '');
+        $existing = $updateExisting && $row['asset_tag'] !== '' ? Equipment::where('asset_tag', $row['asset_tag'])->first() : null;
         $row['category'] = $this->choice($row['category'] ?? '', Equipment::CATEGORIES);
-        $row['status'] = ($row['status'] ?? '') === '' ? 'in_store' : $this->choice($row['status'], Equipment::STATUSES);
+        // Updating, an empty status leaves it as it is.
+        $row['status'] = ($row['status'] ?? '') === '' ? ($existing === null ? 'in_store' : '') : $this->choice($row['status'], Equipment::STATUSES);
         $problems = $this->problems($row, [
-            'asset_tag' => ['required', 'string', 'max:30', 'regex:/^[A-Z0-9-]+$/', Rule::unique(Equipment::class, 'asset_tag')],
+            'asset_tag' => ['required', 'string', 'max:30', 'regex:/^[A-Z0-9-]+$/', ...($existing === null ? [Rule::unique(Equipment::class, 'asset_tag')] : [])],
             'name' => ['required', 'string', 'max:120'],
             'category' => ['required', Rule::in(array_keys(Equipment::CATEGORIES))],
-            'status' => ['required', Rule::in(array_keys(Equipment::STATUSES))],
+            'status' => [$existing === null ? 'required' : 'nullable', Rule::in(array_keys(Equipment::STATUSES))],
             'serial' => ['nullable', 'string', 'max:80'],
             'location' => ['nullable', 'string', 'max:120'],
             'purchased_on' => ['nullable', 'date_format:Y-m-d'],
@@ -236,6 +318,12 @@ class CsvImports
             $problems[] = "{$row['asset_tag']} is in the file twice.";
         }
         $seen[$row['asset_tag']] = true;
+        if ($existing?->disposed_on !== null && ! in_array($row['status'], ['', 'retired'], true)) {
+            $problems[] = "{$row['asset_tag']} has been disposed of, so its status has to stay Retired.";
+        }
+        if ($existing !== null && $problems === []) {
+            $problems = $this->equipmentClashes($existing, $row);
+        }
         $building = $this->lookUp($row['building'] ?? '', fn (string $name) => Building::whereRaw('lower(name) = ?', [mb_strtolower($name)])->value('id'), 'building', $problems);
 
         return ['problems' => $problems, 'values' => [
@@ -244,15 +332,41 @@ class CsvImports
             'purchased_on' => ($row['purchased_on'] ?? '') ?: null, 'warranty_ends_on' => ($row['warranty_ends_on'] ?? '') ?: null,
             'purchase_cost_cents' => ($row['purchase_cost'] ?? '') === '' ? null : PurchaseOrder::parseCents($row['purchase_cost']),
             'notes' => ($row['notes'] ?? '') ?: null,
-        ]];
+        ] + ($existing === null ? [] : ['existing' => $existing->id])];
+    }
+
+    /**
+     * New values that don't fit the ones kept, by the rules of the edit form.
+     *
+     * @param  array<string, string>  $row
+     * @return list<string>
+     */
+    private function equipmentClashes(Equipment $existing, array $row): array
+    {
+        $problems = [];
+        $purchased = ($row['purchased_on'] ?? '') ?: $existing->purchased_on?->toDateString();
+        $warrantyEnds = ($row['warranty_ends_on'] ?? '') ?: $existing->warranty_ends_on?->toDateString();
+        $changesDates = ($row['purchased_on'] ?? '').($row['warranty_ends_on'] ?? '') !== '';
+        if ($changesDates && $purchased !== null && $warrantyEnds !== null && $warrantyEnds < $purchased) {
+            $problems[] = "The warranty would end ({$warrantyEnds}) before it was bought ({$purchased}).";
+        }
+        if (($row['purchased_on'] ?? '') !== '' && $existing->disposed_on !== null && $existing->disposed_on->toDateString() < $purchased) {
+            $problems[] = "It was disposed of on {$existing->disposed_on->toDateString()}, before that purchase date.";
+        }
+        if (($row['purchase_cost'] ?? '') !== '' && $existing->residual_cents !== null && PurchaseOrder::parseCents($row['purchase_cost']) < $existing->residual_cents) {
+            $problems[] = 'The cost can’t be less than its residual value.';
+        }
+
+        return $problems;
     }
 
     /**
      * @param  array<string, string>  $row
      * @param  array<string, true>  $seen  unused: the same course twice is two completions
+     * @param  bool  $updateExisting  unused: training records are always added
      * @return array{values: array<string, mixed>, problems: list<string>}
      */
-    private function checkTraining(array $row, array &$seen): array
+    private function checkTraining(array $row, array &$seen, bool $updateExisting): array
     {
         $problems = $this->problems($row, [
             'email' => ['required', 'email'],
@@ -295,6 +409,54 @@ class CsvImports
         AccessLog::record('created', $person, ['Added from a CSV import'], $me);
 
         return $person;
+    }
+
+    /**
+     * Changes someone already here: the cells filled in, never their email,
+     * department or tags.
+     *
+     * @param  array<string, mixed>  $values
+     * @param  array<string, User>  $people  people added or updated earlier in this file
+     */
+    private function updatePerson(int $id, array $values, array $people, User $me): User
+    {
+        $person = User::findOrFail($id);
+        $managerEmail = $values['manager_email'];
+        unset($values['manager_email'], $values['email'], $values['department_id']);
+        $person->fill(array_filter($values, fn ($value): bool => $value !== null));
+        if ($managerEmail !== null) {
+            $manager = $people[$managerEmail] ?? User::where('email', $managerEmail)->firstOrFail();
+            $person->manager_id = $manager->id;
+        }
+
+        $details = [];
+        foreach (['name' => 'Name', 'job_title' => 'Job title', 'started_on' => 'Start date'] as $attribute => $label) {
+            if ($person->isDirty($attribute)) {
+                $details[] = "{$label} changed";
+            }
+        }
+        if ($person->isDirty('manager_id')) {
+            $details[] = 'Reports to: '.User::find($person->manager_id)?->name;
+        }
+        $person->save();
+        if ($details !== []) {
+            AccessLog::record('updated', $person, [...$details, 'Updated from a CSV import'], $me);
+        }
+
+        return $person;
+    }
+
+    /**
+     * Changes a piece of equipment already here: the cells filled in.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    private function updateEquipment(int $id, array $values): Equipment
+    {
+        $equipment = Equipment::findOrFail($id);
+        $equipment->update(array_filter($values, fn ($value): bool => $value !== null && $value !== ''));
+
+        return $equipment;
     }
 
     /**

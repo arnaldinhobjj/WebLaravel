@@ -283,7 +283,7 @@ Then open http://127.0.0.1:8000.
 colima start                 # macOS only, after a restart
 docker-compose up -d         # MySQL, Oracle, Mailpit and SeaweedFS
 php artisan serve            # the app, at http://127.0.0.1:8000
-php artisan schedule:work    # only needed for actions with `on: schedule`
+php artisan schedule:work    # needed for actions with `on: schedule`, reminders and webhook retries
 ```
 
 - Stop the app with `Ctrl+C`.
