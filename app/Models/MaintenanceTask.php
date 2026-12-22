@@ -123,7 +123,7 @@ class MaintenanceTask extends Model
                 return $justLogged;
             }
 
-            $log = $this->logs()->create(['user_id' => $by->id, 'done_on' => $doneOn, 'note' => $note]);
+            $log = $this->logs()->create(['user_id' => $by->id, 'done_on' => $doneOn, 'due_on' => $this->next_due_on, 'note' => $note]);
 
             if ($this->last_done_on === null || $doneOn->gte($this->last_done_on)) {
                 $this->update(['last_done_on' => $doneOn, 'next_due_on' => $doneOn->copy()->addDays($this->every_days)]);

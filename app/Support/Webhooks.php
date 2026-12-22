@@ -3,8 +3,13 @@
 namespace App\Support;
 
 use App\Models\Incident;
+use App\Models\Inspection;
+use App\Models\InspectionItem;
 use App\Models\Ticket;
+use App\Models\Visitor;
 use App\Models\Webhook;
+use App\Models\WebhookRetry;
+use App\Models\WorkPermit;
 use App\Services\Workflows\HostResolver;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -15,6 +20,9 @@ use Illuminate\Support\Str;
  * nobody waits. Each post is JSON with the event and its record, and an
  * `X-FortVale-Signature` header: "sha256=" and the HMAC-SHA256 of the body
  * with the webhook's secret. Only public internet addresses are posted to.
+ *
+ * A post that fails is tried again later by `webhooks:retry`, which the
+ * scheduler runs every minute: no queue worker is needed.
  */
 class Webhooks
 {
@@ -37,6 +45,40 @@ class Webhooks
         ]);
     }
 
+    public function permit(string $event, WorkPermit $permit): void
+    {
+        $this->fire($event, [
+            'id' => $permit->id, 'reference' => $permit->reference(), 'type' => $permit->type, 'status' => $permit->status, 'place' => $permit->place(),
+            'starts_at' => $permit->starts_at?->toIso8601String(), 'ends_at' => $permit->ends_at?->toIso8601String(),
+            'url' => AppUrl::route('permits.show', ['permit' => $permit->id]),
+        ]);
+    }
+
+    public function visitor(string $event, Visitor $visitor): void
+    {
+        $this->fire($event, [
+            'id' => $visitor->id, 'name' => $visitor->name, 'company' => $visitor->company, 'host' => $visitor->host?->name,
+            'arrived_at' => $visitor->arrived_at?->toIso8601String(), 'url' => AppUrl::route('visitors.index'),
+        ]);
+    }
+
+    /**
+     * An inspection that has just been finished, if anything in it failed.
+     * Follow-up questions that weren't asked don't count.
+     */
+    public function inspectionFinished(Inspection $inspection): void
+    {
+        $items = $inspection->items()->get();
+        $failed = $items->filter(fn (InspectionItem $item): bool => $item->isAsked($items) && $item->failed())->count();
+        if ($failed === 0) {
+            return;
+        }
+        $this->fire('inspection.failed', [
+            'id' => $inspection->id, 'title' => $inspection->title, 'where' => $inspection->whereLabel(), 'failed_items' => $failed,
+            'completed_at' => $inspection->completed_at?->toIso8601String(), 'url' => AppUrl::route('inspections.show', ['inspection' => $inspection->id]),
+        ]);
+    }
+
     /**
      * @param  array<string, mixed>  $data
      */
@@ -49,9 +91,49 @@ class Webhooks
         $body = $this->body($event, $data);
         defer(function () use ($webhooks, $event, $body): void {
             foreach ($webhooks as $webhook) {
-                $this->deliver($webhook, $event, $body);
+                if (! $this->deliver($webhook, $event, $body)) {
+                    WebhookRetry::create(['webhook_id' => $webhook->id, 'event' => $event, 'body' => $body, 'attempts' => 1, 'retry_at' => WebhookRetry::nextTryAfter(1)]);
+                }
             }
         });
+    }
+
+    /**
+     * Sends again the posts whose wait is over. One that fails again waits
+     * longer, until WebhookRetry::WAIT_MINUTES runs out and it's dropped.
+     * A webhook that's been switched off, removed or no longer wants the
+     * event gets nothing more.
+     *
+     * @return array{delivered: int, failed: int, dropped: int}
+     */
+    public function retryDue(): array
+    {
+        $counts = ['delivered' => 0, 'failed' => 0, 'dropped' => 0];
+        $due = WebhookRetry::with('webhook')->where('retry_at', '<=', now())->orderBy('retry_at')->orderBy('id')->limit(200)->get();
+        foreach ($due as $retry) {
+            if ($retry->webhook === null || ! $retry->webhook->wants($retry->event)) {
+                $retry->delete();
+                $counts['dropped']++;
+
+                continue;
+            }
+            if ($this->deliver($retry->webhook, $retry->event, $retry->body, countsTowardSwitchingOff: false)) {
+                $retry->delete();
+                $counts['delivered']++;
+
+                continue;
+            }
+            $next = WebhookRetry::nextTryAfter($retry->attempts + 1);
+            if ($next === null) {
+                $retry->delete();
+                $counts['dropped']++;
+            } else {
+                $retry->update(['attempts' => $retry->attempts + 1, 'retry_at' => $next]);
+                $counts['failed']++;
+            }
+        }
+
+        return $counts;
     }
 
     /**
@@ -62,7 +144,11 @@ class Webhooks
         return $this->deliver($webhook, 'ping', $this->body('ping', ['message' => 'This is a test from Fort Vale.']));
     }
 
-    public function deliver(Webhook $webhook, string $event, string $body): bool
+    /**
+     * Posts to one webhook and notes how it went. Retries don't count toward
+     * switching a webhook off, or one event could use up its chances.
+     */
+    public function deliver(Webhook $webhook, string $event, string $body, bool $countsTowardSwitchingOff = true): bool
     {
         $url = (string) $webhook->url;
         $host = (string) parse_url($url, PHP_URL_HOST);
@@ -87,7 +173,7 @@ class Webhooks
             }
         }
 
-        $failures = $error === null ? 0 : $webhook->failures + 1;
+        $failures = $error === null ? 0 : $webhook->failures + ($countsTowardSwitchingOff ? 1 : 0);
         $webhook->forceFill([
             'last_sent_at' => now(), 'last_status' => $status, 'last_error' => $error, 'failures' => $failures,
             'active' => $webhook->active && $failures < Webhook::MAX_FAILURES,

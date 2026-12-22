@@ -26,6 +26,7 @@ use App\Models\FgasUnit;
 use App\Models\FireDoor;
 use App\Models\FireExtinguisher;
 use App\Models\FireRiskAssessment;
+use App\Models\FirstAidTreatment;
 use App\Models\Forklift;
 use App\Models\ForkliftOperator;
 use App\Models\Fridge;
@@ -36,6 +37,8 @@ use App\Models\Ladder;
 use App\Models\LegalRequirement;
 use App\Models\LevSystem;
 use App\Models\LiftingEquipment;
+use App\Models\MaintenanceLog;
+use App\Models\MaintenanceTask;
 use App\Models\OnCallWeek;
 use App\Models\Parcel;
 use App\Models\PatAppliance;
@@ -51,6 +54,7 @@ use App\Models\Ticket;
 use App\Models\TicketActivity;
 use App\Models\User;
 use App\Models\VehicleBooking;
+use App\Models\WorkPermit;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -110,7 +114,7 @@ class DashboardWidgets
         if ($widget->type === DashboardWidgetType::MonthlyTrends) {
             $series = $this->monthlyTrends();
 
-            return $series === [] ? ['denied' => 'You don’t have access to tickets, incidents or inspections.'] : ['series' => $series];
+            return $series === [] ? ['denied' => DashboardWidgetType::TREND_DENIED] : ['series' => $series];
         }
 
         if ($widget->type === DashboardWidgetType::ChecksDue) {
@@ -289,8 +293,47 @@ class DashboardWidgets
                 ->filter(fn (Inspection $inspection): bool => $inspection->completed_at->toDateString() > $inspection->due_on->toDateString())->pluck('completed_at');
             $series[] = $this->perMonth('Inspections done late', route('inspections.schedule'), $start, $late);
         }
+        if ($this->viewer->can('first_aid.view')) {
+            $series[] = $this->perMonth('First aid given', route('first-aid.index'), $start, FirstAidTreatment::where('occurred_at', '>=', $start)->pluck('occurred_at'));
+        }
+        if ($this->viewer->can('work_permits.view')) {
+            // Approved, whatever happened after: closed or cancelled later still counts.
+            $approved = WorkPermit::whereNotNull('decided_at')->where('status', '!=', 'rejected')->where('decided_at', '>=', $start)->pluck('decided_at');
+            $series[] = $this->perMonth('Permits approved', route('permits.index', ['tab' => 'all']), $start, $approved);
+        }
+        if ($this->viewer->can('maintenance.view')) {
+            $series[] = $this->perMonth('Maintenance done late', route('maintenance.index'), $start, $this->maintenanceDoneLate($start));
+        }
 
         return $series;
+    }
+
+    /**
+     * The days maintenance was done after it was due. Logs from before the
+     * due date was kept with each log are compared with the task's previous
+     * log and how often it's done.
+     *
+     * @return Collection<int, Carbon>
+     */
+    private function maintenanceDoneLate(Carbon $start): Collection
+    {
+        $tasks = MaintenanceLog::where('done_on', '>=', $start)->whereNull('due_on')->distinct()->pluck('maintenance_task_id');
+        $previous = MaintenanceLog::whereIn('maintenance_task_id', $tasks)
+            ->orderBy('done_on')->orderBy('id')->get(['id', 'maintenance_task_id', 'done_on'])->groupBy('maintenance_task_id');
+        $every = MaintenanceTask::whereKey($tasks)->pluck('every_days', 'id');
+
+        return MaintenanceLog::where('done_on', '>=', $start)->get(['id', 'maintenance_task_id', 'done_on', 'due_on'])
+            ->filter(function (MaintenanceLog $log) use ($previous, $every): bool {
+                if ($log->due_on !== null) {
+                    return $log->done_on->gt($log->due_on);
+                }
+                $before = $previous->get($log->maintenance_task_id, collect())
+                    ->filter(fn (MaintenanceLog $earlier): bool => $earlier->done_on->lt($log->done_on))->last();
+                $days = $every[$log->maintenance_task_id] ?? null;
+
+                return $before !== null && $days !== null && $log->done_on->gt($before->done_on->copy()->addDays((int) $days));
+            })
+            ->pluck('done_on');
     }
 
     /**

@@ -18,7 +18,7 @@ class WebhookController extends Controller
 {
     public function index(): View
     {
-        return view('settings.webhooks', ['webhooks' => Webhook::orderBy('name')->get()]);
+        return view('settings.webhooks', ['webhooks' => Webhook::withCount('retries')->orderBy('name')->get()]);
     }
 
     public function store(Request $request): RedirectResponse

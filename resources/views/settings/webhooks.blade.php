@@ -59,6 +59,9 @@
                 @else
                     Nothing sent yet.
                 @endif
+                @if ($webhook->retries_count > 0)
+                    {{ $webhook->retries_count }} {{ Str::plural('post', $webhook->retries_count) }} waiting to be tried again.
+                @endif
             </p>
             <form method="POST" action="{{ route('webhooks.update', $webhook) }}" class="webhook-events">
                 @csrf
@@ -74,7 +77,7 @@
 
     <h3 class="sub-title">What’s sent</h3>
     <div class="card api-docs">
-        <p>A POST with a JSON body, and headers <code>X-FortVale-Event</code> (the event) and <code>X-FortVale-Signature</code>: <code>sha256=</code> followed by the HMAC-SHA256 of the body, keyed with the secret. Check it before trusting the post. A webhook that fails {{ \App\Models\Webhook::MAX_FAILURES }} times in a row is switched off.</p>
+        <p>A POST with a JSON body, and headers <code>X-FortVale-Event</code> (the event) and <code>X-FortVale-Signature</code>: <code>sha256=</code> followed by the HMAC-SHA256 of the body, keyed with the secret. Check it before trusting the post. A post that doesn’t get through is tried again {{ count(\App\Models\WebhookRetry::WAIT_MINUTES) }} more times, after 5 minutes, 30 minutes, 2 hours, 6 hours and a day, with the same body and <code>id</code>, so ignore an <code>id</code> you already have. A webhook whose first posts fail {{ \App\Models\Webhook::MAX_FAILURES }} times in a row is switched off, and its retries stop.</p>
         <pre><code>{"id": "…", "event": "incident.reported", "sent_at": "2026-12-16T09:30:00+00:00",
  "data": {"id": 42, "title": "Slip in the yard", "type": "near_miss", "severity": "low", "status": "open", "url": "…"}}</code></pre>
     </div>

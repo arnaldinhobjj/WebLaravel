@@ -4,13 +4,20 @@ namespace Tests\Feature;
 
 use App\Enums\TicketStatus;
 use App\Models\Incident;
+use App\Models\Inspection;
+use App\Models\InspectionTemplate;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Models\Visitor;
 use App\Models\Webhook;
+use App\Models\WebhookRetry;
+use App\Models\WorkPermit;
 use App\Services\Workflows\HostResolver;
+use App\Support\VisitorKiosk;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class WebhookTest extends TestCase
@@ -101,5 +108,89 @@ class WebhookTest extends TestCase
         $this->post(route('webhooks.store'), ['name' => 'Y', 'url' => 'https://hooks.example.com/y', 'events' => ['ticket.created']])->assertForbidden();
         $this->post(route('webhooks.test', $webhook))->assertForbidden();
         $this->delete(route('webhooks.destroy', $webhook))->assertForbidden();
+    }
+
+    public function test_permits_approved_visitors_arriving_and_failed_inspections_are_posted(): void
+    {
+        Mail::fake();
+        Http::fake(['https://hooks.example.com/*' => Http::response('ok')]);
+        $webhook = Webhook::create(['name' => 'Site', 'url' => 'https://hooks.example.com/site', 'events' => ['permit.approved', 'visitor.arrived', 'inspection.failed'], 'active' => true]);
+        $older = Webhook::create(['name' => 'Older', 'url' => 'https://hooks.example.com/older', 'events' => ['incident.reported', 'ticket.created', 'ticket.closed', 'incident.closed'], 'active' => true]);
+        $me = User::factory()->withPermissions('work_permits.view', 'work_permits.approve', 'visitors.view', 'visitors.edit', 'inspections.view', 'inspections.create', 'inspections.edit', 'webhooks.manage')->create();
+
+        $this->actingAs($me)->get(route('webhooks.index'))->assertOk()->assertSee('A work permit is approved')->assertSee('A visitor arrives');
+
+        $rejected = WorkPermit::factory()->create(['starts_at' => now()->addHour(), 'ends_at' => now()->addHours(5)]);
+        $this->post(route('permits.decide', $rejected), ['decision' => 'reject', 'decision_note' => 'No fire watch'])->assertSessionHasNoErrors();
+        $permit = WorkPermit::factory()->create(['starts_at' => now()->addHour(), 'ends_at' => now()->addHours(5)]);
+        $this->post(route('permits.decide', $permit), ['decision' => 'approve'])->assertSessionHasNoErrors();
+
+        $visitor = Visitor::factory()->create(['name' => 'Sam Supplier', 'arrived_at' => null, 'host_id' => $me->id]);
+        $this->post(route('visitors.sign-in', $visitor))->assertSessionHasNoErrors();
+        $this->post(route('visitors.sign-in', $visitor));
+        $this->post(route('kiosk.sign-in', VisitorKiosk::makeToken()), ['name' => 'Jo Walk-in', 'host' => $me->name])->assertSessionHasNoErrors();
+
+        $template = InspectionTemplate::factory()->create(['items' => ['Guard fitted', 'Floor clear']]);
+        foreach (['pass' => 'Packing bench', 'fail' => 'Loading bay'] as $result => $location) {
+            $inspection = Inspection::start($template, $me, ['location' => $location]);
+            [$first, $second] = $inspection->items()->get()->all();
+            $this->put(route('inspections.update', $inspection), ['finish' => 1, 'items' => [
+                $first->id => ['result' => 'pass'], $second->id => ['result' => $result, 'note' => 'Oil spill'],
+            ]])->assertSessionHasNoErrors();
+        }
+
+        $sent = Http::recorded()->map(fn (array $pair): array => [$pair[0]->header('X-FortVale-Event')[0], json_decode($pair[0]->body(), true)['data']]);
+        $this->assertSame(['permit.approved', 'visitor.arrived', 'visitor.arrived', 'inspection.failed'], $sent->pluck(0)->all());
+        $this->assertSame([$permit->id, $permit->reference()], [$sent[0][1]['id'], $sent[0][1]['reference']]);
+        $this->assertSame(['Sam Supplier', $me->name], [$sent[1][1]['name'], $sent[1][1]['host']]);
+        $this->assertNotNull($sent[1][1]['arrived_at']);
+        $this->assertSame('Jo Walk-in', $sent[2][1]['name']);
+        $this->assertSame([$inspection->id, 1], [$sent[3][1]['id'], $sent[3][1]['failed_items']]);
+        $this->assertStringContainsString('Loading bay', $sent[3][1]['where']);
+        Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/older'));
+        $this->assertSame([], array_values(array_intersect($older->fresh()->events, ['permit.approved', 'visitor.arrived', 'inspection.failed'])));
+        $this->assertSame(0, $webhook->fresh()->failures);
+    }
+
+    public function test_a_failed_post_is_tried_again_later_until_it_gets_through_or_runs_out(): void
+    {
+        $this->travelTo('2026-12-16 09:00:00');
+        Http::fake(['https://hooks.example.com/*' => Http::sequence()->push('down', 503)->push('down', 503)->push('ok', 200)->whenEmpty(Http::response('down', 503))]);
+        $webhook = Webhook::create(['name' => 'Flaky', 'url' => 'https://hooks.example.com/flaky', 'events' => ['incident.reported'], 'active' => true]);
+
+        Incident::factory()->create(['title' => 'Slip in the yard']);
+        $retry = WebhookRetry::sole();
+        $this->assertSame([1, '2026-12-16 09:05:00', 1], [$retry->attempts, $retry->retry_at->toDateTimeString(), $webhook->fresh()->failures]);
+
+        $this->artisan('webhooks:retry')->expectsOutput('Delivered 0, failed again 0, gave up on 0.');
+        Http::assertSentCount(1);
+
+        $this->travelTo('2026-12-16 09:05:00');
+        $this->artisan('webhooks:retry')->expectsOutput('Delivered 0, failed again 1, gave up on 0.');
+        $this->assertSame([2, '2026-12-16 09:35:00'], [$retry->fresh()->attempts, $retry->fresh()->retry_at->toDateTimeString()]);
+        // Retries don't count toward switching a webhook off.
+        $this->assertSame([1, 'The address answered 503.'], [$webhook->fresh()->failures, $webhook->fresh()->last_error]);
+
+        $this->travelTo('2026-12-16 09:35:00');
+        $this->artisan('webhooks:retry')->expectsOutput('Delivered 1, failed again 0, gave up on 0.');
+        $this->assertSame(0, WebhookRetry::count());
+        $this->assertSame([0, null], [$webhook->fresh()->failures, $webhook->fresh()->last_error]);
+        $this->assertCount(1, Http::recorded()->map(fn (array $pair): string => $pair[0]->body())->unique(), 'Every retry sends the same body, with the same event id.');
+
+        $admin = User::factory()->withPermissions('webhooks.manage')->create();
+        Incident::factory()->create();
+        $this->actingAs($admin)->get(route('webhooks.index'))->assertSee('1 post waiting to be tried again.');
+        foreach (WebhookRetry::WAIT_MINUTES as $minutes) {
+            $this->travel($minutes)->minutes();
+            $this->artisan('webhooks:retry');
+        }
+        $this->assertSame(0, WebhookRetry::count());
+        Http::assertSentCount(3 + 1 + count(WebhookRetry::WAIT_MINUTES));
+
+        Incident::factory()->create();
+        $webhook->update(['active' => false]);
+        $this->travel(5)->minutes();
+        $this->artisan('webhooks:retry')->expectsOutput('Delivered 0, failed again 0, gave up on 1.');
+        Http::assertSentCount(3 + 2 + count(WebhookRetry::WAIT_MINUTES));
     }
 }

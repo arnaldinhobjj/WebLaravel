@@ -18,7 +18,7 @@ class CsvImportController extends Controller
 {
     public function show(string $kind): View
     {
-        return view('imports.show', ['kind' => $kind, 'import' => $this->kind($kind)]);
+        return view('imports.show', ['kind' => $kind, 'import' => $this->kind($kind), 'mayUpdate' => CsvImports::mayUpdate(CurrentUser::get(), $kind)]);
     }
 
     /**
@@ -43,13 +43,17 @@ class CsvImportController extends Controller
             'file' => ['required', 'file', 'max:2048', 'mimetypes:text/csv,text/plain,application/csv,application/vnd.ms-excel'],
             'check_only' => ['boolean'],
             'invite' => ['boolean'],
+            'update_existing' => ['boolean'],
         ], ['file.mimetypes' => 'Save the spreadsheet as CSV and upload that.']);
+        $me = CurrentUser::get();
+        $updateExisting = $request->boolean('update_existing');
+        abort_if($updateExisting && ! CsvImports::mayUpdate($me, $kind), 403);
 
         $read = CsvImports::read($request->file('file')->getRealPath(), $kind);
         if ($read['problems'] !== []) {
             return back()->withErrors(['file' => $read['problems'][0]]);
         }
-        $checked = $imports->check($kind, $read['rows']);
+        $checked = $imports->check($kind, $read['rows'], $updateExisting);
         if ($checked['problems'] !== []) {
             $count = count($checked['problems']);
 
@@ -57,15 +61,17 @@ class CsvImportController extends Controller
                 ->withErrors(['file' => 'Nothing was added: '.($count === 1 ? '1 row needs fixing. Fix it' : "{$count} rows need fixing. Fix them").' and upload the file again.']);
         }
         $count = count($checked['ready']);
+        $toUpdate = count(array_filter($checked['ready'], fn (array $values): bool => isset($values['existing'])));
         if ($request->boolean('check_only')) {
-            return back()->with('status', "All {$count} ".str('row')->plural($count).' are fine. Untick “Only check” to add them.');
+            return back()->with('status', "All {$count} ".str('row')->plural($count).' are fine'
+                .($toUpdate > 0 ? ': '.($count - $toUpdate)." to add and {$toUpdate} to update" : '')
+                .'. Untick “Only check” to '.($toUpdate > 0 ? 'save them.' : 'add them.'));
         }
 
-        $me = CurrentUser::get();
         $saved = $imports->save($kind, $checked['ready'], $me);
         $invited = 0;
         if ($kind === 'people' && $request->boolean('invite')) {
-            foreach ($saved as $person) {
+            foreach ($saved['created'] as $person) {
                 $invited += app(Invitations::class)->send($person, $me) ? 1 : 0;
             }
         }
@@ -75,13 +81,21 @@ class CsvImportController extends Controller
             'equipment' => 'piece of equipment',
             default => 'training record',
         };
-        $added = $count === 1 ? $noun : match ($kind) {
+        $plural = match ($kind) {
             'people' => 'people',
             'equipment' => 'pieces of equipment',
             default => 'training records',
         };
+        $added = count($saved['created']);
+        $updated = count($saved['updated']);
+        $what = fn (int $number): string => $number.' '.($number === 1 ? $noun : $plural);
+        $summary = match (true) {
+            $updated === 0 => 'Added '.$what($added),
+            $added === 0 => 'Updated '.$what($updated),
+            default => 'Added '.$what($added)." and updated {$updated}",
+        };
 
-        return redirect()->route($import['back'])->with('status', "Added {$count} {$added} from the file."
+        return redirect()->route($import['back'])->with('status', "{$summary} from the file."
             .($invited > 0 ? " Emailed {$invited} ".str('invite')->plural($invited).'.' : ''));
     }
 
