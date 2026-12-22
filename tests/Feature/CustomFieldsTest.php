@@ -83,10 +83,12 @@ class CustomFieldsTest extends TestCase
 
         $inspected = CustomField::create(['area' => 'equipment', 'label' => 'Inspected', 'type' => 'date', 'show_in_list' => true]);
         CustomFieldValue::create(['custom_field_id' => $inspected->id, 'record_id' => $drill->id, 'value' => '2026-03-04']);
-        foreach (['4 mar 2026', '4 March 2026', '04/03/2026', 'mar 2026', '2026-03'] as $typed) {
+        foreach (['4 mar 2026', '04 Mar 2026', '4 March 2026', '04/03/2026', '4/3/2026', 'mar 2026', '2026-03'] as $typed) {
             $this->get(route('equipment.index', ['q' => $typed]))->assertSee('Cordless drill')->assertDontSee('Mitre saw');
         }
-        $this->get(route('equipment.index', ['q' => '5 mar 2026']))->assertDontSee('Cordless drill');
+        foreach (['5 mar 2026', '32 feb 2026', 'iso 9001', 'mar 20261', '04/03/20261', '4/13/2026', 'march'] as $typed) {
+            $this->get(route('equipment.index', ['q' => $typed]))->assertOk()->assertDontSee('Cordless drill');
+        }
 
         CustomFieldValue::where('custom_field_id', $shown->id)->update(['value' => str_repeat('x', 500)]);
         $this->get(route('equipment.index'))->assertSee(str_repeat('x', 80).'...')->assertDontSee(str_repeat('x', 81));
@@ -139,6 +141,23 @@ class CustomFieldsTest extends TestCase
         $assets = $this->get(route('reports.assets.export'))->streamedContent();
         $this->assertStringContainsString('"Residual value","Warranty provider","Last serviced",\'=1+1', $assets);
         $this->assertStringContainsString(',2026-03-04,-18', $assets);
+    }
+
+    public function test_exported_numbers_are_exactly_what_was_typed(): void
+    {
+        $field = CustomField::create(['area' => 'equipment', 'label' => 'Reading', 'type' => 'number']);
+        $typed = ['FV-1' => '007', 'FV-2' => '-123456789.123456', 'FV-3' => '0.00001'];
+        foreach ($typed as $tag => $value) {
+            CustomFieldValue::create(['custom_field_id' => $field->id, 'record_id' => Equipment::factory()->create(['asset_tag' => $tag])->id, 'value' => $value]);
+        }
+
+        $this->actingAs(User::factory()->withPermissions('equipment.view', 'reports.assets')->create());
+        foreach ([route('reports.exports.register', 'equipment'), route('reports.assets.export')] as $url) {
+            $csv = $this->get($url)->assertOk()->streamedContent();
+            foreach ($typed as $tag => $value) {
+                $this->assertMatchesRegularExpression('/^'.$tag.',.*,'.preg_quote($value, '/').'$/m', $csv);
+            }
+        }
     }
 
     public function test_the_fleet_export_says_which_vehicles_are_sold(): void

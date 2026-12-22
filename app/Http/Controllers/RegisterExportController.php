@@ -61,7 +61,7 @@ class RegisterExportController extends Controller
             $out = fopen('php://output', 'w');
             fputcsv($out, $headings, escape: '');
             foreach ($rows as $row) {
-                fputcsv($out, array_map(fn (mixed $cell): mixed => is_string($cell) ? Csv::safe($cell) : $cell, $row), escape: '');
+                fputcsv($out, array_map(fn (mixed $cell): mixed => is_string($cell) && ! Csv::isNumber($cell) ? Csv::safe($cell) : $cell, $row), escape: '');
             }
             fclose($out);
         }, $register.'-'.today()->toDateString().'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

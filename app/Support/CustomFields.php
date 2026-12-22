@@ -12,7 +12,6 @@ use App\Models\Vehicle;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
 /**
@@ -40,6 +39,13 @@ class CustomFields
 
     /** Most fields one kind of record can have. */
     public const MAX_PER_AREA = 30;
+
+    /** Month names as people type them in a search. */
+    private const MONTHS = [
+        'jan' => 1, 'january' => 1, 'feb' => 2, 'february' => 2, 'mar' => 3, 'march' => 3, 'apr' => 4, 'april' => 4,
+        'may' => 5, 'jun' => 6, 'june' => 6, 'jul' => 7, 'july' => 7, 'aug' => 8, 'august' => 8,
+        'sep' => 9, 'sept' => 9, 'september' => 9, 'oct' => 10, 'october' => 10, 'nov' => 11, 'november' => 11, 'dec' => 12, 'december' => 12,
+    ];
 
     /** Above this many records, columns load every value of the area rather than list the record ids. */
     private const MAX_IDS_PER_QUERY = 1000;
@@ -188,14 +194,20 @@ class CustomFields
      */
     private static function storedDate(string $term): ?string
     {
-        $term = ucwords(mb_strtolower(trim($term)));
-        foreach (['j M Y' => 'Y-m-d', 'j F Y' => 'Y-m-d', 'd/m/Y' => 'Y-m-d', 'M Y' => 'Y-m', 'F Y' => 'Y-m'] as $typed => $stored) {
-            if (Carbon::hasFormat($term, $typed)) {
-                return Carbon::createFromFormat('!'.$typed, $term)->format($stored);
-            }
+        $term = mb_strtolower(trim($term));
+        if (preg_match('/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/D', $term, $typed) === 1) {
+            [$day, $month, $year] = [(int) $typed[1], (int) $typed[2], (int) $typed[3]];
+        } elseif (preg_match('/^(?:(\d{1,2}) )?([a-z]{3,9}) (\d{4})$/D', $term, $typed) === 1) {
+            [$day, $month, $year] = [$typed[1] === '' ? null : (int) $typed[1], self::MONTHS[$typed[2]] ?? 0, (int) $typed[3]];
+        } else {
+            return null;
         }
 
-        return null;
+        if (! checkdate($month, $day ?? 1, $year)) {
+            return null;
+        }
+
+        return $day === null ? sprintf('%04d-%02d', $year, $month) : sprintf('%04d-%02d-%02d', $year, $month, $day);
     }
 
     /**

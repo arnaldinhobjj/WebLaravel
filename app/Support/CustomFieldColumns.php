@@ -35,19 +35,19 @@ class CustomFieldColumns
 
     /**
      * What the record has in each field, for an export: dates as 2026-03-04
-     * like the built-in columns, numbers as numbers (so -18 still adds up),
+     * like the built-in columns, numbers as typed (so -18 still adds up),
      * and the rest made safe for spreadsheets.
      *
-     * @return list<string|int|float>
+     * @return list<string>
      */
     public function exportValuesFor(Model $record): array
     {
-        return $this->fields->map(function (CustomField $field) use ($record): string|int|float {
+        return $this->fields->map(function (CustomField $field) use ($record): string {
             $stored = $this->stored[$record->getKey()][$field->id] ?? '';
 
             return match (true) {
                 $stored === '' => '',
-                $field->type === 'number' && is_numeric($stored) => $stored + 0,
+                $field->type === 'number' && Csv::isNumber($stored) => $stored,
                 $field->type === 'date' => Csv::safe($stored),
                 default => Csv::safe($field->display($stored)),
             };
