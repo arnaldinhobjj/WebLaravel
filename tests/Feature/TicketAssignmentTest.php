@@ -68,12 +68,12 @@ class TicketAssignmentTest extends TestCase
 
     public function test_rules_are_set_on_the_targets_page_by_people_allowed(): void
     {
-        $this->actingAs($this->ana)->put(route('tickets.targets.assignment'), ['rules' => ['it' => ['mode' => 'person', 'people' => [$this->ben->id]]]])->assertForbidden();
+        $this->actingAs($this->ana)->put(route('tickets.targets.assignment'), ['complete' => 1, 'rules' => ['it' => ['mode' => 'person', 'people' => [$this->ben->id]]]])->assertForbidden();
 
         $admin = User::factory()->withPermissions('tickets.view', 'tickets.targets')->create();
         $this->actingAs($admin)->get(route('tickets.targets.edit'))->assertOk()->assertSee('Who new tickets go to');
-        $this->put(route('tickets.targets.assignment'), ['rules' => ['it' => ['mode' => 'person', 'people' => [$this->requester->id]]]])->assertSessionHasErrors('rules.it.people.0', null, 'assignment');
-        $this->put(route('tickets.targets.assignment'), ['rules' => ['it' => ['mode' => 'person', 'people' => [$this->ben->id]], 'facilities' => ['mode' => 'turns']]])->assertSessionHasNoErrors();
+        $this->put(route('tickets.targets.assignment'), ['complete' => 1, 'rules' => ['it' => ['mode' => 'person', 'people' => [$this->requester->id]]]])->assertSessionHasErrors('rules.it.people.0', null, 'assignment');
+        $this->put(route('tickets.targets.assignment'), ['complete' => 1, 'rules' => ['it' => ['mode' => 'person', 'people' => [$this->ben->id]], 'facilities' => ['mode' => 'turns']]])->assertSessionHasNoErrors();
 
         $this->assertSame(['mode' => 'person', 'people' => [$this->ben->id]], TicketAssignment::rules()['it']);
         $this->assertSame('off', TicketAssignment::rules()['facilities']['mode']);
@@ -114,10 +114,11 @@ class TicketAssignmentTest extends TestCase
         $this->actingAs($admin)->get(route('tickets.targets.edit'))->assertOk()
             ->assertSeeInOrder(['By request form', 'New starter laptop', 'By words in the subject', 'By category']);
 
-        $this->put(route('tickets.targets.assignment'), ['keywords' => [['keyword' => 'VPN', 'mode' => 'person', 'people' => [$this->requester->id]]]])
+        $this->put(route('tickets.targets.assignment'), ['complete' => 1, 'keywords' => [['keyword' => 'VPN', 'mode' => 'person', 'people' => [$this->requester->id]]]])
             ->assertSessionHasErrors('keywords.0.people.0', null, 'assignment');
 
         $this->put(route('tickets.targets.assignment'), [
+            'complete' => 1,
             'rules' => ['it' => ['mode' => 'person', 'people' => [$this->ana->id]]],
             'forms' => [$form->id => ['mode' => 'turns', 'people' => [$this->ana->id, $this->ben->id]], 999 => ['mode' => 'person', 'people' => [$this->ben->id]]],
             'keywords' => [
@@ -144,11 +145,28 @@ class TicketAssignmentTest extends TestCase
         $keywords = array_map(fn (int $number): array => ['keyword' => "word {$number}", 'mode' => 'person', 'people' => [$this->ana->id]], range(1, TicketAssignment::MAX_KEYWORDS + 1));
 
         $this->actingAs($admin)->put(route('tickets.targets.assignment'), [
+            'complete' => 1,
             'rules' => ['it' => ['mode' => 'person', 'people' => [$this->ben->id]]],
             'keywords' => $keywords,
         ])->assertSessionHasErrors('keywords', null, 'assignment');
 
         $this->assertSame('off', TicketAssignment::rules()['it']['mode']);
         $this->assertSame([], TicketAssignment::keywordRules());
+    }
+
+    public function test_a_form_that_arrives_cut_short_saves_nothing(): void
+    {
+        $admin = User::factory()->withPermissions('tickets.view', 'tickets.targets')->create();
+        $rules = ['it' => ['mode' => 'person', 'people' => [$this->ana->id]]];
+        TicketAssignment::save($rules);
+
+        // PHP drops everything past max_input_vars, so the end of the form is missing.
+        $this->actingAs($admin)->put(route('tickets.targets.assignment'), [
+            'keywords' => [['keyword' => 'VPN', 'mode' => 'person', 'people' => [$this->ben->id]]],
+        ])->assertSessionHasErrors('complete', null, 'assignment');
+
+        $this->assertSame($rules['it'], TicketAssignment::rules()['it']);
+        $this->assertSame([], TicketAssignment::keywordRules());
+        $this->get(route('tickets.targets.edit'))->assertSee('name="complete"', false);
     }
 }

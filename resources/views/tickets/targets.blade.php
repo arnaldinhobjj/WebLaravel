@@ -50,6 +50,8 @@
             <h3 class="sub-title">Who new tickets go to</h3>
             <p class="muted small">When someone opens a ticket without choosing an assignee. Rules are tried in order: the request form’s, then words in the subject, then the category’s. A rule that is off, or whose people are all away, passes to the next. Only people who can edit tickets can be picked; anyone who leaves or loses that right is skipped.</p>
 
+            @error('complete', 'assignment') <p class="field-error" role="alert">{{ $message }}</p> @enderror
+
             @if ($forms->isNotEmpty())
                 <h4 class="sub-title">By request form</h4>
                 @foreach ($forms as $form)
@@ -129,6 +131,8 @@
                 </div>
             @endforeach
         </fieldset>
+        {{-- Stays the last field: it tells the server the whole form arrived. --}}
+        <input type="hidden" name="complete" value="1">
         @if ($canEdit)
             <div class="form-actions"><button type="submit" class="btn btn-primary">Save assignment rules</button></div>
         @endif

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\TicketPriority;
+use App\Models\AppSetting;
 use App\Models\Ticket;
 use App\Models\TicketRequestType;
 use App\Models\User;
@@ -10,6 +11,7 @@ use App\Support\TicketAssignment;
 use App\Support\TicketTargets;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -63,6 +65,12 @@ class TicketTargetController extends Controller
 
     public function updateAssignment(Request $request): RedirectResponse
     {
+        // The form's last field. Without it PHP cut the form short (max_input_vars)
+        // or the page is an old one, and saving would switch off the missing rules.
+        if (! $request->boolean('complete')) {
+            throw ValidationException::withMessages(['complete' => 'Nothing was saved, because the form didn’t arrive in full. Reload the page and try again. If it keeps happening, choose fewer people per rule, or ask whoever runs the server to raise PHP’s max_input_vars.'])->errorBag('assignment');
+        }
+
         $agentIds = User::whoCan('tickets.edit')->modelKeys();
         $data = $request->validateWithBag('assignment', [
             'rules' => ['array'],
@@ -94,8 +102,6 @@ class TicketTargetController extends Controller
         foreach (array_keys(Ticket::CATEGORIES) as $category) {
             $rules[$category] = $this->rule($data['rules'][$category] ?? []);
         }
-        TicketAssignment::save($rules);
-
         $formRules = [];
         foreach (TicketRequestType::pluck('id') as $formId) {
             $rule = $this->rule($data['forms'][$formId] ?? []);
@@ -103,9 +109,12 @@ class TicketTargetController extends Controller
                 $formRules[(int) $formId] = $rule;
             }
         }
-        TicketAssignment::saveFormRules($formRules);
 
-        TicketAssignment::saveKeywordRules($keywordRules->all());
+        DB::connection((new AppSetting)->getConnectionName())->transaction(function () use ($rules, $formRules, $keywordRules): void {
+            TicketAssignment::save($rules);
+            TicketAssignment::saveFormRules($formRules);
+            TicketAssignment::saveKeywordRules($keywordRules->all());
+        });
 
         return redirect()->route('tickets.targets.edit')->with('status', 'Assignment rules saved.');
     }
