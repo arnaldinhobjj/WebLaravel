@@ -76,7 +76,7 @@ enum DashboardWidgetType: string
             self::ChecksDue => 'Safety checks overdue or due soon: PAT retests, extinguisher services, emergency lighting tests, fire door inspections, asbestos re-inspections, lifting equipment examinations, ladders, defibrillators, eyewash stations and spill kits, fire risk assessments, building certificates, racking, forklifts, extraction (LEV), evacuation plans, safety role cover, fridges not read today, pressure systems, F-gas, backups, access reviews, continuity tests, the legal register, records retention and stock nearing its expiry date.',
             self::Anniversaries => 'Who reaches a work anniversary in the next '.self::ANNIVERSARY_DAYS.' days, and how many years.',
             self::ExpiringSoon => 'Certificates, contracts, insurance, licences, training and permits that run out in the next '.self::EXPIRING_DAYS.' days, or already have, from the registers each viewer can see.',
-            self::MonthlyTrends => 'Tickets opened and resolved, incidents reported, inspections done late, first aid given, permits approved and maintenance done late, month by month for the last '.self::TREND_MONTHS.' months, from what each viewer can see.',
+            self::MonthlyTrends => 'Tickets opened and resolved, incidents reported, inspections done late, first aid given, permits approved and maintenance not done by its due date, month by month for the last '.self::TREND_MONTHS.' months, from what each viewer can see.',
         };
     }
 

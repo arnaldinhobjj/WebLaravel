@@ -15,7 +15,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Adding many people, pieces of equipment or training records at once from a
@@ -172,7 +171,43 @@ class CsvImports
             }
         }
 
+        if ($kind === 'people' && $updateExisting && $problems === []) {
+            $problems = $this->reportingLoops($ready);
+        }
+
         return ['ready' => $ready, 'problems' => $problems];
+    }
+
+    /**
+     * Rows that would leave someone reporting to themselves once the whole
+     * file is saved, whatever order its rows are in.
+     *
+     * @param  array<int, array<string, mixed>>  $ready
+     * @return array<int, list<string>>
+     */
+    private function reportingLoops(array $ready): array
+    {
+        $people = User::get(['id', 'email', 'manager_id']);
+        $emails = $people->pluck('email', 'id');
+        $managers = $people->mapWithKeys(fn (User $person): array => [$person->email => $emails[$person->manager_id] ?? null])->all();
+        foreach ($ready as $values) {
+            $managers[$values['email']] = $values['manager_email'] ?? $managers[$values['email']] ?? null;
+        }
+
+        $problems = [];
+        foreach ($ready as $line => $values) {
+            $above = $values['manager_email'];
+            $seen = [];
+            while ($above !== null && $above !== $values['email'] && ! isset($seen[$above])) {
+                $seen[$above] = true;
+                $above = $managers[$above] ?? null;
+            }
+            if ($above === $values['email']) {
+                $problems[$line] = ["{$values['manager_email']} already reports to {$values['name']}, so can’t be their manager."];
+            }
+        }
+
+        return $problems;
     }
 
     /**
@@ -180,20 +215,18 @@ class CsvImports
      *
      * @param  array<int, array<string, mixed>>  $ready
      * @return array{created: list<User|Equipment|TrainingRecord>, updated: list<User|Equipment>}
-     *
-     * @throws ValidationException when an update would make someone report to themselves, under "file"
      */
     public function save(string $kind, array $ready, User $me): array
     {
         return DB::connection(config('fortvale.connections.people'))->transaction(function () use ($kind, $ready, $me): array {
             $people = [];
             $saved = ['created' => [], 'updated' => []];
-            foreach ($ready as $line => $values) {
+            foreach ($ready as $values) {
                 $existing = $values['existing'] ?? null;
                 unset($values['existing']);
                 if ($existing !== null) {
                     $saved['updated'][] = match ($kind) {
-                        'people' => $people[$values['email']] = $this->updatePerson($existing, $values, $people, $me, $line),
+                        'people' => $people[$values['email']] = $this->updatePerson($existing, $values, $people, $me),
                         'equipment' => $this->updateEquipment($existing, $values),
                     };
 
@@ -260,7 +293,7 @@ class CsvImports
     private function checkEquipment(array $row, array &$seen, bool $updateExisting): array
     {
         $row['asset_tag'] = strtoupper($row['asset_tag'] ?? '');
-        $existing = $updateExisting && $row['asset_tag'] !== '' ? Equipment::where('asset_tag', $row['asset_tag'])->value('id') : null;
+        $existing = $updateExisting && $row['asset_tag'] !== '' ? Equipment::where('asset_tag', $row['asset_tag'])->first(['id', 'disposed_on']) : null;
         $row['category'] = $this->choice($row['category'] ?? '', Equipment::CATEGORIES);
         // Updating, an empty status leaves it as it is.
         $row['status'] = ($row['status'] ?? '') === '' ? ($existing === null ? 'in_store' : '') : $this->choice($row['status'], Equipment::STATUSES);
@@ -285,6 +318,9 @@ class CsvImports
             $problems[] = "{$row['asset_tag']} is in the file twice.";
         }
         $seen[$row['asset_tag']] = true;
+        if ($existing?->disposed_on !== null && ! in_array($row['status'], ['', 'retired'], true)) {
+            $problems[] = "{$row['asset_tag']} has been disposed of, so its status has to stay Retired.";
+        }
         $building = $this->lookUp($row['building'] ?? '', fn (string $name) => Building::whereRaw('lower(name) = ?', [mb_strtolower($name)])->value('id'), 'building', $problems);
 
         return ['problems' => $problems, 'values' => [
@@ -293,7 +329,7 @@ class CsvImports
             'purchased_on' => ($row['purchased_on'] ?? '') ?: null, 'warranty_ends_on' => ($row['warranty_ends_on'] ?? '') ?: null,
             'purchase_cost_cents' => ($row['purchase_cost'] ?? '') === '' ? null : PurchaseOrder::parseCents($row['purchase_cost']),
             'notes' => ($row['notes'] ?? '') ?: null,
-        ] + ($existing === null ? [] : ['existing' => (int) $existing])];
+        ] + ($existing === null ? [] : ['existing' => $existing->id])];
     }
 
     /**
@@ -354,7 +390,7 @@ class CsvImports
      * @param  array<string, mixed>  $values
      * @param  array<string, User>  $people  people added or updated earlier in this file
      */
-    private function updatePerson(int $id, array $values, array $people, User $me, int $line): User
+    private function updatePerson(int $id, array $values, array $people, User $me): User
     {
         $person = User::findOrFail($id);
         $managerEmail = $values['manager_email'];
@@ -362,9 +398,6 @@ class CsvImports
         $person->fill(array_filter($values, fn ($value): bool => $value !== null));
         if ($managerEmail !== null) {
             $manager = $people[$managerEmail] ?? User::where('email', $managerEmail)->firstOrFail();
-            if (OrgChart::wouldLoop($person->id, $manager->id)) {
-                throw ValidationException::withMessages(['file' => "Nothing was changed: on line {$line}, {$manager->name} already reports to {$person->name}, so can’t be their manager."]);
-            }
             $person->manager_id = $manager->id;
         }
 

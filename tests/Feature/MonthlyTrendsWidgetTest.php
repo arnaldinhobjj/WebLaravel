@@ -74,11 +74,13 @@ class MonthlyTrendsWidgetTest extends TestCase
         WorkPermit::factory()->create(['status' => 'rejected', 'decided_at' => '2026-12-02 08:00']);
         WorkPermit::factory()->create(['status' => 'requested', 'decided_at' => null]);
 
-        // Done on time, then two days late. A log from before the due date was kept is judged by the one before it.
+        // Done on time, then two days after it fell due in October, and overdue again since 2 December. One was never done, one is due today. A log from before the due date was kept is judged by the one before it.
         $task = MaintenanceTask::factory()->create(['every_days' => 30, 'next_due_on' => '2026-10-01']);
         $task->markDone(Carbon::parse('2026-10-01'), $owner);
         $task->markDone(Carbon::parse('2026-11-02'), $owner);
         $older = MaintenanceTask::factory()->create(['every_days' => 7]);
+        MaintenanceTask::factory()->create(['next_due_on' => '2026-09-15']);
+        MaintenanceTask::factory()->create(['next_due_on' => '2026-12-10']);
         $older->logs()->create(['done_on' => '2026-08-01']);
         $older->logs()->create(['done_on' => '2026-08-12']);
         $older->logs()->create(['done_on' => '2026-08-19']);
@@ -88,12 +90,12 @@ class MonthlyTrendsWidgetTest extends TestCase
         $dashboard->update(['visibility' => DashboardVisibility::Shared]);
         $this->get(route('dashboards.show', $dashboard))->assertOk()
             ->assertSeeInOrder(['First aid given', '1 in 6 months', 'November 2026: 1'])
-            ->assertDontSee('Permits approved')->assertDontSee('Maintenance done late');
+            ->assertDontSee('Permits approved')->assertDontSee('Maintenance overdue');
 
         $this->actingAs(User::factory()->withPermissions('work_permits.view')->create())->get(route('dashboards.show', $dashboard))->assertOk()
             ->assertSeeInOrder(['Permits approved', '2 in 6 months', 'October 2026: 1', 'December 2026: 1'])->assertDontSee('First aid given');
 
         $this->actingAs(User::factory()->withPermissions('maintenance.view')->create())->get(route('dashboards.show', $dashboard))->assertOk()
-            ->assertSeeInOrder(['Maintenance done late', '2 in 6 months', 'August 2026: 1', 'October 2026: 0', 'November 2026: 1'])->assertDontSee('Permits approved');
+            ->assertSeeInOrder(['Maintenance overdue', '4 in 6 months', 'August 2026: 1', 'September 2026: 1', 'October 2026: 1', 'November 2026: 0', 'December 2026: 1'])->assertDontSee('Permits approved');
     }
 }

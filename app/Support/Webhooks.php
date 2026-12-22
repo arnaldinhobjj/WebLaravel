@@ -14,6 +14,7 @@ use App\Services\Workflows\HostResolver;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Posts events to the webhooks set up for them, after the response so
@@ -68,7 +69,7 @@ class Webhooks
      */
     public function inspectionFinished(Inspection $inspection): void
     {
-        $items = $inspection->items()->get();
+        $items = $inspection->items()->get()->keyBy('id');
         $failed = $items->filter(fn (InspectionItem $item): bool => $item->isAsked($items) && $item->failed())->count();
         if ($failed === 0) {
             return;
@@ -101,15 +102,17 @@ class Webhooks
     /**
      * Sends again the posts whose wait is over. One that fails again waits
      * longer, until WebhookRetry::WAIT_MINUTES runs out and it's dropped.
-     * A webhook that's been switched off, removed or no longer wants the
-     * event gets nothing more.
+     * While a webhook is off its posts wait, for up to
+     * WebhookRetry::KEEP_DAYS, so an outage that switched it off doesn't
+     * lose them. An event it no longer wants is dropped.
      *
      * @return array{delivered: int, failed: int, dropped: int}
      */
     public function retryDue(): array
     {
-        $counts = ['delivered' => 0, 'failed' => 0, 'dropped' => 0];
-        $due = WebhookRetry::with('webhook')->where('retry_at', '<=', now())->orderBy('retry_at')->orderBy('id')->limit(200)->get();
+        $counts = ['delivered' => 0, 'failed' => 0, 'dropped' => WebhookRetry::where('created_at', '<', now()->subDays(WebhookRetry::KEEP_DAYS))->delete()];
+        $due = WebhookRetry::with('webhook')->whereRelation('webhook', 'active', true)
+            ->where('retry_at', '<=', now())->orderBy('retry_at')->orderBy('id')->limit(200)->get();
         foreach ($due as $retry) {
             if ($retry->webhook === null || ! $retry->webhook->wants($retry->event)) {
                 $retry->delete();
@@ -117,7 +120,14 @@ class Webhooks
 
                 continue;
             }
-            if ($this->deliver($retry->webhook, $retry->event, $retry->body, countsTowardSwitchingOff: false)) {
+            try {
+                $delivered = $this->deliver($retry->webhook, $retry->event, $retry->body, countsTowardSwitchingOff: false);
+            } catch (Throwable $exception) {
+                // One webhook that can't be posted to mustn't hold up the rest.
+                report($exception);
+                $delivered = false;
+            }
+            if ($delivered) {
                 $retry->delete();
                 $counts['delivered']++;
 

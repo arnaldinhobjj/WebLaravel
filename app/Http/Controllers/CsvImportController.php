@@ -57,13 +57,13 @@ class CsvImportController extends Controller
         if ($checked['problems'] !== []) {
             $count = count($checked['problems']);
 
-            return back()->with('import_problems', $checked['problems'])
+            return back()->withInput($request->except('file'))->with('import_problems', $checked['problems'])
                 ->withErrors(['file' => 'Nothing was added: '.($count === 1 ? '1 row needs fixing. Fix it' : "{$count} rows need fixing. Fix them").' and upload the file again.']);
         }
         $count = count($checked['ready']);
         $toUpdate = count(array_filter($checked['ready'], fn (array $values): bool => isset($values['existing'])));
         if ($request->boolean('check_only')) {
-            return back()->with('status', "All {$count} ".str('row')->plural($count).' are fine'
+            return back()->withInput($request->except('file'))->with('status', "All {$count} ".str('row')->plural($count).' are fine'
                 .($toUpdate > 0 ? ': '.($count - $toUpdate)." to add and {$toUpdate} to update" : '')
                 .'. Untick “Only check” to '.($toUpdate > 0 ? 'save them.' : 'add them.'));
         }

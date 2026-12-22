@@ -302,38 +302,38 @@ class DashboardWidgets
             $series[] = $this->perMonth('Permits approved', route('permits.index', ['tab' => 'all']), $start, $approved);
         }
         if ($this->viewer->can('maintenance.view')) {
-            $series[] = $this->perMonth('Maintenance done late', route('maintenance.index'), $start, $this->maintenanceDoneLate($start));
+            $series[] = $this->perMonth('Maintenance overdue', route('maintenance.index'), $start, $this->maintenanceOverdue($start));
         }
 
         return $series;
     }
 
     /**
-     * The days maintenance was done after it was due. Logs from before the
-     * due date was kept with each log are compared with the task's previous
-     * log and how often it's done.
+     * The days maintenance fell due and wasn't done by: done late since, or
+     * still not done. Logs from before the due date was kept with each log
+     * are taken as due one interval after the task's previous log.
      *
      * @return Collection<int, Carbon>
      */
-    private function maintenanceDoneLate(Carbon $start): Collection
+    private function maintenanceOverdue(Carbon $start): Collection
     {
         $tasks = MaintenanceLog::where('done_on', '>=', $start)->whereNull('due_on')->distinct()->pluck('maintenance_task_id');
         $previous = MaintenanceLog::whereIn('maintenance_task_id', $tasks)
             ->orderBy('done_on')->orderBy('id')->get(['id', 'maintenance_task_id', 'done_on'])->groupBy('maintenance_task_id');
         $every = MaintenanceTask::whereKey($tasks)->pluck('every_days', 'id');
 
-        return MaintenanceLog::where('done_on', '>=', $start)->get(['id', 'maintenance_task_id', 'done_on', 'due_on'])
-            ->filter(function (MaintenanceLog $log) use ($previous, $every): bool {
-                if ($log->due_on !== null) {
-                    return $log->done_on->gt($log->due_on);
-                }
-                $before = $previous->get($log->maintenance_task_id, collect())
-                    ->filter(fn (MaintenanceLog $earlier): bool => $earlier->done_on->lt($log->done_on))->last();
-                $days = $every[$log->maintenance_task_id] ?? null;
+        $doneLate = MaintenanceLog::where('done_on', '>=', $start)->get(['id', 'maintenance_task_id', 'done_on', 'due_on'])
+            ->map(function (MaintenanceLog $log) use ($previous, $every): ?Carbon {
+                $due = $log->due_on ?? $previous->get($log->maintenance_task_id, collect())
+                    ->last(fn (MaintenanceLog $earlier): bool => $earlier->done_on->lt($log->done_on))
+                    ?->done_on->copy()->addDays((int) $every[$log->maintenance_task_id]);
 
-                return $before !== null && $days !== null && $log->done_on->gt($before->done_on->copy()->addDays((int) $days));
+                return $due !== null && $log->done_on->gt($due) ? $due : null;
             })
-            ->pluck('done_on');
+            ->filter(fn (?Carbon $due): bool => $due !== null && $due->gte($start));
+        $notDone = MaintenanceTask::where('next_due_on', '>=', $start)->where('next_due_on', '<', today())->pluck('next_due_on');
+
+        return $doneLate->concat($notDone)->values();
     }
 
     /**

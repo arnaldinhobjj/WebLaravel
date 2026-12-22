@@ -17,11 +17,14 @@ class WebhookRetry extends Model
 {
     /**
      * Minutes to wait before each retry, after the first post failed: the
-     * last is about a day after the event. Then it's given up.
+     * last is about a day and a half after the event. Then it's given up.
      *
      * @var list<int>
      */
     public const WAIT_MINUTES = [5, 30, 120, 360, 1440];
+
+    /** Days a post is kept while its webhook is off, to send if it's turned back on. */
+    public const KEEP_DAYS = 3;
 
     public function getConnectionName(): ?string
     {

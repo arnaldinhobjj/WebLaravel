@@ -16,6 +16,7 @@ use App\Services\Workflows\HostResolver;
 use App\Support\VisitorKiosk;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -186,11 +187,53 @@ class WebhookTest extends TestCase
         }
         $this->assertSame(0, WebhookRetry::count());
         Http::assertSentCount(3 + 1 + count(WebhookRetry::WAIT_MINUTES));
+    }
 
-        Incident::factory()->create();
-        $webhook->update(['active' => false]);
-        $this->travel(5)->minutes();
-        $this->artisan('webhooks:retry')->expectsOutput('Delivered 0, failed again 0, gave up on 1.');
-        Http::assertSentCount(3 + 2 + count(WebhookRetry::WAIT_MINUTES));
+    public function test_posts_wait_while_a_webhook_is_off_and_one_broken_webhook_does_not_hold_up_the_rest(): void
+    {
+        $this->travelTo('2026-12-16 09:00:00');
+        Http::fake(['https://hooks.example.com/*' => Http::response('ok')]);
+        $admin = User::factory()->withPermissions('webhooks.manage')->create();
+        $make = fn (string $name): Webhook => Webhook::create(['name' => $name, 'url' => 'https://hooks.example.com/'.$name, 'events' => ['incident.reported'], 'active' => true]);
+        $wait = fn (Webhook $webhook, string $event = 'incident.reported') => WebhookRetry::create(['webhook_id' => $webhook->id, 'event' => $event, 'body' => '{}', 'attempts' => 1, 'retry_at' => now()]);
+        [$broken, $off, $healthy] = [$make('broken'), $make('off'), $make('healthy')];
+        DB::connection($broken->getConnectionName())->table('webhooks')->where('id', $broken->id)->update(['secret' => 'not encrypted']);
+        $off->update(['active' => false]);
+        [$brokenRetry, $offRetry] = [$wait($broken), $wait($off)];
+        $wait($healthy);
+        $wait($healthy, 'ticket.created');
+
+        $this->artisan('webhooks:retry')->expectsOutput('Delivered 1, failed again 1, gave up on 1.');
+        $this->assertSame([2, 1], [$brokenRetry->fresh()->attempts, $offRetry->fresh()->attempts]);
+        $this->actingAs($admin)->get(route('webhooks.index'))->assertSee('if you turn it back on within 3 days')->assertDontSee('scheduler may not be running');
+
+        $this->travel(2)->days();
+        $this->get(route('webhooks.index'))->assertSee('scheduler may not be running');
+        $this->put(route('webhooks.update', $off), ['events' => ['incident.reported'], 'active' => 1])->assertSessionHasNoErrors();
+        $this->artisan('webhooks:retry')->expectsOutput('Delivered 1, failed again 1, gave up on 0.');
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://hooks.example.com/off');
+
+        $off->update(['active' => false]);
+        $wait($off);
+        $this->travel(WebhookRetry::KEEP_DAYS)->days();
+        $this->travel(1)->minutes();
+        $this->artisan('webhooks:retry')->expectsOutput('Delivered 0, failed again 0, gave up on 2.');
+    }
+
+    public function test_a_failed_follow_up_question_counts_as_a_failed_inspection(): void
+    {
+        Http::fake(['https://hooks.example.com/*' => Http::response('ok')]);
+        Webhook::create(['name' => 'Site', 'url' => 'https://hooks.example.com/site', 'events' => ['inspection.failed'], 'active' => true]);
+        $me = User::factory()->withPermissions('inspections.view', 'inspections.create', 'inspections.edit')->create();
+        // Earlier items, so ids and positions differ.
+        Inspection::start(InspectionTemplate::factory()->create(), $me);
+        $inspection = Inspection::start(InspectionTemplate::factory()->create(['items' => ['Guard fitted', '> pass: Guard locked']]), $me);
+        [$main, $followUp] = $inspection->items()->get()->all();
+
+        $this->actingAs($me)->put(route('inspections.update', $inspection), ['finish' => 1, 'items' => [
+            $main->id => ['result' => 'pass'], $followUp->id => ['result' => 'fail', 'note' => 'Lock missing'],
+        ]])->assertSessionHasNoErrors();
+
+        Http::assertSent(fn (Request $request): bool => json_decode($request->body(), true)['data']['failed_items'] === 1);
     }
 }

@@ -118,7 +118,7 @@ class CsvImportTest extends TestCase
 Sam Okafor-Reid,sam@example.com,Director,
 Admin,admin@example.com,,sam@example.com
 '
-        )])->assertSessionHasErrors(['file' => 'Nothing was changed: on line 3, Sam Okafor-Reid already reports to Admin, so can’t be their manager.']);
+        ), 'check_only' => 1])->assertSessionHas('import_problems', [3 => ['sam@example.com already reports to Admin, so can’t be their manager.']])->assertSessionHasInput('update_existing', 1);
         $this->assertSame(['Site manager', null], [$sam->fresh()->job_title, $admin->fresh()->manager_id]);
 
         // Updating needs the permission to edit people, not just to add them.
@@ -142,6 +142,28 @@ DRL-0002,Saw,Tools,,,
         $drill->refresh();
         $this->assertSame(['Cordless drill', 'in_use', 'SN1', 'Tool store'], [$drill->name, $drill->status, $drill->serial, $drill->location]);
         $this->assertSame('in_store', Equipment::where('asset_tag', 'DRL-0002')->sole()->status);
+    }
+
+    public function test_managers_can_swap_places_in_one_file_whatever_the_row_order(): void
+    {
+        $admin = User::factory()->withPermissions('people.view', 'people.create', 'people.edit')->create(['email' => 'admin@example.com']);
+        $ana = User::factory()->create(['email' => 'ana@example.com']);
+        $ben = User::factory()->create(['email' => 'ben@example.com', 'manager_id' => $ana->id]);
+
+        $this->actingAs($admin)->post(route('imports.store', 'people'), ['update_existing' => 1, 'file' => $this->csv(
+            "name,email,manager_email\nAna,ana@example.com,ben@example.com\nBen,ben@example.com,admin@example.com\n"
+        )])->assertSessionHas('status', 'Updated 2 people from the file.');
+        $this->assertSame([$ben->id, $admin->id], [$ana->fresh()->manager_id, $ben->fresh()->manager_id]);
+    }
+
+    public function test_equipment_that_was_disposed_of_stays_retired(): void
+    {
+        $manager = User::factory()->withPermissions('equipment.view', 'equipment.create', 'equipment.edit')->create();
+        $van = Equipment::factory()->create(['asset_tag' => 'VAN-1', 'status' => 'retired', 'disposed_on' => '2026-01-05']);
+
+        $this->actingAs($manager)->post(route('imports.store', 'equipment'), ['update_existing' => 1, 'file' => $this->csv("asset_tag,name,category,status\nVAN-1,Van,Vehicles,In use\n")])
+            ->assertSessionHas('import_problems', [2 => ['VAN-1 has been disposed of, so its status has to stay Retired.']]);
+        $this->assertSame('retired', $van->fresh()->status);
     }
 
     public function test_people_can_only_import_what_they_may_add(): void
