@@ -6,7 +6,7 @@
     <div class="page-head">
         <div>
             <h2 class="section-title">Custom fields</h2>
-            <p class="page-sub">Extra fields for things Fort Vale doesn’t ask about yet, such as a warranty provider on equipment or a fuel card number on a vehicle. They appear under “More details” on that kind of record’s form and page.</p>
+            <p class="page-sub">Extra fields for things Fort Vale doesn’t ask about yet, such as a warranty provider on equipment or a fuel card number on a vehicle. They appear under “More details” on that kind of record’s form and page, in its exports, and its list’s search finds them. Tick “Show in the list” to give a field its own column on the list too.</p>
         </div>
     </div>
 
@@ -44,6 +44,7 @@
             </label>
         </div>
         <label class="check"><input type="hidden" name="is_required" value="0"><input type="checkbox" name="is_required" value="1" @checked(old('is_required'))> Must be filled in</label>
+        <label class="check"><input type="hidden" name="show_in_list" value="0"><input type="checkbox" name="show_in_list" value="1" @checked(old('show_in_list'))> Show in the list</label>
         <div class="form-actions"><button type="submit" class="btn btn-primary">Add field</button></div>
     </form>
 
@@ -70,6 +71,7 @@
                                                 <textarea id="options-{{ $field->id }}" name="options" rows="2" maxlength="2000" required>{{ $field->options }}</textarea>
                                             @endif
                                             <label class="check"><input type="hidden" name="is_required" value="0"><input type="checkbox" name="is_required" value="1" @checked($field->is_required)> Must be filled in</label>
+                                            <label class="check"><input type="hidden" name="show_in_list" value="0"><input type="checkbox" name="show_in_list" value="1" @checked($field->show_in_list)> Show in the list</label>
                                             <button type="submit" class="btn btn-sm">Save</button>
                                         </form>
                                     </td>

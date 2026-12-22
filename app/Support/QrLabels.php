@@ -13,7 +13,7 @@ use App\Models\PatAppliance;
 use App\Models\PressureSystem;
 use App\Models\User;
 use App\Models\Vehicle;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
 
@@ -23,6 +23,9 @@ use Illuminate\Support\Facades\Schema;
  */
 class QrLabels
 {
+    /** Labels on one printable page; longer registers are split into pages. */
+    public const PER_PAGE = 240;
+
     /**
      * @var array<string, array{label: string, model: class-string<Model>, route: string, can: string, code: string, name: string}>
      */
@@ -50,11 +53,11 @@ class QrLabels
     }
 
     /**
-     * Items still in use, by code.
+     * Items still in use, by code, a printable page at a time.
      *
-     * @return Collection<int, Model>
+     * @return LengthAwarePaginator<int, Model>
      */
-    public static function itemsOf(string $type): Collection
+    public static function itemsOf(string $type): LengthAwarePaginator
     {
         $config = self::TYPES[$type];
         $model = new $config['model'];
@@ -65,7 +68,7 @@ class QrLabels
             }
         }
 
-        return $query->limit(500)->get();
+        return $query->orderBy($model->getKeyName())->paginate(self::PER_PAGE)->withQueryString();
     }
 
     public static function find(string $type, int $id): ?Model

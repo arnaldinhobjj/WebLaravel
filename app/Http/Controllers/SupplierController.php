@@ -41,14 +41,18 @@ class SupplierController extends Controller
             ->when($term !== '', function (Builder $query) use ($term): void {
                 $like = Like::contains(mb_strtolower($term));
                 $query->where(fn (Builder $match) => $match->whereRaw('lower(name) like ? escape \'!\'', [$like])
-                    ->orWhereRaw('lower(contact_name) like ? escape \'!\'', [$like])->orWhereRaw('lower(account_number) like ? escape \'!\'', [$like]));
+                    ->orWhereRaw('lower(contact_name) like ? escape \'!\'', [$like])->orWhereRaw('lower(account_number) like ? escape \'!\'', [$like])
+                    ->orWhere(fn (Builder $custom) => CustomFields::orWhereValueLike($custom, 'suppliers', $term)));
             })
             ->when($category !== null, fn (Builder $query) => $query->where('category', $category))
             ->when($status !== null, fn (Builder $query) => $query->where('status', $status))
             ->orderBy('name')
             ->get();
 
-        return view('suppliers.index', ['suppliers' => $suppliers, 'term' => $term, 'category' => $category, 'status' => $status]);
+        return view('suppliers.index', [
+            'suppliers' => $suppliers, 'term' => $term, 'category' => $category, 'status' => $status,
+            'customColumns' => CustomFields::listColumns('suppliers', $suppliers),
+        ]);
     }
 
     public function create(): View

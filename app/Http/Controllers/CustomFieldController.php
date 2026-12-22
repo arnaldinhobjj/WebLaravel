@@ -76,9 +76,11 @@ class CustomFieldController extends Controller
             'type' => [Rule::requiredIf($creating), Rule::in(array_keys(CustomField::TYPES))],
             'options' => ['nullable', 'string', 'max:2000', Rule::requiredIf(fn (): bool => ($creating ? $request->input('type') : $field?->type) === 'choice')],
             'is_required' => ['boolean'],
+            'show_in_list' => ['boolean'],
         ], ['options.required' => 'List the choices, one per line.']);
 
         $data['is_required'] = $request->boolean('is_required');
+        $data['show_in_list'] = $request->boolean('show_in_list');
         if (! $creating) {
             // The kind of record and the type stay as they were, so stored values still fit.
             unset($data['area'], $data['type']);

@@ -31,7 +31,8 @@ class ContractController extends Controller
             ->with(['supplier', 'owner'])
             ->when($term !== '', function (Builder $query) use ($term): void {
                 $like = Like::contains(mb_strtolower($term));
-                $query->where(fn (Builder $match) => $match->whereRaw('lower(title) like ? escape \'!\'', [$like])->orWhereRaw('lower(reference) like ? escape \'!\'', [$like]));
+                $query->where(fn (Builder $match) => $match->whereRaw('lower(title) like ? escape \'!\'', [$like])->orWhereRaw('lower(reference) like ? escape \'!\'', [$like])
+                    ->orWhere(fn (Builder $custom) => CustomFields::orWhereValueLike($custom, 'contracts', $term)));
             })
             ->when($supplier !== null, fn (Builder $query) => $query->where('supplier_id', $supplier))
             ->get();
@@ -44,6 +45,7 @@ class ContractController extends Controller
 
         return view('contracts.index', [
             'contracts' => $shown,
+            'customColumns' => CustomFields::listColumns('contracts', $shown),
             'counts' => collect(Contract::TABS)->map(fn (string $label, string $key): int => $contracts->filter(fn (Contract $contract): bool => $contract->inTab($key))->count()),
             'yearly' => $contracts->reject(fn (Contract $contract): bool => $contract->hasEnded())->sum('annual_value_cents'),
             'tab' => $tab,

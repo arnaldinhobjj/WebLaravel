@@ -1257,6 +1257,7 @@ select:focus, input[type="text"]:focus, input[type="email"]:focus, input[type="u
 .settings-row { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .settings-row p { margin: 0; max-width: 46ch; }
 .field-row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.field-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* The side panel is too narrow for two fields side by side: dates, times and
    dropdown values were cut off. Pairs only share a row when each gets 200px. */
 .ticket-sidebar .field-row-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
@@ -1303,7 +1304,7 @@ select:focus, input[type="text"]:focus, input[type="email"]:focus, input[type="u
 
 @media (max-width: 760px) {
     .settings-section { grid-template-columns: 1fr; gap: 14px; }
-    .field-row-2 { grid-template-columns: 1fr; }
+    .field-row-2, .field-row-3 { grid-template-columns: 1fr; }
 }
 
 /* ---------- My actions ---------- */
@@ -1450,6 +1451,8 @@ a.action-label:hover { color: var(--accent); }
 .access-table tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
 .access-table tr:last-child td { border-bottom: 0; }
 .access-table .pill { margin: 0 4px 4px 0; }
+.access-table .custom-field-cell { min-width: 110px; max-width: 260px; overflow-wrap: anywhere; }
+.custom-field-line { max-width: 100%; overflow-wrap: anywhere; }
 /* position: relative keeps .sr-only labels inside the scrolling table; otherwise
    they sit past the right edge and let the whole page slide sideways on phones. */
 .table-scroll { position: relative; overflow-x: auto; padding: 0; }

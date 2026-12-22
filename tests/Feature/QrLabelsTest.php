@@ -37,6 +37,22 @@ class QrLabelsTest extends TestCase
         $this->get(route('qr.labels.show', 'nothing'))->assertNotFound();
     }
 
+    public function test_long_registers_are_split_into_pages_so_every_label_can_be_printed(): void
+    {
+        $count = QrLabels::PER_PAGE + 1;
+        Ladder::insert(collect(range(1, $count))->map(fn (int $number): array => [
+            'reference' => sprintf('LAD-%04d', $number), 'kind' => 'stepladder', 'inspect_months' => 6, 'created_at' => now(), 'updated_at' => now(),
+        ])->all());
+        $this->actingAs(User::factory()->create());
+
+        $this->get(route('qr.labels.show', 'ladders'))->assertOk()
+            ->assertSee("{$count} labels")->assertSee('LAD-0001')->assertDontSee(sprintf('LAD-%04d', $count))
+            ->assertSee(route('qr.labels.show', ['type' => 'ladders', 'page' => 2]));
+        $this->get(route('qr.labels.show', ['type' => 'ladders', 'page' => 2]))->assertOk()
+            ->assertSee(sprintf('LAD-%04d', $count))->assertDontSee('LAD-0001')
+            ->assertSee("Showing {$count}–{$count}");
+    }
+
     public function test_scanning_a_label_opens_the_item_or_reports_a_fault(): void
     {
         $compressor = PressureSystem::create(['reference' => 'PS-7', 'name' => 'Compressor', 'kind' => 'compressor', 'safe_limit_bar' => 10, 'exam_months' => 24]);
