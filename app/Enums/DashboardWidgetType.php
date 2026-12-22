@@ -32,7 +32,10 @@ enum DashboardWidgetType: string
     public const TREND_MONTHS = 6;
 
     /** Any one of these lets someone add the Trends by month widget. */
-    public const TREND_PERMISSIONS = ['tickets.view', 'incidents.view', 'inspections.view'];
+    public const TREND_PERMISSIONS = ['tickets.view', 'incidents.view', 'inspections.view', 'first_aid.view', 'work_permits.view', 'maintenance.view'];
+
+    /** What someone sees on the Trends by month widget when none of its registers are theirs. */
+    public const TREND_DENIED = 'You don’t have access to tickets, incidents, inspections, first aid, permits or maintenance.';
 
     /** Any one of these lets someone add the Checks due widget. */
     public const CHECKS_DUE_PERMISSIONS = ['pat.view', 'fire_safety.view', 'asbestos.view', 'lifting.view', 'fridges.view', 'ladders.view', 'defibrillators.view', 'safety_stations.view', 'building_certificates.view', 'racking.view', 'forklifts.view', 'lev.view', 'peeps.view_all', 'safety_roles.view', 'pressure.view', 'fgas.view', 'backups.view', 'access_reviews.view', 'continuity.view', 'legal.view', 'retention.view', 'stock.view'];
@@ -73,7 +76,7 @@ enum DashboardWidgetType: string
             self::ChecksDue => 'Safety checks overdue or due soon: PAT retests, extinguisher services, emergency lighting tests, fire door inspections, asbestos re-inspections, lifting equipment examinations, ladders, defibrillators, eyewash stations and spill kits, fire risk assessments, building certificates, racking, forklifts, extraction (LEV), evacuation plans, safety role cover, fridges not read today, pressure systems, F-gas, backups, access reviews, continuity tests, the legal register, records retention and stock nearing its expiry date.',
             self::Anniversaries => 'Who reaches a work anniversary in the next '.self::ANNIVERSARY_DAYS.' days, and how many years.',
             self::ExpiringSoon => 'Certificates, contracts, insurance, licences, training and permits that run out in the next '.self::EXPIRING_DAYS.' days, or already have, from the registers each viewer can see.',
-            self::MonthlyTrends => 'Tickets opened and resolved, incidents reported and inspections done late, month by month for the last '.self::TREND_MONTHS.' months, from what each viewer can see.',
+            self::MonthlyTrends => 'Tickets opened and resolved, incidents reported, inspections done late, first aid given, permits approved and maintenance not done by its due date, month by month for the last '.self::TREND_MONTHS.' months, from what each viewer can see.',
         };
     }
 

@@ -16,6 +16,7 @@
             </p>
         </div>
         <div class="page-head-actions">
+            <x-export-links :url="route('reports.exports.register', 'contracts')" />
             @can('contracts.create')
                 <a href="{{ route('contracts.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> New contract</a>
             @endcan
@@ -57,7 +58,7 @@
     @else
         <div class="card table-scroll">
             <table class="access-table">
-                <thead><tr><th>Contract</th><th>Supplier</th><th>State</th><th>Notice by</th><th>Owner</th><th class="num">A year</th></tr></thead>
+                <thead><tr><th>Contract</th><th>Supplier</th><th>State</th><th>Notice by</th><th>Owner</th><th class="num">A year</th><x-custom-field-headings :columns="$customColumns" /></tr></thead>
                 <tbody>
                     @foreach ($contracts as $contract)
                         @php $noticeBy = $contract->hasEnded() ? null : $contract->noticeBy(); @endphp
@@ -74,6 +75,7 @@
                             </td>
                             <td>{{ $contract->owner?->name ?? '—' }}</td>
                             <td class="num nowrap">{{ $contract->annual_value_cents === null ? '—' : \App\Models\PurchaseOrder::money($contract->annual_value_cents) }}</td>
+                            <x-custom-field-cells :columns="$customColumns" :record="$contract" />
                         </tr>
                     @endforeach
                 </tbody>

@@ -9,6 +9,7 @@
             <p class="page-sub">Company vehicles, when their MOT and service are due, and how far they have gone.</p>
         </div>
         <div class="page-head-actions">
+            <x-export-links :url="route('reports.exports.register', 'vehicles')" />
             @can('fleet.create')
                 <a href="{{ route('fleet.create') }}" class="btn btn-primary"><x-icon name="plus" :size="16" /> Add a vehicle</a>
             @endcan
@@ -40,7 +41,7 @@
     @else
         <div class="card table-scroll">
             <table class="access-table">
-                <thead><tr><th>Vehicle</th><th>Kind</th><th>Driver</th><th>MOT</th><th>Service</th><th class="num">Mileage</th></tr></thead>
+                <thead><tr><th>Vehicle</th><th>Kind</th><th>Driver</th><th>MOT</th><th>Service</th><th class="num">Mileage</th><x-custom-field-headings :columns="$customColumns" /></tr></thead>
                 <tbody>
                     @foreach ($vehicles as $vehicle)
                         <tr>
@@ -50,6 +51,7 @@
                             <td class="nowrap">@include('fleet._due', ['date' => $vehicle->mot_due_on])</td>
                             <td class="nowrap">@include('fleet._due', ['date' => $vehicle->service_due_on])</td>
                             <td class="num nowrap">{{ $vehicle->latestReading ? number_format($vehicle->latestReading->odometer) : '—' }}</td>
+                            <x-custom-field-cells :columns="$customColumns" :record="$vehicle" />
                         </tr>
                     @endforeach
                 </tbody>

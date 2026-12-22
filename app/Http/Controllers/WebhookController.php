@@ -16,9 +16,12 @@ use Illuminate\View\View;
  */
 class WebhookController extends Controller
 {
-    public function index(): View
+    public function index(Webhooks $webhooks): View
     {
-        return view('settings.webhooks', ['webhooks' => Webhook::orderBy('name')->get()]);
+        return view('settings.webhooks', [
+            'webhooks' => Webhook::withCount('retries')->orderBy('name')->get(),
+            'retriesStuck' => $webhooks->retriesAreStuck(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse

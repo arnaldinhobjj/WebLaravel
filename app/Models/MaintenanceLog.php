@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * A maintenance task was done on a day, by someone, with an optional note.
  */
-#[Fillable(['user_id', 'done_on', 'note'])]
+#[Fillable(['user_id', 'done_on', 'due_on', 'note'])]
 class MaintenanceLog extends Model
 {
     public function getConnectionName(): ?string
@@ -22,7 +22,7 @@ class MaintenanceLog extends Model
      */
     protected function casts(): array
     {
-        return ['maintenance_task_id' => 'integer', 'user_id' => 'integer', 'done_on' => 'date'];
+        return ['maintenance_task_id' => 'integer', 'user_id' => 'integer', 'done_on' => 'date', 'due_on' => 'date'];
     }
 
     /**

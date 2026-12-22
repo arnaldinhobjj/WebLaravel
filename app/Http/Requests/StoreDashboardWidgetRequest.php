@@ -58,7 +58,7 @@ class StoreDashboardWidgetRequest extends DashboardWidgetRequest
                 }
 
                 if ($type === DashboardWidgetType::MonthlyTrends && ! collect(DashboardWidgetType::TREND_PERMISSIONS)->contains(fn (string $permission): bool => $this->editor()->can($permission))) {
-                    $validator->errors()->add('type', 'You don’t have access to tickets, incidents or inspections.');
+                    $validator->errors()->add('type', DashboardWidgetType::TREND_DENIED);
                 }
 
                 if ($type === DashboardWidgetType::Table) {

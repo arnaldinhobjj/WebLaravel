@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 /**
@@ -22,9 +23,12 @@ class Webhook extends Model
         'incident.closed' => 'An incident is closed',
         'ticket.created' => 'A ticket is opened',
         'ticket.closed' => 'A ticket is resolved or closed',
+        'permit.approved' => 'A work permit is approved',
+        'visitor.arrived' => 'A visitor arrives',
+        'inspection.failed' => 'An inspection is finished with failed items',
     ];
 
-    /** After this many failed posts in a row, a webhook is switched off. */
+    /** After this many failed posts in a row, a webhook is switched off. Retries don't count. */
     public const MAX_FAILURES = 10;
 
     public function getConnectionName(): ?string
@@ -48,6 +52,16 @@ class Webhook extends Model
         static::creating(function (Webhook $webhook): void {
             $webhook->secret ??= 'whsec_'.Str::random(40);
         });
+    }
+
+    /**
+     * Posts waiting to be sent again.
+     *
+     * @return HasMany<WebhookRetry, $this>
+     */
+    public function retries(): HasMany
+    {
+        return $this->hasMany(WebhookRetry::class);
     }
 
     /**
