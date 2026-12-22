@@ -10,7 +10,7 @@ use Illuminate\Support\Carbon;
 /**
  * A webhook post that didn't get through, waiting to be sent again. The
  * body is kept as first sent, so the receiver sees the same event id and
- * can ignore a post it already has.
+ * can ignore a post it already has. It's encrypted, since it can name people.
  */
 #[Fillable(['webhook_id', 'event', 'body', 'attempts', 'retry_at'])]
 class WebhookRetry extends Model
@@ -36,7 +36,7 @@ class WebhookRetry extends Model
      */
     protected function casts(): array
     {
-        return ['webhook_id' => 'integer', 'attempts' => 'integer', 'retry_at' => 'datetime'];
+        return ['webhook_id' => 'integer', 'body' => 'encrypted', 'attempts' => 'integer', 'retry_at' => 'datetime'];
     }
 
     /**

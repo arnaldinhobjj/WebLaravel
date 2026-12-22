@@ -12,6 +12,7 @@ use App\Models\WebhookRetry;
 use App\Models\WorkPermit;
 use App\Services\Workflows\HostResolver;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Throwable;
@@ -27,6 +28,9 @@ use Throwable;
  */
 class Webhooks
 {
+    /** Cache key: when `webhooks:retry` last ran. */
+    private const LAST_RETRY_RUN = 'webhooks.last-retry-run';
+
     public function __construct(private HostResolver $resolver) {}
 
     public function incident(string $event, Incident $incident): void
@@ -92,7 +96,7 @@ class Webhooks
         $body = $this->body($event, $data);
         defer(function () use ($webhooks, $event, $body): void {
             foreach ($webhooks as $webhook) {
-                if (! $this->deliver($webhook, $event, $body)) {
+                if (! $this->tryToDeliver($webhook, $event, $body)) {
                     WebhookRetry::create(['webhook_id' => $webhook->id, 'event' => $event, 'body' => $body, 'attempts' => 1, 'retry_at' => WebhookRetry::nextTryAfter(1)]);
                 }
             }
@@ -110,29 +114,33 @@ class Webhooks
      */
     public function retryDue(): array
     {
+        Cache::put(self::LAST_RETRY_RUN, now()->timestamp, now()->addDay());
         $counts = ['delivered' => 0, 'failed' => 0, 'dropped' => WebhookRetry::where('created_at', '<', now()->subDays(WebhookRetry::KEEP_DAYS))->delete()];
-        $due = WebhookRetry::with('webhook')->whereRelation('webhook', 'active', true)
+        $due = WebhookRetry::whereRelation('webhook', 'active', true)
             ->where('retry_at', '<=', now())->orderBy('retry_at')->orderBy('id')->limit(200)->get();
+        $failing = [];
         foreach ($due as $retry) {
-            if ($retry->webhook === null || ! $retry->webhook->wants($retry->event)) {
+            if (isset($failing[$retry->webhook_id])) {
+                continue; // Still down: its other posts wait for the next run, so they don't hold up the rest.
+            }
+            // Read again: it may have been switched off or removed since the run started.
+            $webhook = Webhook::find($retry->webhook_id);
+            if ($webhook === null || ! $webhook->active) {
+                continue;
+            }
+            if (! $webhook->wants($retry->event)) {
                 $retry->delete();
                 $counts['dropped']++;
 
                 continue;
             }
-            try {
-                $delivered = $this->deliver($retry->webhook, $retry->event, $retry->body, countsTowardSwitchingOff: false);
-            } catch (Throwable $exception) {
-                // One webhook that can't be posted to mustn't hold up the rest.
-                report($exception);
-                $delivered = false;
-            }
-            if ($delivered) {
+            if ($this->tryToDeliver($webhook, $retry->event, $retry->body, countsTowardSwitchingOff: false)) {
                 $retry->delete();
                 $counts['delivered']++;
 
                 continue;
             }
+            $failing[$retry->webhook_id] = true;
             $next = WebhookRetry::nextTryAfter($retry->attempts + 1);
             if ($next === null) {
                 $retry->delete();
@@ -144,6 +152,32 @@ class Webhooks
         }
 
         return $counts;
+    }
+
+    /**
+     * Whether posts are overdue to be sent again and nothing is doing it,
+     * most likely because the scheduler isn't running.
+     */
+    public function retriesAreStuck(): bool
+    {
+        return (int) Cache::get(self::LAST_RETRY_RUN, 0) < now()->subHour()->timestamp
+            && WebhookRetry::whereRelation('webhook', 'active', true)->where('retry_at', '<', now()->subHour())->exists();
+    }
+
+    /**
+     * Like deliver(), but a webhook that can't be posted to at all, such as
+     * one whose secret can't be read, counts as a failed post, so it doesn't
+     * hold up the others.
+     */
+    private function tryToDeliver(Webhook $webhook, string $event, string $body, bool $countsTowardSwitchingOff = true): bool
+    {
+        try {
+            return $this->deliver($webhook, $event, $body, $countsTowardSwitchingOff);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return false;
+        }
     }
 
     /**

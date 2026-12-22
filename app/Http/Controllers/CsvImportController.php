@@ -51,7 +51,7 @@ class CsvImportController extends Controller
 
         $read = CsvImports::read($request->file('file')->getRealPath(), $kind);
         if ($read['problems'] !== []) {
-            return back()->withErrors(['file' => $read['problems'][0]]);
+            return back()->withInput($request->except('file'))->withErrors(['file' => $read['problems'][0]]);
         }
         $checked = $imports->check($kind, $read['rows'], $updateExisting);
         if ($checked['problems'] !== []) {

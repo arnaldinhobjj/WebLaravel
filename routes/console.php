@@ -48,7 +48,7 @@ Schedule::command('desks:release-no-shows')->everyFifteenMinutes()->weekdays()->
 Schedule::command('reports:send-scheduled')->dailyAt('06:45')->name('fortvale-scheduled-reports')->withoutOverlapping();
 
 // Webhook posts that didn't get through are tried again, a little later each time.
-Schedule::command('webhooks:retry')->everyMinute()->name('fortvale-webhook-retries')->withoutOverlapping();
+Schedule::command('webhooks:retry')->everyMinute()->name('fortvale-webhook-retries')->withoutOverlapping(60)->runInBackground();
 
 // Closes tickets left resolved for TICKETS_AUTO_CLOSE_DAYS, and reopens waiting tickets whose date has come.
 Schedule::command('tickets:housekeeping')->dailyAt('06:30')->name('fortvale-ticket-housekeeping')->withoutOverlapping();

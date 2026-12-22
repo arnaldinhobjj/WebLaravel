@@ -207,14 +207,22 @@ class WebhookTest extends TestCase
         $this->assertSame([2, 1], [$brokenRetry->fresh()->attempts, $offRetry->fresh()->attempts]);
         $this->actingAs($admin)->get(route('webhooks.index'))->assertSee('if you turn it back on within 3 days')->assertDontSee('scheduler may not be running');
 
+        // The broken webhook's secret can't be read, but the ones after it still hear of new events.
+        Incident::factory()->create(['title' => 'Blocked fire exit']);
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://hooks.example.com/healthy' && str_contains($request->body(), 'Blocked fire exit'));
+        $this->assertSame([$broken->id, $broken->id], WebhookRetry::where('webhook_id', '!=', $off->id)->pluck('webhook_id')->all());
+        WebhookRetry::latest('id')->first()->delete();
+
         $this->travel(2)->days();
         $this->get(route('webhooks.index'))->assertSee('scheduler may not be running');
         $this->put(route('webhooks.update', $off), ['events' => ['incident.reported'], 'active' => 1])->assertSessionHasNoErrors();
         $this->artisan('webhooks:retry')->expectsOutput('Delivered 1, failed again 1, gave up on 0.');
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://hooks.example.com/off');
 
+        // Turned on again with old posts waiting: the scheduler is running, so there's no warning.
+        $wait($off)->update(['retry_at' => now()->subHours(2)]);
+        $this->get(route('webhooks.index'))->assertDontSee('scheduler may not be running');
         $off->update(['active' => false]);
-        $wait($off);
         $this->travel(WebhookRetry::KEEP_DAYS)->days();
         $this->travel(1)->minutes();
         $this->artisan('webhooks:retry')->expectsOutput('Delivered 0, failed again 0, gave up on 2.');

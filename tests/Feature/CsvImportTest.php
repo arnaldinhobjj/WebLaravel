@@ -163,7 +163,14 @@ DRL-0002,Saw,Tools,,,
 
         $this->actingAs($manager)->post(route('imports.store', 'equipment'), ['update_existing' => 1, 'file' => $this->csv("asset_tag,name,category,status\nVAN-1,Van,Vehicles,In use\n")])
             ->assertSessionHas('import_problems', [2 => ['VAN-1 has been disposed of, so its status has to stay Retired.']]);
-        $this->assertSame('retired', $van->fresh()->status);
+        $van->update(['purchase_cost_cents' => 10000, 'residual_cents' => 5000]);
+        $this->post(route('imports.store', 'equipment'), ['update_existing' => 1, 'file' => $this->csv("asset_tag,name,category,purchased_on,warranty_ends_on,purchase_cost\nVAN-1,Van,Vehicles,2026-02-01,2026-01-01,10.00\n")])
+            ->assertSessionHas('import_problems', [2 => [
+                'The warranty would end (2026-01-01) before it was bought (2026-02-01).',
+                'It was disposed of on 2026-01-05, before that purchase date.',
+                'The cost can’t be less than its residual value.',
+            ]]);
+        $this->assertSame(['retired', 10000], [$van->fresh()->status, $van->fresh()->purchase_cost_cents]);
     }
 
     public function test_people_can_only_import_what_they_may_add(): void

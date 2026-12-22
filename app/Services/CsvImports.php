@@ -293,7 +293,7 @@ class CsvImports
     private function checkEquipment(array $row, array &$seen, bool $updateExisting): array
     {
         $row['asset_tag'] = strtoupper($row['asset_tag'] ?? '');
-        $existing = $updateExisting && $row['asset_tag'] !== '' ? Equipment::where('asset_tag', $row['asset_tag'])->first(['id', 'disposed_on']) : null;
+        $existing = $updateExisting && $row['asset_tag'] !== '' ? Equipment::where('asset_tag', $row['asset_tag'])->first() : null;
         $row['category'] = $this->choice($row['category'] ?? '', Equipment::CATEGORIES);
         // Updating, an empty status leaves it as it is.
         $row['status'] = ($row['status'] ?? '') === '' ? ($existing === null ? 'in_store' : '') : $this->choice($row['status'], Equipment::STATUSES);
@@ -321,6 +321,9 @@ class CsvImports
         if ($existing?->disposed_on !== null && ! in_array($row['status'], ['', 'retired'], true)) {
             $problems[] = "{$row['asset_tag']} has been disposed of, so its status has to stay Retired.";
         }
+        if ($existing !== null && $problems === []) {
+            $problems = $this->equipmentClashes($existing, $row);
+        }
         $building = $this->lookUp($row['building'] ?? '', fn (string $name) => Building::whereRaw('lower(name) = ?', [mb_strtolower($name)])->value('id'), 'building', $problems);
 
         return ['problems' => $problems, 'values' => [
@@ -330,6 +333,31 @@ class CsvImports
             'purchase_cost_cents' => ($row['purchase_cost'] ?? '') === '' ? null : PurchaseOrder::parseCents($row['purchase_cost']),
             'notes' => ($row['notes'] ?? '') ?: null,
         ] + ($existing === null ? [] : ['existing' => $existing->id])];
+    }
+
+    /**
+     * New values that don't fit the ones kept, by the rules of the edit form.
+     *
+     * @param  array<string, string>  $row
+     * @return list<string>
+     */
+    private function equipmentClashes(Equipment $existing, array $row): array
+    {
+        $problems = [];
+        $purchased = ($row['purchased_on'] ?? '') ?: $existing->purchased_on?->toDateString();
+        $warrantyEnds = ($row['warranty_ends_on'] ?? '') ?: $existing->warranty_ends_on?->toDateString();
+        $changesDates = ($row['purchased_on'] ?? '').($row['warranty_ends_on'] ?? '') !== '';
+        if ($changesDates && $purchased !== null && $warrantyEnds !== null && $warrantyEnds < $purchased) {
+            $problems[] = "The warranty would end ({$warrantyEnds}) before it was bought ({$purchased}).";
+        }
+        if (($row['purchased_on'] ?? '') !== '' && $existing->disposed_on !== null && $existing->disposed_on->toDateString() < $purchased) {
+            $problems[] = "It was disposed of on {$existing->disposed_on->toDateString()}, before that purchase date.";
+        }
+        if (($row['purchase_cost'] ?? '') !== '' && $existing->residual_cents !== null && PurchaseOrder::parseCents($row['purchase_cost']) < $existing->residual_cents) {
+            $problems[] = 'The cost can’t be less than its residual value.';
+        }
+
+        return $problems;
     }
 
     /**

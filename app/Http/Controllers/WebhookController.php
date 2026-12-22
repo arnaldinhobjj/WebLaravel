@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Webhook;
-use App\Models\WebhookRetry;
 use App\Support\CurrentUser;
 use App\Support\Webhooks;
 use Illuminate\Http\RedirectResponse;
@@ -17,12 +16,11 @@ use Illuminate\View\View;
  */
 class WebhookController extends Controller
 {
-    public function index(): View
+    public function index(Webhooks $webhooks): View
     {
         return view('settings.webhooks', [
             'webhooks' => Webhook::withCount('retries')->orderBy('name')->get(),
-            // Retries run every minute, so one this late means the scheduler isn't running.
-            'retriesStuck' => WebhookRetry::whereRelation('webhook', 'active', true)->where('retry_at', '<', now()->subHour())->exists(),
+            'retriesStuck' => $webhooks->retriesAreStuck(),
         ]);
     }
 
