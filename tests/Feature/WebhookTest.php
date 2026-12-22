@@ -228,6 +228,21 @@ class WebhookTest extends TestCase
         $this->artisan('webhooks:retry')->expectsOutput('Delivered 0, failed again 0, gave up on 2.');
     }
 
+    public function test_a_webhook_that_is_down_with_many_posts_waiting_does_not_crowd_out_the_others(): void
+    {
+        Http::fake(['https://hooks.example.com/down' => Http::response('down', 503), 'https://hooks.example.com/healthy' => Http::response('ok')]);
+        $make = fn (string $name): Webhook => Webhook::create(['name' => $name, 'url' => 'https://hooks.example.com/'.$name, 'events' => ['incident.reported'], 'active' => true]);
+        [$down, $healthy] = [$make('down'), $make('healthy')];
+        $post = ['event' => 'incident.reported', 'body' => '{}', 'attempts' => 1];
+        $down->retries()->createMany(array_fill(0, 201, $post + ['retry_at' => now()->subHour()]));
+        $healthy->retries()->create($post + ['retry_at' => now()]);
+
+        $this->artisan('webhooks:retry')->expectsOutput('Delivered 1, failed again 1, gave up on 0.');
+
+        Http::assertSentCount(2);
+        $this->assertSame([201, 0], [$down->retries()->count(), $healthy->retries()->count()]);
+    }
+
     public function test_a_failed_follow_up_question_counts_as_a_failed_inspection(): void
     {
         Http::fake(['https://hooks.example.com/*' => Http::response('ok')]);

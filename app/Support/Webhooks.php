@@ -31,6 +31,9 @@ class Webhooks
     /** Cache key: when `webhooks:retry` last ran. */
     private const LAST_RETRY_RUN = 'webhooks.last-retry-run';
 
+    /** The most waiting posts sent to one webhook each time `webhooks:retry` runs. */
+    private const RETRIES_PER_RUN = 50;
+
     public function __construct(private HostResolver $resolver) {}
 
     public function incident(string $event, Incident $incident): void
@@ -116,38 +119,39 @@ class Webhooks
     {
         Cache::put(self::LAST_RETRY_RUN, now()->timestamp, now()->addDay());
         $counts = ['delivered' => 0, 'failed' => 0, 'dropped' => WebhookRetry::where('created_at', '<', now()->subDays(WebhookRetry::KEEP_DAYS))->delete()];
-        $due = WebhookRetry::whereRelation('webhook', 'active', true)
-            ->where('retry_at', '<=', now())->orderBy('retry_at')->orderBy('id')->limit(200)->get();
-        $failing = [];
-        foreach ($due as $retry) {
-            if (isset($failing[$retry->webhook_id])) {
-                continue; // Still down: its other posts wait for the next run, so they don't hold up the rest.
-            }
-            // Read again: it may have been switched off or removed since the run started.
-            $webhook = Webhook::find($retry->webhook_id);
-            if ($webhook === null || ! $webhook->active) {
-                continue;
-            }
-            if (! $webhook->wants($retry->event)) {
-                $retry->delete();
-                $counts['dropped']++;
+        $webhookIds = WebhookRetry::whereRelation('webhook', 'active', true)->where('retry_at', '<=', now())->distinct()->pluck('webhook_id');
+        foreach ($webhookIds as $webhookId) {
+            // Each webhook has its own batch, so one with many posts waiting can't crowd out the rest.
+            $due = WebhookRetry::where('webhook_id', $webhookId)->where('retry_at', '<=', now())
+                ->orderBy('retry_at')->orderBy('id')->limit(self::RETRIES_PER_RUN)->get();
+            foreach ($due as $retry) {
+                // Read again: it may have been switched off or removed since the run started.
+                $webhook = Webhook::find($webhookId);
+                if ($webhook === null || ! $webhook->active) {
+                    break;
+                }
+                if (! $webhook->wants($retry->event)) {
+                    $retry->delete();
+                    $counts['dropped']++;
 
-                continue;
-            }
-            if ($this->tryToDeliver($webhook, $retry->event, $retry->body, countsTowardSwitchingOff: false)) {
-                $retry->delete();
-                $counts['delivered']++;
+                    continue;
+                }
+                if ($this->tryToDeliver($webhook, $retry->event, $retry->body, countsTowardSwitchingOff: false)) {
+                    $retry->delete();
+                    $counts['delivered']++;
 
-                continue;
-            }
-            $failing[$retry->webhook_id] = true;
-            $next = WebhookRetry::nextTryAfter($retry->attempts + 1);
-            if ($next === null) {
-                $retry->delete();
-                $counts['dropped']++;
-            } else {
-                $retry->update(['attempts' => $retry->attempts + 1, 'retry_at' => $next]);
-                $counts['failed']++;
+                    continue;
+                }
+                $next = WebhookRetry::nextTryAfter($retry->attempts + 1);
+                if ($next === null) {
+                    $retry->delete();
+                    $counts['dropped']++;
+                } else {
+                    $retry->update(['attempts' => $retry->attempts + 1, 'retry_at' => $next]);
+                    $counts['failed']++;
+                }
+
+                break; // Still down: its other posts wait for the next run.
             }
         }
 
