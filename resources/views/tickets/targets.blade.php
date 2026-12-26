@@ -48,7 +48,7 @@
         @method('PUT')
         <fieldset class="card" @disabled(! $canEdit)>
             <h3 class="sub-title">Who new tickets go to</h3>
-            <p class="muted small">When someone opens a ticket without choosing an assignee. Rules are tried in order: the request form’s, then words in the subject, then the category’s. A rule that is off, or whose people are all away, passes to the next. Only people who can edit tickets can be picked; anyone who leaves or loses that right is skipped.</p>
+            <p class="muted small">When someone opens a ticket without choosing an assignee. Rules are tried in order: the request form’s, then words in the subject, then the category’s. A rule that is off, or whose people are all away, passes to the next. Only people who can edit tickets can be picked; anyone who leaves or loses that right is skipped, and so is the person who opened the ticket.</p>
 
             @error('complete', 'assignment') <p class="field-error" role="alert">{{ $message }}</p> @enderror
 
@@ -79,7 +79,7 @@
             @endif
 
             <h4 class="sub-title">By words in the subject</h4>
-            <p class="muted small">A ticket whose subject contains the word or phrase, in any case, e.g. “printer” or “VPN”. Tried top to bottom; clear a word to remove its rule.</p>
+            <p class="muted small">A ticket whose subject contains the word or phrase, in any case, e.g. “printer” or “VPN”. Whole words only: “printer” doesn’t match “printers”, so add both if you need them. Tried top to bottom; clear a word to remove its rule.</p>
             @error('keywords', 'assignment') <p class="field-error">{{ $message }}</p> @enderror
             @foreach ([...$keywordRules, ...array_fill(0, \App\Http\Controllers\TicketTargetController::BLANK_KEYWORD_ROWS, ['keyword' => '', 'mode' => 'person', 'people' => []])] as $index => $keywordRule)
                 <div class="field-row field-row-3 assignment-rule">

@@ -13,7 +13,8 @@ use Illuminate\Support\Collection;
  * taking turns, or whoever has the fewest open tickets. Rules are set per
  * request form, per word in the subject and per category, tried in that
  * order; a rule that is off or finds nobody free passes to the next one.
- * Only active people who can edit tickets, and aren't out of office, are picked.
+ * Only active people who can edit tickets, aren't out of office and didn't open
+ * the ticket themselves are picked.
  */
 class TicketAssignment
 {
@@ -107,7 +108,7 @@ class TicketAssignment
      * @param  array{category?: string, request_type_id?: int|string|null, subject?: string|null}  $ticket
      * @return array{person: User, rule: string}|null
      */
-    public static function pickFor(array $ticket): ?array
+    public static function pickFor(array $ticket, ?User $requester = null): ?array
     {
         $candidates = [];
         $formId = (int) ($ticket['request_type_id'] ?? 0);
@@ -118,7 +119,7 @@ class TicketAssignment
 
         $subject = (string) ($ticket['subject'] ?? '');
         foreach (self::keywordRules() as $rule) {
-            if ($rule['keyword'] !== '' && $subject !== '' && mb_stripos($subject, $rule['keyword']) !== false) {
+            if (self::mentions($subject, $rule['keyword'])) {
                 $candidates[] = [$rule, 'keyword.'.substr(md5(mb_strtolower($rule['keyword'])), 0, 16), "‘{$rule['keyword']}’ keyword"];
             }
         }
@@ -129,7 +130,7 @@ class TicketAssignment
         }
 
         foreach ($candidates as [$rule, $turnKey, $label]) {
-            $person = self::pickBy($rule, $turnKey);
+            $person = self::pickBy($rule, $turnKey, $requester);
             if ($person !== null) {
                 return ['person' => $person, 'rule' => $label];
             }
@@ -139,9 +140,19 @@ class TicketAssignment
     }
 
     /**
+     * Whether the subject has the word or phrase, in any case and as whole
+     * words: "IT" is in "IT: new mouse" but not in "Kitchen".
+     */
+    private static function mentions(string $subject, string $keyword): bool
+    {
+        return $keyword !== ''
+            && preg_match('/(?<![\pL\pM\pN])'.preg_quote($keyword, '/').'(?![\pL\pM\pN])/iu', $subject) === 1;
+    }
+
+    /**
      * @param  array{mode: string, people: list<int>}  $rule
      */
-    private static function pickBy(array $rule, string $turnKey): ?User
+    private static function pickBy(array $rule, string $turnKey, ?User $requester): ?User
     {
         if ($rule['mode'] === 'off' || $rule['people'] === []) {
             return null;
@@ -150,7 +161,7 @@ class TicketAssignment
         $order = array_flip($rule['people']);
         /** @var Collection<int, User> $people */
         $people = User::withPermissionsLoaded(User::active()->with(['tags', 'department.tags'])->whereKey($rule['people'])->get())
-            ->filter(fn (User $person): bool => $person->hasPermission('tickets.edit') && ! $person->isAwayToday())
+            ->filter(fn (User $person): bool => $person->id !== $requester?->id && $person->hasPermission('tickets.edit') && ! $person->isAwayToday())
             ->sortBy(fn (User $person): int => $order[$person->id])
             ->values();
         if ($people->isEmpty()) {
@@ -158,7 +169,7 @@ class TicketAssignment
         }
 
         return match ($rule['mode']) {
-            'turns' => self::nextInTurn($turnKey, $people),
+            'turns' => self::nextInTurn($turnKey, $people, $order),
             'least_busy' => self::leastBusy($people),
             default => $people->first(),
         };
@@ -177,14 +188,17 @@ class TicketAssignment
     }
 
     /**
-     * @param  Collection<int, User>  $people
+     * The next person after whoever had the last turn, even if that person can't be picked now.
+     *
+     * @param  Collection<int, User>  $people  in the rule's order
+     * @param  array<int, int>  $order  each person's place in the rule, by id
      */
-    private static function nextInTurn(string $turnKey, Collection $people): User
+    private static function nextInTurn(string $turnKey, Collection $people, array $order): User
     {
         $key = "tickets.assignment.last.{$turnKey}";
         $last = (int) AppSetting::get($key, 0);
-        $position = $people->search(fn (User $person): bool => $person->id === $last);
-        $next = $position === false ? $people->first() : $people->get(($position + 1) % $people->count());
+        $place = $order[$last] ?? -1;
+        $next = $people->first(fn (User $person): bool => $order[$person->id] > $place) ?? $people->first();
         AppSetting::put($key, $next->id);
 
         return $next;
