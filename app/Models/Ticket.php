@@ -339,12 +339,10 @@ class Ticket extends Model
     /** Creates a ticket and records who opened it. */
     public static function open(array $attributes, User $requester): self
     {
-        // Nobody chosen: an assignment rule (request form, subject word or category) may pick someone.
-        $automatic = empty($attributes['assignee_id']) ? TicketAssignment::pickFor($attributes) : null;
-        if ($automatic !== null && $automatic['person']->id !== $requester->id) {
+        // Nobody chosen: an assignment rule (request form, subject word or category) may pick someone else.
+        $automatic = empty($attributes['assignee_id']) ? TicketAssignment::pickFor($attributes, $requester) : null;
+        if ($automatic !== null) {
             $attributes['assignee_id'] = $automatic['person']->id;
-        } else {
-            $automatic = null;
         }
 
         $ticket = (new self)->getConnection()->transaction(function () use ($attributes, $requester, $automatic) {

@@ -107,6 +107,53 @@ class TicketAssignmentTest extends TestCase
         $this->assertNull($this->open(subject: 'New laptop', form: $laptopForm)->assignee_id);
     }
 
+    public function test_subject_words_match_whole_words_only(): void
+    {
+        TicketAssignment::saveKeywordRules([
+            ['keyword' => 'IT', 'mode' => 'person', 'people' => [$this->ana->id]],
+            ['keyword' => 'C++', 'mode' => 'person', 'people' => [$this->ben->id]],
+            ['keyword' => 'café door', 'mode' => 'person', 'people' => [$this->ben->id]],
+        ]);
+
+        foreach (['Kitchen tap', 'Site gate', 'ITÉ badge', 'Room IT2', 'Café doors'] as $subject) {
+            $this->assertNull($this->open(subject: $subject)->assignee_id, $subject);
+        }
+        foreach (['IT', 'Ask it about a mouse', 'New mouse (IT)', 'IT: new mouse', 'IT/phones'] as $subject) {
+            $this->assertSame($this->ana->id, $this->open(subject: $subject)->assignee_id, $subject);
+        }
+        $this->assertSame($this->ben->id, $this->open(subject: 'Install C++ tools')->assignee_id);
+        $this->assertSame($this->ben->id, $this->open(subject: 'CAFÉ DOOR sticks')->assignee_id);
+    }
+
+    public function test_the_person_who_opened_the_ticket_is_skipped(): void
+    {
+        $this->requester = $this->ana;
+        TicketAssignment::save(['it' => ['mode' => 'person', 'people' => [$this->ana->id, $this->ben->id]]]);
+        $this->assertSame($this->ben->id, $this->open()->assignee_id);
+
+        // Nobody else on the subject word's rule: the category's rule decides.
+        TicketAssignment::saveKeywordRules([['keyword' => 'VPN', 'mode' => 'person', 'people' => [$this->ana->id]]]);
+        $this->assertSame($this->ben->id, $this->open(subject: 'VPN down')->assignee_id);
+
+        TicketAssignment::save(['it' => ['mode' => 'person', 'people' => [$this->ana->id]]]);
+        $ticket = $this->open(subject: 'VPN down');
+        $this->assertNull($ticket->assignee_id);
+        $this->assertFalse($ticket->activities()->where('type', 'auto_assigned')->exists());
+    }
+
+    public function test_turns_carry_on_after_someone_who_is_skipped(): void
+    {
+        $cat = User::factory()->withPermissions('tickets.view_all', 'tickets.edit')->create(['name' => 'Cat']);
+        TicketAssignment::save(['it' => ['mode' => 'turns', 'people' => [$this->ana->id, $this->ben->id, $cat->id]]]);
+        $this->open();
+        $this->assertSame($this->ben->id, $this->open()->assignee_id);
+
+        // Ben had the last turn and opens the next ticket: it goes to Cat, not back to Ana.
+        $this->requester = $this->ben;
+        $this->assertSame($cat->id, $this->open()->assignee_id);
+        $this->assertSame($this->ana->id, $this->open()->assignee_id);
+    }
+
     public function test_form_and_subject_word_rules_are_set_on_the_targets_page(): void
     {
         $form = TicketRequestType::factory()->create();
